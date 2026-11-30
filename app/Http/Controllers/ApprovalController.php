@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class ApprovalController extends Controller
@@ -16,43 +18,52 @@ class ApprovalController extends Controller
         $this->ensureInitialData();
 
         $tab = $request->get('tab', 'pending'); // 'pending' | 'history' | 'all'
-        $type = $request->get('type', 'ALL');   // 'ALL' | 'SALES_ORDER' | 'CREDIT_LIMIT' | 'PURCHASE_ORDER'
+        $type = $request->get('type', 'ALL');   // 'ALL' | 'SALES_ORDER' | 'STOCK_MOVEMENT' | 'CREDIT_LIMIT' | 'PURCHASE_ORDER'
         $search = $request->get('q');
 
-        // Query dasar
+        // Query dasar terfilter wilayah wewenang pengguna (TerritoryScope)
         $query = DB::table('approvals');
+        $this->applyScope($query);
 
         if ($tab === 'pending') {
-            $query->where('status', 'PENDING');
+            $query->where('approvals.status', 'PENDING');
         } elseif ($tab === 'history') {
-            $query->whereIn('status', ['APPROVED', 'REJECTED']);
+            $query->whereIn('approvals.status', ['APPROVED', 'REJECTED']);
         }
 
         if ($type !== 'ALL') {
-            $query->where('approval_type', $type);
+            $query->where('approvals.approval_type', $type);
         }
 
         if (!empty($search)) {
             $query->where(function ($q) use ($search) {
-                $q->where('doc_number', 'like', "%{$search}%")
-                  ->orWhere('requestor_name', 'like', "%{$search}%")
-                  ->orWhere('party_name', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+                $q->where('approvals.doc_number', 'like', "%{$search}%")
+                  ->orWhere('approvals.requestor_name', 'like', "%{$search}%")
+                  ->orWhere('approvals.party_name', 'like', "%{$search}%")
+                  ->orWhere('approvals.description', 'like', "%{$search}%");
             });
         }
 
-        $approvals = $query->orderByDesc('created_at')->get();
+        $approvals = $query->orderByDesc('approvals.created_at')->get();
 
-        // Metrik KPI
+        // Metrik KPI terfilter sesuai wilayah
+        $baseKpiQuery = DB::table('approvals');
+        $this->applyScope($baseKpiQuery);
+
+        $pendingBase = (clone $baseKpiQuery)->where('approvals.status', 'PENDING');
+        $approvedBase = (clone $baseKpiQuery)->where('approvals.status', 'APPROVED');
+        $rejectedBase = (clone $baseKpiQuery)->where('approvals.status', 'REJECTED');
+
         $kpi = [
-            'pending_count' => DB::table('approvals')->where('status', 'PENDING')->count(),
-            'pending_amount' => DB::table('approvals')->where('status', 'PENDING')->sum('requested_amount'),
-            'approved_count' => DB::table('approvals')->where('status', 'APPROVED')->count(),
-            'approved_amount' => DB::table('approvals')->where('status', 'APPROVED')->sum('requested_amount'),
-            'rejected_count' => DB::table('approvals')->where('status', 'REJECTED')->count(),
-            'so_pending' => DB::table('approvals')->where('status', 'PENDING')->where('approval_type', 'SALES_ORDER')->count(),
-            'credit_pending' => DB::table('approvals')->where('status', 'PENDING')->where('approval_type', 'CREDIT_LIMIT')->count(),
-            'po_pending' => DB::table('approvals')->where('status', 'PENDING')->where('approval_type', 'PURCHASE_ORDER')->count(),
+            'pending_count' => (clone $pendingBase)->count(),
+            'pending_amount' => (clone $pendingBase)->sum('requested_amount'),
+            'approved_count' => (clone $approvedBase)->count(),
+            'approved_amount' => (clone $approvedBase)->sum('requested_amount'),
+            'rejected_count' => (clone $rejectedBase)->count(),
+            'so_pending' => (clone $pendingBase)->where('approval_type', 'SALES_ORDER')->count(),
+            'sm_pending' => (clone $pendingBase)->where('approval_type', 'STOCK_MOVEMENT')->count(),
+            'credit_pending' => (clone $pendingBase)->where('approval_type', 'CREDIT_LIMIT')->count(),
+            'po_pending' => (clone $pendingBase)->where('approval_type', 'PURCHASE_ORDER')->count(),
         ];
 
         return view('approvals.index', [
@@ -64,6 +75,54 @@ class ApprovalController extends Controller
             'currentType' => $type,
             'search' => $search,
         ]);
+    }
+
+    /**
+     * API JSON untuk live badge notifikasi di Sidebar (tanpa refresh).
+     */
+    public function getPendingCount(Request $request)
+    {
+        $query = DB::table('approvals')->where('approvals.status', 'PENDING');
+        $this->applyScope($query);
+        $count = $query->count();
+
+        return response()->json([
+            'count' => $count,
+            'timestamp' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Terapkan scope hak akses wilayah (TAP & Warehouse) ke query approvals.
+     */
+    protected function applyScope($query): void
+    {
+        $user = Auth::user();
+        if (!$user) return;
+
+        $scope = TerritoryScope::getBaseScope($user);
+        if ($scope['is_full_access']) {
+            return;
+        }
+
+        $accessibleTapIds = $scope['tap_ids'] ?? [];
+        $accessibleWhIds = $scope['warehouse_ids'] ?? [];
+
+        $query->where(function ($q) use ($accessibleTapIds, $accessibleWhIds) {
+            // Pengajuan dengan tap_id cocok
+            if (!empty($accessibleTapIds)) {
+                $q->whereIn('approvals.tap_id', $accessibleTapIds);
+            }
+            // ATAU pengajuan dengan warehouse_id cocok (misal gudang tujuan SM)
+            if (!empty($accessibleWhIds)) {
+                $q->orWhereIn('approvals.warehouse_id', $accessibleWhIds);
+            }
+            // ATAU pengajuan global tanpa tap_id & warehouse_id
+            $q->orWhere(function ($sub) {
+                $sub->whereNull('approvals.tap_id')
+                    ->whereNull('approvals.warehouse_id');
+            });
+        });
     }
 
     /**
@@ -86,9 +145,22 @@ class ApprovalController extends Controller
             return redirect()->back()->with('error', 'Dokumen ini sudah diproses sebelumnya!');
         }
 
+        $user = Auth::user();
+
+        // Validasi hak akses permission
+        if ($approval->approval_type === 'SALES_ORDER') {
+            if (!$user->can('so.approve') && !$user->can('approvals.manage')) {
+                return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki wewenang untuk menyetujui Sales Order!');
+            }
+        } elseif ($approval->approval_type === 'STOCK_MOVEMENT') {
+            if (!$user->can('stock_movement.approve') && !$user->can('approvals.manage')) {
+                return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki wewenang untuk menyetujui Penerimaan Mutasi Stok (GR)!');
+            }
+        }
+
         $action = $request->action;
-        $notes = $request->notes ?? ($action === 'APPROVE' ? 'Disetujui sesuai kebijakan limit otorisasi operasional.' : 'Ditolak.');
-        $approverName = 'Admin Operasional (Finance Head)';
+        $notes = $request->notes ?? ($action === 'APPROVE' ? 'Disetujui sesuai otorisasi operasional.' : 'Ditolak.');
+        $approverName = $user ? $user->name : 'Admin Operasional';
 
         DB::beginTransaction();
         try {
@@ -128,6 +200,172 @@ class ApprovalController extends Controller
                                 'last_doc_number' => null,
                                 'updated_at' => now(),
                             ]);
+                    }
+                }
+            } elseif ($approval->approval_type === 'STOCK_MOVEMENT' && $approval->reference_id) {
+                $sm = DB::table('stock_movements')->where('id', $approval->reference_id)->first();
+                if (!$sm) {
+                    throw new \Exception("Dokumen Mutasi Stok (SM) tidak ditemukan!");
+                }
+
+                $sourceWh = DB::table('warehouses')->where('id', $sm->source_warehouse_id)->first();
+                $destWh = DB::table('warehouses')->where('id', $sm->destination_warehouse_id)->first();
+                $smItems = DB::table('stock_movement_items')->where('stock_movement_id', $sm->id)->get();
+
+                if ($action === 'APPROVE') {
+                    // Update status SM menjadi COMPLETED
+                    DB::table('stock_movements')->where('id', $sm->id)->update([
+                        'status' => 'COMPLETED',
+                        'updated_at' => now(),
+                    ]);
+
+                    // MASUKKAN STOK KE GUDANG TUJUAN (GR RECEIPT)
+                    foreach ($smItems as $it) {
+                        $prod = DB::table('products')->where('id', $it->product_id)->first();
+                        $isIccidTracking = config('erp.enable_iccid', false) && ($prod && $prod->tracking_method === 'ICCID');
+
+                        if (!$isIccidTracking) {
+                            // Tambah saldo kuantitas gudang tujuan
+                            $destBalanceRow = DB::table('stock_balances')
+                                ->where('warehouse_id', $sm->destination_warehouse_id)
+                                ->where('product_id', $it->product_id)
+                                ->first();
+
+                            if ($destBalanceRow) {
+                                $newDestBalance = (int)$destBalanceRow->quantity + (int)$it->quantity;
+                                DB::table('stock_balances')
+                                    ->where('id', $destBalanceRow->id)
+                                    ->update(['quantity' => $newDestBalance, 'updated_at' => now()]);
+                            } else {
+                                $newDestBalance = (int)$it->quantity;
+                                DB::table('stock_balances')->insert([
+                                    'warehouse_id' => $sm->destination_warehouse_id,
+                                    'product_id' => $it->product_id,
+                                    'quantity' => $newDestBalance,
+                                    'reserved_quantity' => 0,
+                                    'created_at' => now(),
+                                    'updated_at' => now(),
+                                ]);
+                            }
+
+                            // Catat Kartu Stok IN di gudang tujuan
+                            DB::table('stock_mutations')->insert([
+                                'date' => now()->format('Y-m-d'),
+                                'warehouse_id' => $sm->destination_warehouse_id,
+                                'product_id' => $it->product_id,
+                                'doc_type' => 'SM',
+                                'doc_number' => $sm->doc_number,
+                                'mutation_type' => 'IN',
+                                'quantity' => (int)$it->quantity,
+                                'balance_after' => $newDestBalance,
+                                'notes' => "Terima SM Masuk dari {$sourceWh->name} (Disetujui {$approverName})",
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        } else {
+                            // Update unit ICCID yang IN_TRANSIT menjadi AVAILABLE di gudang tujuan
+                            DB::table('iccid_units')
+                                ->where('last_doc_type', 'SM')
+                                ->where('last_doc_number', $sm->doc_number)
+                                ->where('status', 'IN_TRANSIT')
+                                ->where('product_id', $it->product_id)
+                                ->update([
+                                    'status' => 'AVAILABLE',
+                                    'warehouse_id' => $sm->destination_warehouse_id,
+                                    'updated_at' => now(),
+                                ]);
+
+                            // Tambah saldo kuantitas gudang tujuan
+                            $destBalanceRow = DB::table('stock_balances')
+                                ->where('warehouse_id', $sm->destination_warehouse_id)
+                                ->where('product_id', $it->product_id)
+                                ->first();
+
+                            if ($destBalanceRow) {
+                                $newDestBalance = (int)$destBalanceRow->quantity + (int)$it->quantity;
+                                DB::table('stock_balances')
+                                    ->where('id', $destBalanceRow->id)
+                                    ->update(['quantity' => $newDestBalance, 'updated_at' => now()]);
+                            } else {
+                                $newDestBalance = (int)$it->quantity;
+                                DB::table('stock_balances')->insert([
+                                    'warehouse_id' => $sm->destination_warehouse_id,
+                                    'product_id' => $it->product_id,
+                                    'quantity' => $newDestBalance,
+                                    'reserved_quantity' => 0,
+                                    'created_at' => now(),
+                                    'updated_at' => now(),
+                                ]);
+                            }
+
+                            // Catat Kartu Stok IN
+                            DB::table('stock_mutations')->insert([
+                                'date' => now()->format('Y-m-d'),
+                                'warehouse_id' => $sm->destination_warehouse_id,
+                                'product_id' => $it->product_id,
+                                'doc_type' => 'SM',
+                                'doc_number' => $sm->doc_number,
+                                'mutation_type' => 'IN',
+                                'quantity' => (int)$it->quantity,
+                                'balance_after' => $newDestBalance,
+                                'notes' => "Terima SM {$it->quantity} ICCID dari {$sourceWh->name} (Disetujui {$approverName})",
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        }
+                    }
+                } else {
+                    // JIKA REJECT SM: Kembalikan stok ke gudang asal (Rollback)
+                    DB::table('stock_movements')->where('id', $sm->id)->update([
+                        'status' => 'REJECTED',
+                        'updated_at' => now(),
+                    ]);
+
+                    foreach ($smItems as $it) {
+                        $prod = DB::table('products')->where('id', $it->product_id)->first();
+                        $isIccidTracking = config('erp.enable_iccid', false) && ($prod && $prod->tracking_method === 'ICCID');
+
+                        // Kembalikan saldo kuantitas gudang asal
+                        $sourceBalRow = DB::table('stock_balances')
+                            ->where('warehouse_id', $sm->source_warehouse_id)
+                            ->where('product_id', $it->product_id)
+                            ->first();
+
+                        $restoreSourceBal = ($sourceBalRow ? (int)$sourceBalRow->quantity : 0) + (int)$it->quantity;
+                        DB::table('stock_balances')
+                            ->where('warehouse_id', $sm->source_warehouse_id)
+                            ->where('product_id', $it->product_id)
+                            ->update(['quantity' => $restoreSourceBal, 'updated_at' => now()]);
+
+                        // Catat pembatalan / rollback mutasi masuk kembali ke asal
+                        DB::table('stock_mutations')->insert([
+                            'date' => now()->format('Y-m-d'),
+                            'warehouse_id' => $sm->source_warehouse_id,
+                            'product_id' => $it->product_id,
+                            'doc_type' => 'SM',
+                            'doc_number' => $sm->doc_number,
+                            'mutation_type' => 'IN',
+                            'quantity' => (int)$it->quantity,
+                            'balance_after' => $restoreSourceBal,
+                            'notes' => "Pengembalian SM (Ditolak Penerima {$destWh->name}: {$notes})",
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+
+                        if ($isIccidTracking) {
+                            DB::table('iccid_units')
+                                ->where('last_doc_type', 'SM')
+                                ->where('last_doc_number', $sm->doc_number)
+                                ->where('status', 'IN_TRANSIT')
+                                ->where('product_id', $it->product_id)
+                                ->update([
+                                    'status' => 'AVAILABLE',
+                                    'warehouse_id' => $sm->source_warehouse_id,
+                                    'last_doc_type' => null,
+                                    'last_doc_number' => null,
+                                    'updated_at' => now(),
+                                ]);
+                        }
                     }
                 }
             } elseif ($approval->approval_type === 'CREDIT_LIMIT' && $approval->reference_id) {

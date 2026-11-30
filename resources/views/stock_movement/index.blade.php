@@ -556,7 +556,9 @@
                                 </td>
 
                                 <td class="py-3.5 px-4 text-center">
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" x-text="sm.status"></span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                          :class="sm.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : (sm.status === 'PENDING' ? 'bg-amber-50 text-amber-700 border border-amber-300 animate-pulse' : 'bg-rose-50 text-rose-700 border border-rose-200')"
+                                          x-text="sm.status"></span>
                                 </td>
 
                                 <td class="py-3.5 px-4 text-center">
@@ -617,7 +619,8 @@
                         </div>
                         <div class="flex items-center gap-1.5 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
                             <span class="text-slate-400">Status:</span>
-                            <span class="font-bold px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" 
+                            <span class="font-bold px-1.5 py-0.5 rounded text-[10px]"
+                                  :class="selectedSm && selectedSm.status === 'COMPLETED' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : (selectedSm && selectedSm.status === 'PENDING' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-rose-500/20 text-rose-300 border border-rose-500/30')"
                                   x-text="selectedSm ? selectedSm.status : ''"></span>
                         </div>
                     </div>

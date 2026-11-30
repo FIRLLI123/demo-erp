@@ -28,51 +28,63 @@
         </div>
 
         <!-- KPI Summary Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
             <!-- Pending Action Card -->
-            <div class="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
                 <div>
-                    <p class="text-xs font-medium text-slate-500">Menunggu Persetujuan</p>
-                    <h3 class="text-2xl font-bold text-slate-900 mt-1">{{ $kpi['pending_count'] }} <span class="text-xs font-normal text-slate-400">dokumen</span></h3>
-                    <p class="text-[11px] text-amber-600 font-semibold mt-1">Total Rp {{ number_format($kpi['pending_amount'], 0, ',', '.') }}</p>
+                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Menunggu Persetujuan</p>
+                    <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['pending_count'] }} <span class="text-xs font-normal text-slate-400">dokumen</span></h3>
+                    <p class="text-[10px] text-amber-600 font-semibold mt-0.5">Total Rp {{ number_format($kpi['pending_amount'], 0, ',', '.') }}</p>
                 </div>
-                <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
+                <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
                     <i data-lucide="clock" class="w-5 h-5"></i>
                 </div>
             </div>
 
             <!-- Sales Order Pending -->
-            <div class="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
                 <div>
-                    <p class="text-xs font-medium text-slate-500">Pending Sales Order</p>
-                    <h3 class="text-2xl font-bold text-slate-900 mt-1">{{ $kpi['so_pending'] }} <span class="text-xs font-normal text-slate-400">order</span></h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Melampaui limit / tempo kredit</p>
+                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Pending Sales Order</p>
+                    <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['so_pending'] }} <span class="text-xs font-normal text-slate-400">order</span></h3>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Menunggu otorisasi Finance</p>
                 </div>
-                <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
+                <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
                     <i data-lucide="shopping-cart" class="w-5 h-5"></i>
                 </div>
             </div>
 
-            <!-- Credit Limit Request Pending -->
-            <div class="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <!-- Stock Movement (SM) Pending -->
+            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
                 <div>
-                    <p class="text-xs font-medium text-slate-500">Pengajuan Plafon Kredit</p>
-                    <h3 class="text-2xl font-bold text-slate-900 mt-1">{{ $kpi['credit_pending'] }} <span class="text-xs font-normal text-slate-400">toko</span></h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Permintaan naik limit outlet</p>
+                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Penerimaan SM (GR)</p>
+                    <h3 class="text-xl font-extrabold text-cyan-800 mt-1">{{ $kpi['sm_pending'] ?? 0 }} <span class="text-xs font-normal text-slate-400">mutasi</span></h3>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Barang masuk menunggu konfirmasi</p>
                 </div>
-                <div class="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
+                <div class="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0 border border-cyan-100">
+                    <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- Credit Limit Request Pending -->
+            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Plafon Kredit Toko</p>
+                    <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['credit_pending'] }} <span class="text-xs font-normal text-slate-400">toko</span></h3>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Permintaan naik limit outlet</p>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
                     <i data-lucide="credit-card" class="w-5 h-5"></i>
                 </div>
             </div>
 
             <!-- PO Principal Pending -->
-            <div class="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
                 <div>
-                    <p class="text-xs font-medium text-slate-500">Pengadaan PO Principal</p>
-                    <h3 class="text-2xl font-bold text-slate-900 mt-1">{{ $kpi['po_pending'] }} <span class="text-xs font-normal text-slate-400">pengadaan</span></h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Buffer stok bernilai besar</p>
+                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">PO Principal</p>
+                    <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['po_pending'] }} <span class="text-xs font-normal text-slate-400">pengadaan</span></h3>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Buffer stok bernilai besar</p>
                 </div>
-                <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+                <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
                     <i data-lucide="file-text" class="w-5 h-5"></i>
                 </div>
             </div>
@@ -114,6 +126,7 @@
                     <select name="type" onchange="this.form.submit()" class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
                         <option value="ALL" {{ $currentType === 'ALL' ? 'selected' : '' }}>Semua Jenis</option>
                         <option value="SALES_ORDER" {{ $currentType === 'SALES_ORDER' ? 'selected' : '' }}>Sales Order (SO)</option>
+                        <option value="STOCK_MOVEMENT" {{ $currentType === 'STOCK_MOVEMENT' ? 'selected' : '' }}>Penerimaan Mutasi Stok (SM/GR)</option>
                         <option value="CREDIT_LIMIT" {{ $currentType === 'CREDIT_LIMIT' ? 'selected' : '' }}>Plafon Kredit Toko</option>
                         <option value="PURCHASE_ORDER" {{ $currentType === 'PURCHASE_ORDER' ? 'selected' : '' }}>Purchase Order (PO)</option>
                     </select>
@@ -164,6 +177,10 @@
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                                             <i data-lucide="shopping-bag" class="w-3 h-3"></i> Sales Order
                                         </span>
+                                    @elseif($item->approval_type === 'STOCK_MOVEMENT')
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200">
+                                            <i data-lucide="arrow-left-right" class="w-3 h-3 text-cyan-600"></i> Mutasi Masuk (SM)
+                                        </span>
                                     @elseif($item->approval_type === 'CREDIT_LIMIT')
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
                                             <i data-lucide="credit-card" class="w-3 h-3"></i> Limit Kredit Toko
@@ -197,6 +214,8 @@
                                         <span class="text-[10px] text-purple-600 font-medium">Pengajuan Plafon Baru</span>
                                     @elseif($item->approval_type === 'SALES_ORDER')
                                         <span class="text-[10px] text-blue-600 font-medium">Nilai Transaksi</span>
+                                    @elseif($item->approval_type === 'STOCK_MOVEMENT')
+                                        <span class="text-[10px] text-cyan-600 font-medium">Estimasi Nilai Mutasi</span>
                                     @endif
                                 </td>
 

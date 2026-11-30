@@ -272,13 +272,19 @@
                 </div>
 
                 <!-- Group: APPROVAL CENTER -->
-                <div>
+                <div x-data="approvalBadgeApp()" x-init="initBadge()">
                     <a href="{{ route('approvals.index') }}" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold transition-all {{ request()->routeIs('approvals*') ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-lg shadow-red-600/30 ring-1 ring-white/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
                         <div class="flex items-center gap-3">
                             <i data-lucide="shield-check" class="w-4 h-4 {{ request()->routeIs('approvals*') ? 'text-white' : 'text-amber-400' }}"></i>
                             <span>Pusat Persetujuan</span>
                         </div>
-                        <span class="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono px-1.5 py-0.5 rounded font-bold">APPROVAL</span>
+                        <div class="flex items-center gap-1.5">
+                            <template x-if="pendingCount > 0">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-rose-600 text-white shadow-sm ring-1 ring-white/30 animate-pulse"
+                                      x-text="pendingCount"></span>
+                            </template>
+                            <span class="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono px-1.5 py-0.5 rounded font-bold">APPROVAL</span>
+                        </div>
                     </a>
                 </div>
 
@@ -1209,6 +1215,37 @@
                             time: timeStr
                         });
                         this.scrollToBottom();
+                    }
+                }
+            }
+        }
+
+        // Live Polling Badge Notifikasi Approval Center (Real-Time tanpa refresh)
+        function approvalBadgeApp() {
+            return {
+                pendingCount: 0,
+                intervalTimer: null,
+                initBadge() {
+                    this.fetchCount();
+                    // Poll otomatis setiap 30 detik
+                    this.intervalTimer = setInterval(() => {
+                        this.fetchCount();
+                    }, 30000);
+                },
+                async fetchCount() {
+                    try {
+                        const res = await fetch('{{ route('approvals.pending-count') }}', {
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }
+                        });
+                        if (res.ok) {
+                            const data = await res.json();
+                            this.pendingCount = data.count || 0;
+                        }
+                    } catch (e) {
+                        // ignore network glitch
                     }
                 }
             }

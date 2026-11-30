@@ -325,12 +325,15 @@ class StockMovementController extends Controller
                 'source_warehouse_id' => $sourceWhId,
                 'destination_warehouse_id' => $destWhId,
                 'movement_date' => $movementDate,
-                'status' => 'COMPLETED',
+                'status' => 'PENDING',
                 'notes' => $notes,
                 'created_by' => auth()->id(),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
+            $totalSmQty = 0;
+            $totalSmAmount = 0;
 
             foreach ($itemsData as $idx => $row) {
                 if (empty($row['product_id'])) {
@@ -356,37 +359,14 @@ class StockMovementController extends Controller
                         throw new \Exception("Stok {$prod->name} di {$sourceWh->name} tidak mencukupi! Tersedia: {$currentSourceBalance} pcs, Diminta: {$requestedQty} pcs.");
                     }
 
-                    // Update Saldo Sumber
+                    // Update Saldo Sumber (LANGSUNG POTONG DARI ASAL)
                     $newSourceBalance = $currentSourceBalance - $requestedQty;
                     DB::table('stock_balances')
                         ->where('warehouse_id', $sourceWhId)
                         ->where('product_id', $productId)
                         ->update(['quantity' => $newSourceBalance, 'updated_at' => now()]);
 
-                    // Update Saldo Tujuan
-                    $destBalanceRow = DB::table('stock_balances')
-                        ->where('warehouse_id', $destWhId)
-                        ->where('product_id', $productId)
-                        ->first();
-
-                    if ($destBalanceRow) {
-                        $newDestBalance = $destBalanceRow->quantity + $requestedQty;
-                        DB::table('stock_balances')
-                            ->where('id', $destBalanceRow->id)
-                            ->update(['quantity' => $newDestBalance, 'updated_at' => now()]);
-                    } else {
-                        $newDestBalance = $requestedQty;
-                        DB::table('stock_balances')->insert([
-                            'warehouse_id' => $destWhId,
-                            'product_id' => $productId,
-                            'quantity' => $newDestBalance,
-                            'reserved_quantity' => 0,
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
-                    }
-
-                    // Catat Kartu Stok (OUT & IN)
+                    // Catat Kartu Stok OUT pada gudang asal
                     DB::table('stock_mutations')->insert([
                         'date' => $movementDate,
                         'warehouse_id' => $sourceWhId,
@@ -396,21 +376,7 @@ class StockMovementController extends Controller
                         'mutation_type' => 'OUT',
                         'quantity' => $requestedQty,
                         'balance_after' => $newSourceBalance,
-                        'notes' => "Transfer SM ke {$destWh->name}",
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-
-                    DB::table('stock_mutations')->insert([
-                        'date' => $movementDate,
-                        'warehouse_id' => $destWhId,
-                        'product_id' => $productId,
-                        'doc_type' => 'SM',
-                        'doc_number' => $docNumber,
-                        'mutation_type' => 'IN',
-                        'quantity' => $requestedQty,
-                        'balance_after' => $newDestBalance,
-                        'notes' => "Terima SM dari {$sourceWh->name}",
+                        'notes' => "Transfer Keluar SM ke {$destWh->name} (Menunggu Approval Penerima)",
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
@@ -453,7 +419,7 @@ class StockMovementController extends Controller
                     }
 
                     $actualQty = count($targetIccids);
-                    $requestedQty = $actualQty; // Kuantitas otomatis dihitung dari banyaknya ICCID
+                    $requestedQty = $actualQty;
 
                     // Validasi kepemilikan dan status ICCID di gudang sumber
                     $validCount = DB::table('iccid_units')
@@ -467,11 +433,11 @@ class StockMovementController extends Controller
                         throw new \Exception("Beberapa nomor ICCID tidak valid atau bukan status AVAILABLE di {$sourceWh->name}!");
                     }
 
-                    // Pindahkan lokasi warehouse_id ICCID ke gudang tujuan
+                    // Ubah status ICCID jadi IN_TRANSIT (belum masuk saldo gudang tujuan)
                     DB::table('iccid_units')
                         ->whereIn('iccid_number', $targetIccids)
                         ->update([
-                            'warehouse_id' => $destWhId,
+                            'status' => 'IN_TRANSIT',
                             'last_doc_type' => 'SM',
                             'last_doc_number' => $docNumber,
                             'updated_at' => now(),
@@ -484,30 +450,7 @@ class StockMovementController extends Controller
                         ->where('product_id', $productId)
                         ->update(['quantity' => $newSourceBalance, 'updated_at' => now()]);
 
-                    // Update Saldo Tujuan
-                    $destBalanceRow = DB::table('stock_balances')
-                        ->where('warehouse_id', $destWhId)
-                        ->where('product_id', $productId)
-                        ->first();
-
-                    if ($destBalanceRow) {
-                        $newDestBalance = $destBalanceRow->quantity + $actualQty;
-                        DB::table('stock_balances')
-                            ->where('id', $destBalanceRow->id)
-                            ->update(['quantity' => $newDestBalance, 'updated_at' => now()]);
-                    } else {
-                        $newDestBalance = $actualQty;
-                        DB::table('stock_balances')->insert([
-                            'warehouse_id' => $destWhId,
-                            'product_id' => $productId,
-                            'quantity' => $newDestBalance,
-                            'reserved_quantity' => 0,
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
-                    }
-
-                    // Catat Kartu Stok (OUT & IN)
+                    // Catat Kartu Stok (OUT)
                     DB::table('stock_mutations')->insert([
                         'date' => $movementDate,
                         'warehouse_id' => $sourceWhId,
@@ -517,25 +460,15 @@ class StockMovementController extends Controller
                         'mutation_type' => 'OUT',
                         'quantity' => $actualQty,
                         'balance_after' => $newSourceBalance,
-                        'notes' => "Transfer SM {$actualQty} ICCID ke {$destWh->name}",
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-
-                    DB::table('stock_mutations')->insert([
-                        'date' => $movementDate,
-                        'warehouse_id' => $destWhId,
-                        'product_id' => $productId,
-                        'doc_type' => 'SM',
-                        'doc_number' => $docNumber,
-                        'mutation_type' => 'IN',
-                        'quantity' => $actualQty,
-                        'balance_after' => $newDestBalance,
-                        'notes' => "Terima SM {$actualQty} ICCID dari {$sourceWh->name}",
+                        'notes' => "Transfer Keluar SM {$actualQty} ICCID ke {$destWh->name} (Menunggu Approval)",
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
                 }
+
+                $totalSmQty += $requestedQty;
+                $costPrice = (float)($prod->cost_price ?? 0);
+                $totalSmAmount += ($requestedQty * $costPrice);
 
                 // Simpan item movement
                 DB::table('stock_movement_items')->insert([
@@ -547,8 +480,25 @@ class StockMovementController extends Controller
                 ]);
             }
 
+            // Catat pengajuan ke Pusat Persetujuan (Approvals) untuk Gudang Penerima
+            $requestorUser = auth()->user();
+            DB::table('approvals')->insert([
+                'approval_type' => 'STOCK_MOVEMENT',
+                'doc_number' => $docNumber,
+                'reference_id' => $smId,
+                'tap_id' => $destWh->tap_id,
+                'warehouse_id' => $destWhId,
+                'requestor_name' => ($requestorUser->name ?? 'Admin') . " ({$sourceWh->name})",
+                'party_name' => "Tujuan: {$destWh->name}",
+                'requested_amount' => $totalSmAmount > 0 ? $totalSmAmount : $totalSmQty,
+                'description' => "Pengiriman masuk mutasi stok {$totalSmQty} pcs dari {$sourceWh->name} ke {$destWh->name}. Menunggu konfirmasi penerimaan fisik barang (GR).",
+                'status' => 'PENDING',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
             DB::commit();
-            return redirect()->route('stock-movement.index')->with('success', "Dokumen {$docNumber} berhasil diproses. Stok telah berpindah dari {$sourceWh->name} ke {$destWh->name}!");
+            return redirect()->route('stock-movement.index')->with('success', "Dokumen {$docNumber} berhasil dibuat dengan status PENDING. Stok telah dipotong dari {$sourceWh->name} dan menunggu Persetujuan / Penerimaan Barang (GR) oleh {$destWh->name} di Pusat Persetujuan.");
 
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -975,18 +925,21 @@ class StockMovementController extends Controller
                     'source_warehouse_id' => $sourceWhId,
                     'destination_warehouse_id' => $destWhId,
                     'movement_date' => $movementDate,
-                    'status' => 'COMPLETED',
+                    'status' => 'PENDING',
                     'notes' => $notes . " (Batch Auto-SM)",
                     'created_by' => auth()->id(),
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
 
+                $batchDocQty = 0;
+                $batchDocAmount = 0;
+
                 foreach ($items as $item) {
                     $productId = $item['item_id'];
                     $qty = $item['qty'];
 
-                    // Potong saldo asal
+                    // Potong saldo asal (stok langsung keluar dari gudang sumber)
                     $sourceBalance = DB::table('stock_balances')
                         ->where('warehouse_id', $sourceWhId)
                         ->where('product_id', $productId)
@@ -1001,34 +954,7 @@ class StockMovementController extends Controller
                             'updated_at' => now(),
                         ]);
 
-                    // Tambah saldo tujuan
-                    $destBalance = DB::table('stock_balances')
-                        ->where('warehouse_id', $destWhId)
-                        ->where('product_id', $productId)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if ($destBalance) {
-                        $newDestBalance = (int)$destBalance->quantity + $qty;
-                        DB::table('stock_balances')
-                            ->where('warehouse_id', $destWhId)
-                            ->where('product_id', $productId)
-                            ->update([
-                                'quantity' => $newDestBalance,
-                                'updated_at' => now(),
-                            ]);
-                    } else {
-                        $newDestBalance = $qty;
-                        DB::table('stock_balances')->insert([
-                            'warehouse_id' => $destWhId,
-                            'product_id' => $productId,
-                            'quantity' => $newDestBalance,
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
-                    }
-
-                    // Catat mutasi OUT & IN
+                    // Catat mutasi OUT di gudang asal
                     DB::table('stock_mutations')->insert([
                         'date' => $movementDate,
                         'warehouse_id' => $sourceWhId,
@@ -1038,21 +964,7 @@ class StockMovementController extends Controller
                         'mutation_type' => 'OUT',
                         'quantity' => $qty,
                         'balance_after' => $newSourceBalance,
-                        'notes' => "Transfer SM Multi {$qty} pcs ke {$destWh->name}",
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-
-                    DB::table('stock_mutations')->insert([
-                        'date' => $movementDate,
-                        'warehouse_id' => $destWhId,
-                        'product_id' => $productId,
-                        'doc_type' => 'SM',
-                        'doc_number' => $docNumber,
-                        'mutation_type' => 'IN',
-                        'quantity' => $qty,
-                        'balance_after' => $newDestBalance,
-                        'notes' => "Terima SM Multi {$qty} pcs dari {$sourceWh->name}",
+                        'notes' => "Transfer Keluar SM Multi {$qty} pcs ke {$destWh->name} (Menunggu Approval)",
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
@@ -1066,8 +978,28 @@ class StockMovementController extends Controller
                         'updated_at' => now(),
                     ]);
 
+                    $prodObj = $allProducts->get($productId);
+                    $cPrice = (float)($prodObj->cost_price ?? 0);
+                    $batchDocAmount += ($qty * $cPrice);
+                    $batchDocQty += $qty;
                     $totalMovedPcs += $qty;
                 }
+
+                // Catat ke approvals untuk Gudang Penerima
+                DB::table('approvals')->insert([
+                    'approval_type' => 'STOCK_MOVEMENT',
+                    'doc_number' => $docNumber,
+                    'reference_id' => $smId,
+                    'tap_id' => $destWh->tap_id,
+                    'warehouse_id' => $destWhId,
+                    'requestor_name' => (auth()->user()->name ?? 'Admin') . " ({$sourceWh->name})",
+                    'party_name' => "Tujuan: {$destWh->name}",
+                    'requested_amount' => $batchDocAmount > 0 ? $batchDocAmount : $batchDocQty,
+                    'description' => "Pengiriman mutasi stok batch multi ({$batchDocQty} pcs) dari {$sourceWh->name} ke {$destWh->name}. Menunggu persetujuan penerimaan barang (GR).",
+                    'status' => 'PENDING',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
                 $createdDocs[] = $docNumber;
                 $totalCreatedSm++;

@@ -2518,17 +2518,50 @@ class MasterController extends Controller
     public function updatePjp(Request $request, $id)
     {
         $request->validate([
+            'sales_id' => 'nullable|exists:sales,id',
+            'customer_id' => 'nullable|exists:customers,id',
             'day' => 'required|in:SENIN,SELASA,RABU,KAMIS,JUMAT,SABTU,MINGGU',
             'notes' => 'nullable|string|max:255',
         ]);
 
-        DB::table('customer_pjps')->where('id', $id)->update([
+        $updateData = [
             'day' => $request->day,
             'notes' => $request->notes ? trim($request->notes) : null,
             'updated_at' => now(),
-        ]);
+        ];
 
-        return redirect()->back()->with('success', 'Jadwal kunjungan berhasil diperbarui.');
+        if ($request->filled('sales_id')) {
+            $updateData['sales_id'] = (int)$request->sales_id;
+        }
+
+        if ($request->filled('customer_id')) {
+            $updateData['customer_id'] = (int)$request->customer_id;
+        }
+
+        // Cek duplikasi jadwal
+        $current = DB::table('customer_pjps')->where('id', $id)->first();
+        if (!$current) {
+            return redirect()->back()->with('error', 'Jadwal PJP tidak ditemukan.');
+        }
+
+        $checkSalesId = $updateData['sales_id'] ?? $current->sales_id;
+        $checkCustId = $updateData['customer_id'] ?? $current->customer_id;
+        $checkDay = $updateData['day'];
+
+        $exists = DB::table('customer_pjps')
+            ->where('id', '!=', $id)
+            ->where('sales_id', $checkSalesId)
+            ->where('customer_id', $checkCustId)
+            ->where('day', $checkDay)
+            ->first();
+
+        if ($exists) {
+            return redirect()->back()->with('error', 'Jadwal untuk Sales, Outlet, dan Hari tersebut sudah ada!');
+        }
+
+        DB::table('customer_pjps')->where('id', $id)->update($updateData);
+
+        return redirect()->back()->with('success', 'Jadwal kunjungan PJP berhasil diperbarui.');
     }
 
     public function deletePjp($id)
@@ -2539,66 +2572,93 @@ class MasterController extends Controller
 
     public function downloadPjpTemplate()
     {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Template PJP');
+
+        // Header Table
         $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="Template_Mapping_PJP.csv"',
-            'Pragma' => 'no-cache',
-            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires' => '0',
+            'KODE_SALES',
+            'NAMA_SALES',
+            'KODE_OUTLET',
+            'NAMA_OUTLET',
+            'HARI_KUNJUNGAN',
+            'CATATAN'
         ];
 
-        $callback = function () {
-            $handle = fopen('php://output', 'w');
-            fputs($handle, chr(0xEF) . chr(0xBB) . chr(0xBF)); // UTF-8 BOM
+        $col = 1;
+        foreach ($headers as $h) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($col);
+            $sheet->setCellValue("{$colLetter}1", $h);
+            $col++;
+        }
 
-            fputcsv($handle, [
-                'KODE_SALES',
-                'NAMA_SALES',
-                'KODE_OUTLET',
-                'NAMA_OUTLET',
-                'HARI_KUNJUNGAN',
-                'CATATAN'
-            ]);
+        // Style Header
+        $sheet->getStyle('A1:F1')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '0F172A']
+            ],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
+            ]
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(25);
 
-            $sampleSales = DB::table('sales')->where('status', 'ACTIVE')->take(2)->get();
-            $sampleCustomers = DB::table('customers')->where('status', 'ACTIVE')->take(4)->get();
+        // Contoh Data
+        $sampleSales = DB::table('sales')->where('status', 'ACTIVE')->take(2)->get();
+        $sampleCustomers = DB::table('customers')->where('status', 'ACTIVE')->take(4)->get();
+        $rowNum = 2;
 
-            if ($sampleSales->count() > 0 && $sampleCustomers->count() > 0) {
-                $days = ['SENIN', 'SELASA', 'RABU', 'KAMIS'];
-                $s1 = $sampleSales[0];
-                $seq = 0;
-                foreach ($sampleCustomers->take(3) as $c) {
-                    fputcsv($handle, [
-                        $s1->code,
-                        $s1->name,
-                        $c->code,
-                        $c->name,
-                        $days[$seq] ?? 'SENIN',
-                        'Rute reguler'
-                    ]);
-                    $seq++;
-                }
-
-                if ($sampleSales->count() > 1 && $sampleCustomers->count() > 3) {
-                    $s2 = $sampleSales[1];
-                    $c4 = $sampleCustomers[3];
-                    fputcsv($handle, [
-                        $s2->code,
-                        $s2->name,
-                        $c4->code,
-                        $c4->name,
-                        'JUMAT',
-                        'Kunjungan akhir pekan'
-                    ]);
-                }
-            } else {
-                fputcsv($handle, ['SLS-001', 'Rian Hidayat', 'CST-001', 'Berkah Cell', 'SENIN', 'Contoh']);
+        if ($sampleSales->count() > 0 && $sampleCustomers->count() > 0) {
+            $days = ['SENIN', 'SELASA', 'RABU', 'KAMIS'];
+            $s1 = $sampleSales[0];
+            $seq = 0;
+            foreach ($sampleCustomers->take(3) as $c) {
+                $sheet->setCellValue("A{$rowNum}", $s1->code);
+                $sheet->setCellValue("B{$rowNum}", $s1->name);
+                $sheet->setCellValue("C{$rowNum}", $c->code);
+                $sheet->setCellValue("D{$rowNum}", $c->name);
+                $sheet->setCellValue("E{$rowNum}", $days[$seq] ?? 'SENIN');
+                $sheet->setCellValue("F{$rowNum}", 'Rute reguler');
+                $seq++;
+                $rowNum++;
             }
 
-            fclose($handle);
-        };
+            if ($sampleSales->count() > 1 && $sampleCustomers->count() > 3) {
+                $s2 = $sampleSales[1];
+                $c4 = $sampleCustomers[3];
+                $sheet->setCellValue("A{$rowNum}", $s2->code);
+                $sheet->setCellValue("B{$rowNum}", $s2->name);
+                $sheet->setCellValue("C{$rowNum}", $c4->code);
+                $sheet->setCellValue("D{$rowNum}", $c4->name);
+                $sheet->setCellValue("E{$rowNum}", 'JUMAT');
+                $sheet->setCellValue("F{$rowNum}", 'Kunjungan akhir pekan');
+                $rowNum++;
+            }
+        } else {
+            $sheet->setCellValue("A2", 'SLS-001');
+            $sheet->setCellValue("B2", 'Rian Hidayat');
+            $sheet->setCellValue("C2", 'CST-001');
+            $sheet->setCellValue("D2", 'Berkah Cell');
+            $sheet->setCellValue("E2", 'SENIN');
+            $sheet->setCellValue("F2", 'Contoh Jadwal');
+        }
 
-        return response()->stream($callback, 200, $headers);
+        foreach (range(1, 6) as $c) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+            $sheet->getColumnDimension($colLetter)->setAutoSize(true);
+        }
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, 'Template_Mapping_PJP.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0',
+        ]);
     }
 
     public function previewPjpUpload(Request $request)
@@ -2696,7 +2756,7 @@ class MasterController extends Controller
                 'customer_code' => $customerCode,
                 'customer_name' => $customerObj ? $customerObj->name : ($customerNameInput ?: '-'),
                 'day' => $day,
-                'sequence' => $seq,
+                'sequence' => $idx + 1,
                 'notes' => $notes,
                 'is_valid' => $isValid,
                 'error_msg' => implode(', ', $errors),
@@ -2803,82 +2863,106 @@ class MasterController extends Controller
             return $rows;
         }
 
-        if ($extension === 'xlsx') {
-            $zip = new \ZipArchive();
-            if ($zip->open($filePath) !== true) {
-                return [];
-            }
-
-            $sharedStrings = [];
-            $sharedXmlContent = $zip->getFromName('xl/sharedStrings.xml');
-            if ($sharedXmlContent) {
-                $xml = simplexml_load_string($sharedXmlContent);
-                if ($xml && isset($xml->si)) {
-                    foreach ($xml->si as $si) {
-                        if (isset($si->t)) {
-                            $sharedStrings[] = (string) $si->t;
-                        } elseif (isset($si->r)) {
-                            $text = '';
-                            foreach ($si->r as $r) {
-                                $text .= (string) $r->t;
+        if ($extension === 'xlsx' || $extension === 'xls') {
+            try {
+                // Gunakan ZipArchive native untuk membaca file .xlsx secara langsung tanpa terhalang izin file Windows
+                $zip = new \ZipArchive();
+                if ($zip->open($filePath) === true) {
+                    $sharedStrings = [];
+                    $sharedStringsXml = $zip->getFromName('xl/sharedStrings.xml');
+                    if ($sharedStringsXml !== false) {
+                        $xmlStrings = simplexml_load_string($sharedStringsXml);
+                        if ($xmlStrings) {
+                            foreach ($xmlStrings->si as $si) {
+                                if (isset($si->t)) {
+                                    $sharedStrings[] = (string)$si->t;
+                                } elseif (isset($si->r)) {
+                                    $tCombined = '';
+                                    foreach ($si->r as $rPart) {
+                                        $tCombined .= (string)$rPart->t;
+                                    }
+                                    $sharedStrings[] = $tCombined;
+                                } else {
+                                    $sharedStrings[] = '';
+                                }
                             }
-                            $sharedStrings[] = $text;
-                        } else {
-                            $sharedStrings[] = '';
                         }
                     }
-                }
-            }
 
-            $sheetXmlContent = $zip->getFromName('xl/worksheets/sheet1.xml');
-            if (!$sheetXmlContent) {
-                $zip->close();
-                return [];
-            }
+                    // Ambil worksheet pertama (biasanya sheet1.xml)
+                    $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+                    if ($sheetXml !== false) {
+                        $xmlSheet = simplexml_load_string($sheetXml);
+                        if ($xmlSheet && isset($xmlSheet->sheetData)) {
+                            foreach ($xmlSheet->sheetData->row as $row) {
+                                $currentRow = [];
+                                $colIndex = 0;
+                                foreach ($row->c as $cell) {
+                                    $coord = (string)$cell['r'];
+                                    preg_match('/^([A-Z]+)(\d+)$/', $coord, $matches);
+                                    $colLetters = $matches[1] ?? 'A';
 
-            $xml = simplexml_load_string($sheetXmlContent);
-            if (!$xml || !isset($xml->sheetData)) {
-                $zip->close();
-                return [];
-            }
+                                    $targetCol = 0;
+                                    $len = strlen($colLetters);
+                                    for ($i = 0; $i < $len; $i++) {
+                                        $targetCol = $targetCol * 26 + (ord($colLetters[$i]) - 64);
+                                    }
+                                    $targetIndex = $targetCol - 1;
 
-            foreach ($xml->sheetData->row as $row) {
-                $rowData = [];
-                foreach ($row->c as $c) {
-                    $attr = $c->attributes();
-                    $type = isset($attr['t']) ? (string) $attr['t'] : '';
-                    $val = isset($c->v) ? (string) $c->v : '';
+                                    while ($colIndex < $targetIndex) {
+                                        $currentRow[] = '';
+                                        $colIndex++;
+                                    }
 
-                    if ($type === 's' && isset($sharedStrings[(int) $val])) {
-                        $cellValue = $sharedStrings[(int) $val];
-                    } elseif ($type === 'inlineStr' && isset($c->is->t)) {
-                        $cellValue = (string) $c->is->t;
-                    } else {
-                        $cellValue = $val;
+                                    $type = (string)$cell['t'];
+                                    $val = isset($cell->v) ? (string)$cell->v : '';
+
+                                    if ($type === 's') {
+                                        $strIdx = (int)$val;
+                                        $val = $sharedStrings[$strIdx] ?? '';
+                                    } elseif ($type === 'inlineStr' && isset($cell->is->t)) {
+                                        $val = (string)$cell->is->t;
+                                    }
+
+                                    $currentRow[] = trim((string)$val);
+                                    $colIndex++;
+                                }
+                                if (!empty($currentRow)) {
+                                    $rows[] = $currentRow;
+                                }
+                            }
+                        }
                     }
+                    $zip->close();
 
-                    $cellRef = isset($attr['r']) ? (string) $attr['r'] : '';
-                    preg_match('/([A-Z]+)/', $cellRef, $matches);
-                    $colLetters = $matches[1] ?? '';
-                    $colIndex = 0;
-                    for ($i = 0; $i < strlen($colLetters); $i++) {
-                        $colIndex = $colIndex * 26 + (ord($colLetters[$i]) - 64);
+                    if (!empty($rows)) {
+                        return $rows;
                     }
-                    $colIndex = max(0, $colIndex - 1);
-                    $rowData[$colIndex] = trim($cellValue);
                 }
-                if (!empty($rowData)) {
-                    $maxKey = max(array_keys($rowData));
-                    $fullRow = [];
-                    for ($k = 0; $k <= $maxKey; $k++) {
-                        $fullRow[$k] = $rowData[$k] ?? '';
-                    }
-                    $rows[] = $fullRow;
-                }
+            } catch (\Throwable $e) {
+                \Log::error('ZipArchive error parsing Excel PJP file: ' . $e->getMessage());
             }
 
-            $zip->close();
-            return $rows;
+            // Fallback ke PhpSpreadsheet jika format xls legacy atau zip reader tidak menghasilkan baris
+            try {
+                $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($filePath);
+                $reader->setReadDataOnly(true);
+                $spreadsheet = $reader->load($filePath);
+                $worksheet = $spreadsheet->getActiveSheet();
+                $sheetData = $worksheet->toArray(null, true, true, false);
+
+                foreach ($sheetData as $row) {
+                    if (is_array($row)) {
+                        $rows[] = array_map(function ($v) {
+                            return trim((string)($v ?? ''));
+                        }, $row);
+                    }
+                }
+                return $rows;
+            } catch (\Throwable $e) {
+                \Log::error('PhpSpreadsheet fallback error: ' . $e->getMessage());
+                return $rows;
+            }
         }
 
         return [];

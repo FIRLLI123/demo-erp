@@ -29,6 +29,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'stock_movement.view' => 'Melihat Riwayat Mutasi Stok (SM)',
                 'stock_movement.create' => 'Membuat Mutasi Antar Gudang (SM)',
                 'stock_movement.multi' => 'Upload SM Multi (Massal via Excel)',
+                'stock_movement.approve' => 'Menyetujui & Menerima Mutasi Masuk (SM Receive / GR)',
                 'stock_movement.void' => 'Melakukan VOID / Pembatalan SM',
                 'stock_opname.view' => 'Melihat Data Stock Opname',
                 'stock_opname.create' => 'Melakukan Stock Opname & Penyesuaian',
@@ -36,6 +37,7 @@ class RoleAndPermissionSeeder extends Seeder
             'Penjualan (Sales Order & Delivery)' => [
                 'so.view' => 'Melihat Daftar & Detail Sales Order',
                 'so.create' => 'Membuat Sales Order (SO)',
+                'so.approve' => 'Menyetujui Sales Order (SO Approval)',
                 'so.void' => 'Melakukan VOID / Pembatalan SO',
                 'delivery.view' => 'Melihat Pengiriman Barang (GD)',
                 'delivery.create' => 'Memproses Delivery & Cetak Surat Jalan',
@@ -80,8 +82,8 @@ class RoleAndPermissionSeeder extends Seeder
                 'permissions' => [
                     'po.view', 'po.create', 'po.void',
                     'gr.view', 'gr.create', 'gr.void',
-                    'inventory.view', 'stock_movement.view', 'stock_movement.create', 'stock_movement.multi', 'stock_movement.void', 'stock_opname.view',
-                    'so.view', 'so.create', 'so.void',
+                    'inventory.view', 'stock_movement.view', 'stock_movement.create', 'stock_movement.multi', 'stock_movement.approve', 'stock_movement.void', 'stock_opname.view',
+                    'so.view', 'so.create', 'so.approve', 'so.void',
                     'delivery.view', 'delivery.create', 'delivery.void',
                     'finance.view', 'finance.create_bbm', 'finance.create_ttk', 'finance.void_payment',
                     'reports.view', 'audit.view', 'approvals.manage',
@@ -93,8 +95,8 @@ class RoleAndPermissionSeeder extends Seeder
                 'permissions' => [
                     'po.view', 'po.create',
                     'gr.view', 'gr.create',
-                    'inventory.view', 'stock_movement.view', 'stock_movement.create', 'stock_movement.multi', 'stock_opname.view',
-                    'so.view', 'so.create', 'so.void',
+                    'inventory.view', 'stock_movement.view', 'stock_movement.create', 'stock_movement.multi', 'stock_movement.approve', 'stock_opname.view',
+                    'so.view', 'so.create', 'so.approve', 'so.void',
                     'delivery.view', 'delivery.create',
                     'finance.view', 'finance.create_ttk',
                     'reports.view', 'approvals.manage',
@@ -117,18 +119,20 @@ class RoleAndPermissionSeeder extends Seeder
                 'permissions' => [
                     'po.view',
                     'gr.view', 'gr.create',
-                    'inventory.view', 'stock_movement.view', 'stock_movement.create', 'stock_movement.multi', 'stock_opname.view', 'stock_opname.create',
+                    'inventory.view', 'stock_movement.view', 'stock_movement.create', 'stock_movement.multi', 'stock_movement.approve', 'stock_opname.view', 'stock_opname.create',
                     'delivery.view', 'delivery.create',
                     'reports.view',
+                    'approvals.manage',
                     'master.view'
                 ],
             ],
             'Finance' => [
                 'description' => 'Operasional kas & bank: penerimaan pembayaran (TTK/BBM), rekonsiliasi piutang, buku besar kas/bank, dan laporan keuangan.',
                 'permissions' => [
-                    'so.view',
+                    'so.view', 'so.approve',
                     'finance.view', 'finance.create_bbm', 'finance.create_ttk',
                     'reports.view',
+                    'approvals.manage',
                     'master.view'
                 ],
             ],

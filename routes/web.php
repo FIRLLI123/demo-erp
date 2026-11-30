@@ -199,6 +199,7 @@ Route::middleware(['auth'])->group(function () {
     // Approval Center (Pusat Persetujuan Terpadu)
     Route::prefix('approvals')->name('approvals.')->group(function () {
         Route::get('/', [ApprovalController::class, 'index'])->name('index');
+        Route::get('/pending-count', [ApprovalController::class, 'getPendingCount'])->name('pending-count');
         Route::post('/process', [ApprovalController::class, 'process'])->name('process');
     });
 

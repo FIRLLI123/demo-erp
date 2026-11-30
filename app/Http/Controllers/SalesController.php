@@ -376,7 +376,13 @@ class SalesController extends Controller
                     $allReservedIccids = array_merge($allReservedIccids, $targetIccids);
                 }
 
-                $sellingPrice = (float)$prod->selling_price;
+                // Gunakan harga satuan yang diinput user jika disediakan (dapat diedit manual), default ke master produk
+                if (isset($row['unit_price']) && is_numeric($row['unit_price']) && (float)$row['unit_price'] >= 0) {
+                    $sellingPrice = (float)$row['unit_price'];
+                } else {
+                    $sellingPrice = (float)$prod->selling_price;
+                }
+
                 $subtotal = $qty * $sellingPrice;
                 $grandTotal += $subtotal;
 
@@ -442,8 +448,25 @@ class SalesController extends Controller
                     ]);
             }
 
+            // Catat pengajuan SO ke tabel approvals agar muncul di Pusat Persetujuan
+            $customer = DB::table('customers')->where('id', $customerId)->first();
+            DB::table('approvals')->insert([
+                'approval_type' => 'SALES_ORDER',
+                'doc_number' => $docNumber,
+                'reference_id' => $soId,
+                'tap_id' => $sales->tap_id,
+                'warehouse_id' => $warehouseId,
+                'requestor_name' => ($sales->name ?? 'Sales') . ' (Sales Canvas)',
+                'party_name' => $customer ? "{$customer->name} ({$customer->code})" : 'Pelanggan',
+                'requested_amount' => $grandTotal,
+                'description' => "Sales Order baru senilai Rp " . number_format($grandTotal, 0, ',', '.') . " untuk {$customer->name}. Menunggu persetujuan Finance sebelum dapat dikirim (GD).",
+                'status' => 'PENDING',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
             DB::commit();
-            return redirect()->route('sales.index')->with('success', "Sales Order [{$docNumber}] senilai Rp " . number_format($grandTotal, 0, ',', '.') . " berhasil dibuat! Menunggu Approval Finance.");
+            return redirect()->route('sales.index')->with('success', "Sales Order [{$docNumber}] senilai Rp " . number_format($grandTotal, 0, ',', '.') . " berhasil dibuat! Menunggu Approval di Pusat Persetujuan.");
 
         } catch (\Throwable $e) {
             DB::rollBack();

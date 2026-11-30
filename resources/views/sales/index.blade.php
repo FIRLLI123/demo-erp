@@ -228,16 +228,40 @@
                                         </div>
                                     @endif
 
-                                    <!-- Harga Jual Master (Read-only) -->
-                                    <div class="md:col-span-2">
-                                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Harga Jual</label>
-                                        <div class="text-xs font-mono font-bold text-slate-800 py-1.5">
-                                            Rp <span x-text="(row.unit_price || 0).toLocaleString('id-ID')"></span>
+                                    <!-- Harga Satuan (Bisa Diedit Manual, Default dari Master Produk) -->
+                                    <div class="{{ ($iccidEnabled ?? config('erp.enable_iccid', false)) ? 'md:col-span-2' : 'md:col-span-2' }}">
+                                        <div class="flex items-center justify-between mb-1">
+                                            <label class="block text-[11px] font-bold text-slate-600">Harga Satuan</label>
+                                            <template x-if="row.default_price && row.unit_price !== row.default_price">
+                                                <button type="button" 
+                                                        @click="row.unit_price = row.default_price" 
+                                                        class="text-[10px] text-amber-600 hover:text-amber-800 font-semibold underline cursor-pointer"
+                                                        title="Kembalikan ke harga master produk">
+                                                    Reset
+                                                </button>
+                                            </template>
                                         </div>
+                                        <div class="relative flex items-center">
+                                            <span class="absolute left-2.5 text-[11px] font-bold text-slate-400 select-none">Rp</span>
+                                            <input type="number" 
+                                                   :name="`items[${index}][unit_price]`" 
+                                                   x-model.number="row.unit_price" 
+                                                   min="0" 
+                                                   step="any"
+                                                   :disabled="!row.product_id"
+                                                   placeholder="0"
+                                                   required
+                                                   class="w-full text-xs font-mono font-bold text-slate-800 bg-white border border-slate-200 rounded-lg pl-8 pr-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:bg-slate-100">
+                                        </div>
+                                        <template x-if="row.default_price && row.unit_price !== row.default_price">
+                                            <span class="text-[9px] text-amber-600 font-medium block mt-0.5">
+                                                Master: Rp <span x-text="Number(row.default_price).toLocaleString('id-ID')"></span>
+                                            </span>
+                                        </template>
                                     </div>
 
                                     <!-- Quantity Input / Display -->
-                                    <div class="{{ ($iccidEnabled ?? config('erp.enable_iccid', false)) ? 'md:col-span-2' : 'md:col-span-3' }}">
+                                    <div class="{{ ($iccidEnabled ?? config('erp.enable_iccid', false)) ? 'md:col-span-2' : 'md:col-span-2' }}">
                                         @if($iccidEnabled ?? config('erp.enable_iccid', false))
                                             <template x-if="row.tracking_method === 'QUANTITY' || !row.tracking_method">
                                                 <div>
@@ -281,7 +305,7 @@
                                     </div>
 
                                     <!-- Subtotal -->
-                                    <div class="md:col-span-1">
+                                    <div class="{{ ($iccidEnabled ?? config('erp.enable_iccid', false)) ? 'md:col-span-2' : 'md:col-span-2' }}">
                                         <label class="block text-[11px] font-bold text-slate-600 mb-1">Subtotal</label>
                                         <div class="text-xs font-mono font-extrabold text-slate-900 py-1.5 truncate">
                                             Rp <span x-text="getRowSubtotal(row).toLocaleString('id-ID')"></span>
@@ -718,23 +742,14 @@
                     <!-- Workflow Action Buttons in Header Strip -->
                     <div class="flex items-center gap-2">
                         
-                        <!-- 1. Tombol Approval Finance -->
+                        <!-- 1. Indikator Menunggu Approval di Pusat Persetujuan -->
                         <template x-if="selectedSo && selectedSo.status === 'PENDING_APPROVAL'">
                             <div class="flex items-center gap-2">
-                                <form method="POST" :action="`{{ url('sales/approve') }}/${selectedSo.id}`">
-                                    @csrf
-                                    <button type="submit" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs flex items-center gap-1 shadow-sm active:scale-95 cursor-pointer">
-                                        <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                                        <span>Setujui SO (Finance)</span>
-                                    </button>
-                                </form>
-                                <form method="POST" :action="`{{ url('sales/reject') }}/${selectedSo.id}`">
-                                    @csrf
-                                    <button type="submit" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg text-xs flex items-center gap-1 shadow-sm active:scale-95 cursor-pointer">
-                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                        <span>Tolak SO</span>
-                                    </button>
-                                </form>
+                                <a href="{{ route('approvals.index', ['tab' => 'pending', 'type' => 'SALES_ORDER']) }}"
+                                   class="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition-all">
+                                    <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+                                    <span>Menunggu Approval di Pusat Persetujuan</span>
+                                </a>
                             </div>
                         </template>
 
@@ -1046,6 +1061,7 @@
                         dropdownOpen: false,
                         tracking_method: '',
                         unit_price: 0,
+                        default_price: 0,
                         quantity: 1,
                         iccid_mode: 'SELECT',
                         selected_iccids: [],
@@ -1339,6 +1355,7 @@
                         dropdownOpen: false,
                         tracking_method: '',
                         unit_price: 0,
+                        default_price: 0,
                         quantity: 1,
                         iccid_mode: 'SELECT',
                         selected_iccids: [],
@@ -1362,6 +1379,7 @@
                         row.dropdownOpen = false;
                         row.tracking_method = '';
                         row.unit_price = 0;
+                        row.default_price = 0;
                         row.selected_iccids = [];
                         row.iccid_text = '';
                     });
@@ -1429,7 +1447,9 @@
                     row.searchText = `[${prod.type}] ${prod.name} (Stok: ${this.getAvailableStock(prod.id)})`;
                     row.dropdownOpen = false;
                     row.tracking_method = prod.tracking_method;
-                    row.unit_price = parseFloat(prod.selling_price) || 0;
+                    const price = parseFloat(prod.selling_price) || 0;
+                    row.unit_price = price;
+                    row.default_price = price;
                     row.selected_iccids = [];
                     row.iccid_text = '';
                     this.$nextTick(() => {
@@ -1444,6 +1464,7 @@
                     row.dropdownOpen = false;
                     row.tracking_method = '';
                     row.unit_price = 0;
+                    row.default_price = 0;
                     row.selected_iccids = [];
                     row.iccid_text = '';
                     this.$nextTick(() => {
