@@ -334,9 +334,10 @@
                                     <th class="py-2.5 px-3">Ref SO & Channel</th>
                                     <th class="py-2.5 px-3">Deskripsi / Catatan SO</th>
                                     <th class="py-2.5 px-3 text-right">Total Tagihan</th>
-                                    <th class="py-2.5 px-3 text-right">Sisa Piutang</th>
+                                    <th class="py-2.5 px-3 text-right">Sisa Piutang Awal</th>
                                     <th class="py-2.5 px-3 text-right w-44">Nominal Bayar (Rp)</th>
-                                    <th class="py-2.5 px-3 text-center w-20">Aksi</th>
+                                    <th class="py-2.5 px-3 text-right">Sisa Setelah Bayar</th>
+                                    <th class="py-2.5 px-3 text-center w-24">Aksi / Status</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
@@ -370,7 +371,7 @@
                                             <span class="text-xs italic text-slate-600" x-text="ar.so_notes || '-'"></span>
                                         </td>
                                         <td class="py-2.5 px-3 text-right font-mono text-slate-600" x-text="'Rp ' + Number(ar.total_amount).toLocaleString('id-ID')"></td>
-                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-rose-600" x-text="'Rp ' + Number(ar.balance_amount).toLocaleString('id-ID')"></td>
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-700" x-text="'Rp ' + Number(ar.balance_amount).toLocaleString('id-ID')"></td>
                                         <td class="py-2.5 px-3 text-right">
                                             <input type="number" 
                                                    :name="'allocations[' + ar.id + '][amount]'" 
@@ -382,6 +383,30 @@
                                                    class="w-full text-right font-mono text-xs font-bold px-2 py-1.5 rounded-lg border focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                                    :class="selectedAllocations[ar.id]?.selected ? 'bg-white border-emerald-400 text-emerald-900' : 'bg-slate-100 border-slate-200 text-slate-400'">
                                         </td>
+                                        <!-- Realtime Sisa Piutang Setelah Bayar -->
+                                        <td class="py-2.5 px-3 text-right">
+                                            <template x-if="selectedAllocations[ar.id]?.selected">
+                                                <div>
+                                                    <span class="font-mono font-extrabold text-xs block" 
+                                                          :class="getArRemaining(ar) === 0 ? 'text-emerald-700' : 'text-amber-700'" 
+                                                          x-text="'Rp ' + Number(getArRemaining(ar)).toLocaleString('id-ID')">
+                                                    </span>
+                                                    <template x-if="getArRemaining(ar) === 0">
+                                                        <span class="inline-block px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                                            LUNAS
+                                                        </span>
+                                                    </template>
+                                                    <template x-if="getArRemaining(ar) > 0 && selectedAllocations[ar.id].amount > 0">
+                                                        <span class="inline-block px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                                            CICILAN
+                                                        </span>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                            <template x-if="!selectedAllocations[ar.id]?.selected">
+                                                <span class="font-mono text-slate-400 text-xs">-</span>
+                                            </template>
+                                        </td>
                                         <td class="py-2.5 px-3 text-center">
                                             <button type="button" 
                                                     @click="payFullAr(ar)"
@@ -392,13 +417,29 @@
                                     </tr>
                                 </template>
                             </tbody>
-                            <tfoot class="bg-slate-50 font-bold border-t border-slate-200">
+                            <tfoot class="bg-slate-50 font-bold border-t border-slate-200 divide-y divide-slate-100">
                                 <tr>
-                                    <td colspan="6" class="py-3 px-3 text-right text-slate-700">
-                                        Total Pembayaran yang Diterima Kasir:
+                                    <td colspan="6" class="py-2.5 px-3 text-right text-slate-600">
+                                        Total Piutang Faktur Terpilih:
                                     </td>
-                                    <td colspan="2" class="py-3 px-3 text-right font-mono text-sm font-extrabold text-emerald-700" x-text="'Rp ' + calculatedTotalPay.toLocaleString('id-ID')"></td>
-                                    <td class="py-3 px-3 text-center text-[11px] text-slate-500" x-text="selectedCount + ' Faktur'"></td>
+                                    <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-800" x-text="'Rp ' + calculatedSelectedTotalAr.toLocaleString('id-ID')"></td>
+                                    <td class="py-2.5 px-3 text-right font-mono text-sm font-extrabold text-emerald-700" x-text="'Rp ' + calculatedTotalPay.toLocaleString('id-ID')"></td>
+                                    <td class="py-2.5 px-3 text-right font-mono font-extrabold" :class="calculatedTotalRemainingBalance > 0 ? 'text-amber-700' : 'text-emerald-700'" x-text="'Rp ' + calculatedTotalRemainingBalance.toLocaleString('id-ID')"></td>
+                                    <td class="py-2.5 px-3 text-center text-[10px] text-slate-500" x-text="selectedCount + ' Faktur'"></td>
+                                </tr>
+                                <tr>
+                                    <td colspan="10" class="py-2 px-3 bg-slate-100/60 text-right text-xs">
+                                        <div class="flex items-center justify-between">
+                                            <span class="text-slate-500 font-normal">
+                                                *Faktur yang masih memiliki sisa saldo akan berstatus <strong>PARTIAL</strong> dan otomatis dapat disetorkan kembali pada TTK berikutnya.
+                                            </span>
+                                            <div class="flex items-center gap-3">
+                                                <span class="text-[11px] text-slate-600">Status Pembayaran:</span>
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200" x-text="paidCount + ' Lunas'"></span>
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200" x-text="partialCount + ' Cicilan (Sebagian)'"></span>
+                                            </div>
+                                        </div>
+                                    </td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -1123,6 +1164,37 @@
                     return Object.values(this.selectedAllocations)
                         .filter(a => a.selected)
                         .reduce((sum, a) => sum + (parseFloat(a.amount) || 0), 0);
+                },
+
+                get calculatedSelectedTotalAr() {
+                    return this.salesArList
+                        .filter(ar => this.selectedAllocations[ar.id]?.selected)
+                        .reduce((sum, ar) => sum + (parseFloat(ar.balance_amount) || 0), 0);
+                },
+
+                get calculatedTotalRemainingBalance() {
+                    return Math.max(0, this.calculatedSelectedTotalAr - this.calculatedTotalPay);
+                },
+
+                get paidCount() {
+                    return this.salesArList.filter(ar => {
+                        const alloc = this.selectedAllocations[ar.id];
+                        return alloc && alloc.selected && parseFloat(alloc.amount) >= parseFloat(ar.balance_amount);
+                    }).length;
+                },
+
+                get partialCount() {
+                    return this.salesArList.filter(ar => {
+                        const alloc = this.selectedAllocations[ar.id];
+                        return alloc && alloc.selected && parseFloat(alloc.amount) > 0 && parseFloat(alloc.amount) < parseFloat(ar.balance_amount);
+                    }).length;
+                },
+
+                getArRemaining(ar) {
+                    const alloc = this.selectedAllocations[ar.id];
+                    if (!alloc || !alloc.selected) return parseFloat(ar.balance_amount) || 0;
+                    const payAmt = parseFloat(alloc.amount) || 0;
+                    return Math.max(0, (parseFloat(ar.balance_amount) || 0) - payAmt);
                 },
 
                 get calculatedTotalCashDeposit() {
