@@ -243,11 +243,11 @@
                         <i data-lucide="badge-check" class="w-5 h-5"></i>
                     </span>
                     <div>
-                        <h3 class="font-extrabold text-slate-900 text-sm">Formulir Tanda Terima Kasir (TTK Multi-AR)</h3>
-                        <p class="text-[11px] text-slate-500">Pilih Toko/Pelanggan, tentukan faktur-faktur AR yang dilunasi, lalu pilih metode pembayaran (Tunai / Non-Tunai).</p>
+                        <h3 class="font-extrabold text-slate-900 text-sm">Formulir Tanda Terima Kasir (TTK Multi-AR per Sales)</h3>
+                        <p class="text-[11px] text-slate-500">Pilih TAP wewenang Anda, pilih Sales penanggung jawab, lalu centang dan masukkan nominal faktur AR yang disetor.</p>
                     </div>
                 </div>
-                <button @click="createTtkOpen = false" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg">
+                <button @click="createTtkOpen = false" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg cursor-pointer">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
@@ -258,25 +258,41 @@
                   data-doctype="TTK">
                 @csrf
 
-                <!-- Grid Baris 1: Pelanggan & Info Transaksi -->
+                <!-- Grid Baris 1: Filter TAP & Sales + Info Transaksi -->
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
                     
-                    <!-- Pilih Pelanggan (Hanya yang punya outstanding AR) -->
-                    <div class="md:col-span-2">
+                    <!-- 1. Pilih TAP (Sesuai Hak Akses User) -->
+                    <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">
-                            Pilih Pelanggan / Toko <span class="text-rose-500">*</span>
+                            Pilih TAP <span class="text-rose-500">*</span>
                         </label>
-                        <select name="customer_id" 
-                                x-model="selectedCustomerId" 
-                                @change="onCustomerChange()"
+                        <select name="tap_id" 
+                                x-model="selectedTapId" 
+                                @change="onTapChange()"
                                 required 
                                 class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
-                            <option value="">-- Pilih Toko yang Memiliki Piutang --</option>
-                            @foreach($customersWithUnpaidAr as $c)
-                                <option value="{{ $c->id }}">
-                                    [{{ $c->code }}] {{ $c->name }} ({{ $c->phone ?? '-' }})
-                                </option>
-                            @endforeach
+                            <option value="">-- Pilih TAP Wewenang --</option>
+                            <template x-for="t in accessibleTaps" :key="t.id">
+                                <option :value="t.id" x-text="`[${t.code || '-'}] ${t.name} (${t.cluster_name || 'Cluster'})`"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <!-- 2. Pilih Sales (Per Sales di TAP Terpilih) -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">
+                            Pilih Sales Penanggung Jawab <span class="text-rose-500">*</span>
+                        </label>
+                        <select name="sales_id" 
+                                x-model="selectedSalesId" 
+                                @change="onSalesChange()"
+                                :disabled="!selectedTapId"
+                                required 
+                                class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed">
+                            <option value="">-- Pilih Sales --</option>
+                            <template x-for="s in filteredSalesList" :key="s.id">
+                                <option :value="s.id" x-text="`[${s.code || '-'}] ${s.name} (${getSalesUnpaidCount(s.id)} Faktur)`"></option>
+                            </template>
                         </select>
                     </div>
 
@@ -291,18 +307,18 @@
                     </div>
                 </div>
 
-                <!-- DAFTAR FAKTUR AR TOKO TERPILIH (MULTI-AR) -->
-                <div x-show="selectedCustomerId" class="mb-5">
+                <!-- DAFTAR FAKTUR AR MILIK SALES TERPILIH (MULTI-AR PER SALES) -->
+                <div x-show="selectedSalesId" class="mb-5">
                     <div class="flex items-center justify-between mb-2">
                         <div class="flex items-center gap-2">
-                            <span class="text-xs font-extrabold text-slate-800">Daftar Faktur Piutang (AR) Outstanding Milik Toko:</span>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800" x-text="customerArList.length + ' Faktur Belum Lunas'"></span>
+                            <span class="text-xs font-extrabold text-slate-800">Daftar Faktur Piutang (AR) Outstanding Sales Terpilih:</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800" x-text="salesArList.length + ' Faktur Belum Lunas'"></span>
                         </div>
                         <div class="flex items-center gap-2">
-                            <button type="button" @click="selectAllAr()" class="px-2.5 py-1 text-[11px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-all">
+                            <button type="button" @click="selectAllAr()" class="px-2.5 py-1 text-[11px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-all cursor-pointer">
                                 Pilih Semua & Lunasi
                             </button>
-                            <button type="button" @click="deselectAllAr()" class="px-2.5 py-1 text-[11px] font-bold bg-slate-50 text-slate-600 hover:bg-slate-100 rounded-lg border border-slate-200 transition-all">
+                            <button type="button" @click="deselectAllAr()" class="px-2.5 py-1 text-[11px] font-bold bg-slate-50 text-slate-600 hover:bg-slate-100 rounded-lg border border-slate-200 transition-all cursor-pointer">
                                 Reset Pilihan
                             </button>
                         </div>
@@ -314,8 +330,9 @@
                                 <tr>
                                     <th class="py-2.5 px-3 w-10 text-center">Pilih</th>
                                     <th class="py-2.5 px-3">No. Faktur AR</th>
+                                    <th class="py-2.5 px-3">Outlet / Toko</th>
                                     <th class="py-2.5 px-3">Ref SO & Channel</th>
-                                    <th class="py-2.5 px-3">Sales Penanggung Jawab</th>
+                                    <th class="py-2.5 px-3">Deskripsi / Catatan SO</th>
                                     <th class="py-2.5 px-3 text-right">Total Tagihan</th>
                                     <th class="py-2.5 px-3 text-right">Sisa Piutang</th>
                                     <th class="py-2.5 px-3 text-right w-44">Nominal Bayar (Rp)</th>
@@ -323,7 +340,7 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
-                                <template x-for="ar in customerArList" :key="ar.id">
+                                <template x-for="ar in salesArList" :key="ar.id">
                                     <tr :class="selectedAllocations[ar.id]?.selected ? 'bg-emerald-50/40 font-medium' : 'hover:bg-slate-50'">
                                         <td class="py-2.5 px-3 text-center">
                                             <input type="checkbox" 
@@ -332,6 +349,10 @@
                                                    class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer">
                                         </td>
                                         <td class="py-2.5 px-3 font-mono font-bold text-amber-900" x-text="ar.doc_number"></td>
+                                        <td class="py-2.5 px-3">
+                                            <span class="font-bold text-slate-900 block" x-text="ar.customer_name"></span>
+                                            <span class="text-[10px] font-mono text-slate-400" x-text="ar.customer_code"></span>
+                                        </td>
                                         <td class="py-2.5 px-3">
                                             <span class="font-mono text-slate-700" x-text="ar.so_number || '-'"></span>
                                             <template x-if="ar.so_channel === 'MOBILE_SALES'">
@@ -345,7 +366,9 @@
                                                 </span>
                                             </template>
                                         </td>
-                                        <td class="py-2.5 px-3 font-semibold text-slate-800" x-text="ar.sales_name || '-'"></td>
+                                        <td class="py-2.5 px-3 text-slate-700">
+                                            <span class="text-xs italic text-slate-600" x-text="ar.so_notes || '-'"></span>
+                                        </td>
                                         <td class="py-2.5 px-3 text-right font-mono text-slate-600" x-text="'Rp ' + Number(ar.total_amount).toLocaleString('id-ID')"></td>
                                         <td class="py-2.5 px-3 text-right font-mono font-bold text-rose-600" x-text="'Rp ' + Number(ar.balance_amount).toLocaleString('id-ID')"></td>
                                         <td class="py-2.5 px-3 text-right">
@@ -362,7 +385,7 @@
                                         <td class="py-2.5 px-3 text-center">
                                             <button type="button" 
                                                     @click="payFullAr(ar)"
-                                                    class="px-2 py-1 text-[10px] font-bold rounded bg-slate-200 hover:bg-emerald-600 hover:text-white transition-all">
+                                                    class="px-2 py-1 text-[10px] font-bold rounded bg-slate-200 hover:bg-emerald-600 hover:text-white transition-all cursor-pointer">
                                                 Lunas
                                             </button>
                                         </td>
@@ -371,7 +394,7 @@
                             </tbody>
                             <tfoot class="bg-slate-50 font-bold border-t border-slate-200">
                                 <tr>
-                                    <td colspan="5" class="py-3 px-3 text-right text-slate-700">
+                                    <td colspan="6" class="py-3 px-3 text-right text-slate-700">
                                         Total Pembayaran yang Diterima Kasir:
                                     </td>
                                     <td colspan="2" class="py-3 px-3 text-right font-mono text-sm font-extrabold text-emerald-700" x-text="'Rp ' + calculatedTotalPay.toLocaleString('id-ID')"></td>
@@ -1033,16 +1056,19 @@
                 selectedPayment: null,
                 selectedBbm: null,
 
-                // TTK Multi-AR Form State
-                selectedCustomerId: '',
+                // TTK Multi-AR Form State (Berdasarkan TAP & Sales)
+                selectedTapId: '',
+                selectedSalesId: '',
                 paymentMethod: 'CASH',
+                accessibleTaps: @json($accessibleTaps ?? []),
+                accessibleSales: @json($accessibleSales ?? []),
                 unpaidReceivables: @json($unpaidReceivables),
                 bankReceiptsList: @json($bankReceipts),
                 paymentsList: @json($payments),
                 pendingCashTtkList: @json($pendingCashTtk),
                 companyBanks: @json($companyBanks),
 
-                customerArList: [],
+                salesArList: [],
                 selectedAllocations: {}, // format: { arId: { selected: true/false, amount: 100000 } }
 
                 // Bank Selection State
@@ -1187,20 +1213,35 @@
                     });
                 },
 
-                onCustomerChange() {
-                    if (!this.selectedCustomerId) {
-                        this.customerArList = [];
+                get filteredSalesList() {
+                    if (!this.selectedTapId) return [];
+                    return this.accessibleSales.filter(s => s.tap_id == this.selectedTapId);
+                },
+
+                getSalesUnpaidCount(salesId) {
+                    return this.unpaidReceivables.filter(ar => ar.sales_id == salesId).length;
+                },
+
+                onTapChange() {
+                    this.selectedSalesId = '';
+                    this.salesArList = [];
+                    this.selectedAllocations = {};
+                },
+
+                onSalesChange() {
+                    if (!this.selectedSalesId) {
+                        this.salesArList = [];
                         this.selectedAllocations = {};
                         return;
                     }
 
-                    this.customerArList = this.unpaidReceivables.filter(
-                        ar => ar.customer_id == this.selectedCustomerId
+                    this.salesArList = this.unpaidReceivables.filter(
+                        ar => ar.sales_id == this.selectedSalesId
                     );
 
                     // Inisialisasi map alokasi
                     this.selectedAllocations = {};
-                    this.customerArList.forEach(ar => {
+                    this.salesArList.forEach(ar => {
                         this.selectedAllocations[ar.id] = {
                             selected: false,
                             amount: 0
@@ -1235,7 +1276,7 @@
                 },
 
                 selectAllAr() {
-                    this.customerArList.forEach(ar => {
+                    this.salesArList.forEach(ar => {
                         this.selectedAllocations[ar.id] = {
                             selected: true,
                             amount: parseFloat(ar.balance_amount) || 0
@@ -1244,7 +1285,7 @@
                 },
 
                 deselectAllAr() {
-                    this.customerArList.forEach(ar => {
+                    this.salesArList.forEach(ar => {
                         this.selectedAllocations[ar.id] = {
                             selected: false,
                             amount: 0
@@ -1255,13 +1296,26 @@
                 quickPaySingleAr(ar) {
                     this.createTtkOpen = true;
                     this.createBbmTunaiOpen = false;
-                    this.selectedCustomerId = ar.customer_id;
-                    this.onCustomerChange();
+                    
+                    // Set TAP & Sales sesuai data AR
+                    if (ar.sales_tap_id) {
+                        this.selectedTapId = ar.sales_tap_id;
+                    } else {
+                        const foundSales = this.accessibleSales.find(s => s.id == ar.sales_id);
+                        if (foundSales) {
+                            this.selectedTapId = foundSales.tap_id;
+                        }
+                    }
 
                     this.$nextTick(() => {
-                        this.payFullAr(ar);
-                        lucide.createIcons();
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                        this.selectedSalesId = ar.sales_id;
+                        this.onSalesChange();
+
+                        this.$nextTick(() => {
+                            this.payFullAr(ar);
+                            lucide.createIcons();
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                        });
                     });
                 }
             }

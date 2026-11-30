@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -21,14 +22,17 @@ class FinanceController extends Controller
                 'customers.phone as customer_phone',
                 'sales.name as sales_name',
                 'sales_orders.doc_number as so_number',
-                'sales_orders.channel as so_channel'
+                'sales_orders.channel as so_channel',
+                'sales_orders.notes as so_notes'
             )
             ->orderBy('accounts_receivable.id', 'desc')
             ->get();
 
         // 2. Daftar Tanda Terima Kasir (TTK) dengan alokasi Multi-AR
         $paymentsRaw = DB::table('payments')
-            ->join('customers', 'payments.customer_id', '=', 'customers.id')
+            ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
+            ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
+            ->leftJoin('taps', 'payments.tap_id', '=', 'taps.id')
             ->leftJoin('bank_receipts', function($join) {
                 $join->on('payments.id', '=', 'bank_receipts.payment_id')
                      ->where('bank_receipts.status', '!=', 'VOID');
@@ -37,6 +41,8 @@ class FinanceController extends Controller
                 'payments.*',
                 'customers.name as customer_name',
                 'customers.code as customer_code',
+                'sales.name as sales_person_name',
+                'taps.name as tap_name',
                 'bank_receipts.doc_number as bbm_number',
                 'bank_receipts.receipt_type as bbm_type',
                 'bank_receipts.id as bbm_id',
@@ -51,6 +57,7 @@ class FinanceController extends Controller
         if (!empty($paymentIds)) {
             $allocations = DB::table('payment_allocations')
                 ->join('accounts_receivable', 'payment_allocations.accounts_receivable_id', '=', 'accounts_receivable.id')
+                ->leftJoin('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
                 ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
                 ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
                 ->whereIn('payment_allocations.payment_id', $paymentIds)
@@ -59,8 +66,11 @@ class FinanceController extends Controller
                     'accounts_receivable.doc_number as ar_number',
                     'accounts_receivable.total_amount as invoice_total',
                     'accounts_receivable.status as ar_status',
+                    'customers.name as customer_name',
+                    'customers.code as customer_code',
                     'sales_orders.doc_number as so_number',
                     'sales_orders.channel as so_channel',
+                    'sales_orders.notes as so_notes',
                     'sales.name as sales_name'
                 )
                 ->get();
@@ -73,9 +83,15 @@ class FinanceController extends Controller
         foreach ($paymentsRaw as $payment) {
             $payment->allocations = $allocationsByPayment[$payment->id] ?? [];
             $payment->ar_count = count($payment->allocations);
-            // Kumpulkan nama sales penanggung jawab dari AR terkait
+            // Kumpulkan nama sales penanggung jawab dari AR terkait jika sales_id di TTK belum ada
             $salesNames = collect($payment->allocations)->pluck('sales_name')->filter()->unique()->values()->all();
-            $payment->sales_summary = !empty($salesNames) ? implode(', ', $salesNames) : '-';
+            $payment->sales_summary = $payment->sales_person_name ?: (!empty($salesNames) ? implode(', ', $salesNames) : '-');
+            
+            // Customer summary
+            if (!$payment->customer_name && !empty($payment->allocations)) {
+                $custNames = collect($payment->allocations)->pluck('customer_name')->filter()->unique()->values()->all();
+                $payment->customer_name = count($custNames) > 1 ? count($custNames) . ' Toko (Multi-Outlet)' : ($custNames[0] ?? '-');
+            }
         }
 
         // 3. Daftar Bukti Bank Masuk (BBM)
@@ -98,13 +114,18 @@ class FinanceController extends Controller
             $bbm->ar_count = count($bbm->allocations);
             $salesNames = collect($bbm->allocations)->pluck('sales_name')->filter()->unique()->values()->all();
             $bbm->sales_summary = !empty($salesNames) ? implode(', ', $salesNames) : '-';
+            if (!$bbm->customer_name && !empty($bbm->allocations)) {
+                $custNames = collect($bbm->allocations)->pluck('customer_name')->filter()->unique()->values()->all();
+                $bbm->customer_name = count($custNames) > 1 ? count($custNames) . ' Toko' : ($custNames[0] ?? '-');
+            }
         }
 
         // 4. Daftar TTK Tunai yang Belum Disetorkan ke Bank (Pending BBM Tunai)
         $pendingCashTtk = DB::table('payments')
-            ->join('customers', 'payments.customer_id', '=', 'customers.id')
+            ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
             ->leftJoin('bank_receipts', 'payments.id', '=', 'bank_receipts.payment_id')
             ->where('payments.payment_method', 'CASH')
+            ->where('payments.status', '!=', 'VOID')
             ->whereNull('bank_receipts.id')
             ->select(
                 'payments.*',
@@ -119,13 +140,37 @@ class FinanceController extends Controller
             $pct->ar_count = count($pct->allocations);
             $salesNames = collect($pct->allocations)->pluck('sales_name')->filter()->unique()->values()->all();
             $pct->sales_summary = !empty($salesNames) ? implode(', ', $salesNames) : '-';
+            if (!$pct->customer_name && !empty($pct->allocations)) {
+                $custNames = collect($pct->allocations)->pluck('customer_name')->filter()->unique()->values()->all();
+                $pct->customer_name = count($custNames) > 1 ? count($custNames) . ' Toko' : ($custNames[0] ?? '-');
+            }
         }
 
-        // 5. Daftar Customer yang memiliki Outstanding AR (Belum Lunas)
+        // 5. Daftar Master TAP yang dapat diakses user sesuai wewenang wilayah
+        $accessibleTaps = TerritoryScope::applyTapScope(
+            DB::table('taps')
+                ->join('clusters', 'taps.cluster_id', '=', 'clusters.id')
+                ->where('taps.status', 'ACTIVE')
+                ->select('taps.id', 'taps.name', 'taps.code', 'taps.cluster_id', 'clusters.name as cluster_name')
+                ->orderBy('taps.name'),
+            'taps.id'
+        )->get();
+
+        // 6. Daftar Semua Sales Aktif (beserta tap_id miliknya)
+        $accessibleSales = TerritoryScope::applyTapScope(
+            DB::table('sales')
+                ->where('sales.status', 'ACTIVE')
+                ->select('sales.id', 'sales.name', 'sales.code', 'sales.tap_id')
+                ->orderBy('sales.name'),
+            'sales.tap_id'
+        )->get();
+
+        // 7. Daftar Seluruh Outstanding AR (Belum Lunas) dengan info Customer, Sales, TAP, dan Notes SO
         $unpaidReceivables = DB::table('accounts_receivable')
             ->join('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
             ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
+            ->leftJoin('taps', 'sales.tap_id', '=', 'taps.id')
             ->where('accounts_receivable.status', '!=', 'PAID')
             ->where('accounts_receivable.balance_amount', '>', 0)
             ->select(
@@ -134,7 +179,11 @@ class FinanceController extends Controller
                 'customers.code as customer_code',
                 'sales_orders.doc_number as so_number',
                 'sales_orders.channel as so_channel',
-                'sales.name as sales_name'
+                'sales_orders.notes as so_notes',
+                'sales.id as sales_id',
+                'sales.name as sales_name',
+                'sales.tap_id as sales_tap_id',
+                'taps.name as tap_name'
             )
             ->orderBy('accounts_receivable.id', 'asc')
             ->get();
@@ -145,7 +194,7 @@ class FinanceController extends Controller
             ->orderBy('name')
             ->get();
 
-        // 6. Master Rekening Bank Perusahaan Aktif (untuk pilihan setor kas BBM & transfer TTK)
+        // 8. Master Rekening Bank Perusahaan Aktif (untuk pilihan setor kas BBM & transfer TTK)
         $companyBanks = DB::table('company_banks')
             ->where('status', 'ACTIVE')
             ->where('account_type', 'BANK')
@@ -159,13 +208,17 @@ class FinanceController extends Controller
             'pendingCashTtk' => $pendingCashTtk,
             'unpaidReceivables' => $unpaidReceivables,
             'customersWithUnpaidAr' => $customersWithUnpaidAr,
+            'accessibleTaps' => $accessibleTaps,
+            'accessibleSales' => $accessibleSales,
             'companyBanks' => $companyBanks,
         ]);
     }
 
     public function storeTtk(Request $request)
     {
-        $customerId = (int)$request->input('customer_id');
+        $tapId = (int)$request->input('tap_id');
+        $salesId = (int)$request->input('sales_id');
+        $customerId = $request->input('customer_id') ? (int)$request->input('customer_id') : null;
         $paymentDate = $request->input('payment_date', date('Y-m-d'));
         $paymentMethod = $request->input('payment_method', 'CASH');
         $cashierName = $request->input('cashier_name') ?: (auth()->user()->name ?? 'Kasir');
@@ -175,8 +228,16 @@ class FinanceController extends Controller
 
         $allocationsInput = $request->input('allocations', []);
 
-        if (!$customerId) {
-            return redirect()->back()->with('error', 'Silakan pilih Pelanggan / Toko terlebih dahulu!');
+        if (!$tapId) {
+            return redirect()->back()->with('error', 'Silakan tentukan TAP terlebih dahulu!');
+        }
+
+        if (!TerritoryScope::canAccessTap($tapId)) {
+            return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki wewenang pada TAP ini!');
+        }
+
+        if (!$salesId) {
+            return redirect()->back()->with('error', 'Silakan pilih Sales penanggung jawab terlebih dahulu!');
         }
 
         // Filter alokasi yang memiliki nominal bayar > 0
@@ -200,7 +261,6 @@ class FinanceController extends Controller
             // Ambil data AR terpilih dengan lock for update
             $arRecords = DB::table('accounts_receivable')
                 ->whereIn('id', array_keys($validAllocations))
-                ->where('customer_id', $customerId)
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
@@ -208,7 +268,7 @@ class FinanceController extends Controller
             // Validasi saldo masing-masing AR
             foreach ($validAllocations as $arId => $payAmt) {
                 if (!isset($arRecords[$arId])) {
-                    throw new \Exception("Faktur AR ID #{$arId} tidak valid atau bukan milik pelanggan terpilih.");
+                    throw new \Exception("Faktur AR ID #{$arId} tidak valid.");
                 }
 
                 $ar = $arRecords[$arId];
@@ -227,12 +287,17 @@ class FinanceController extends Controller
 
             $primaryArId = array_key_first($validAllocations);
             $primaryAr = $arRecords[$primaryArId];
+            if (!$customerId) {
+                $customerId = $primaryAr->customer_id;
+            }
 
             $paymentId = DB::table('payments')->insertGetId([
                 'doc_type' => 'TTK',
                 'doc_number' => $ttkNum,
                 'ref_doc_type' => 'AR',
                 'ref_doc_number' => count($validAllocations) === 1 ? $primaryAr->doc_number : 'MULTI-AR (' . count($validAllocations) . ' Faktur)',
+                'tap_id' => $tapId,
+                'sales_id' => $salesId,
                 'accounts_receivable_id' => count($validAllocations) === 1 ? $primaryAr->id : null,
                 'customer_id' => $customerId,
                 'payment_date' => $paymentDate,
