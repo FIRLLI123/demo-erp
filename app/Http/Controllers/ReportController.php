@@ -1194,6 +1194,8 @@ class ReportController extends Controller
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
             ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
             ->whereBetween('accounts_receivable.invoice_date', [$start, $end])
+            ->where('accounts_receivable.status', '!=', 'PAID')
+            ->where('accounts_receivable.balance_amount', '>', 0)
             ->select(
                 'accounts_receivable.*',
                 'customers.name as customer_name',
