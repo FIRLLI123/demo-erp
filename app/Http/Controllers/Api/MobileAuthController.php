@@ -1,0 +1,243 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+
+class MobileAuthController extends Controller
+{
+    /**
+     * POST /api/mobile/login
+     * Login mobile menggunakan tabel users (wajib is_active = 1 dan sales_id != null).
+     */
+    public function login(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => 'required|email',
+            'password' => 'required|string',
+            'device_name' => 'nullable|string|max:120',
+        ], [
+            'email.required' => 'Email wajib diisi.',
+            'email.email' => 'Format email tidak valid.',
+            'password.required' => 'Password wajib diisi.',
+        ]);
+
+        if ($validator->fails()) {
+            $firstField = array_key_first($validator->errors()->messages()) ?: 'email';
+
+            return response()->json([
+                'success' => false,
+                'field' => $firstField,
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $email = strtolower(trim((string) $request->input('email')));
+        $password = (string) $request->input('password');
+
+        $user = DB::table('users')
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->first();
+
+        if (!$user || !Hash::check($password, $user->password)) {
+            return response()->json([
+                'success' => false,
+                'field' => 'password',
+                'message' => 'Email atau password tidak sesuai.',
+            ], 401);
+        }
+
+        if (!$user->is_active) {
+            return response()->json([
+                'success' => false,
+                'field' => 'email',
+                'message' => 'Akun pengguna ini sedang non-aktif.',
+            ], 403);
+        }
+
+        if (is_null($user->sales_id)) {
+            return response()->json([
+                'success' => false,
+                'field' => 'email',
+                'message' => 'Akun ini tidak terdaftar sebagai Sales (sales_id kosong).',
+            ], 403);
+        }
+
+        $salesProfile = $this->resolveSalesProfile($user);
+
+        if (!$salesProfile) {
+            return response()->json([
+                'success' => false,
+                'field' => 'email',
+                'message' => 'Data Master Sales untuk akun ini tidak ditemukan.',
+            ], 403);
+        }
+
+        $plainSecret = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $plainSecret);
+        $deviceName = trim((string) ($request->input('device_name') ?: $request->userAgent() ?: 'WAHANA POS Android'));
+
+        $tokenId = DB::table('mobile_access_tokens')->insertGetId([
+            'user_id' => $user->id,
+            'sales_id' => $user->sales_id,
+            'token_hash' => $tokenHash,
+            'device_name' => mb_substr($deviceName, 0, 120),
+            'last_used_at' => now(),
+            'expires_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $fullToken = $tokenId . '|' . $plainSecret;
+
+        // Catat Audit Log bila tabel activity_logs tersedia
+        try {
+            if (Schema::hasTable('activity_logs')) {
+                $roleName = $user->role_id
+                    ? (DB::table('roles')->where('id', $user->role_id)->value('name') ?? 'Sales')
+                    : 'Sales';
+
+                DB::table('activity_logs')->insert([
+                    'user_id' => $user->id,
+                    'user_name' => $user->name,
+                    'user_role' => $roleName,
+                    'action' => 'LOGIN_MOBILE',
+                    'module' => 'MOBILE_AUTH',
+                    'doc_number' => 'MOB-TOKEN-' . $tokenId,
+                    'severity' => 'INFO',
+                    'description' => "Sales '{$salesProfile['name']}' ({$salesProfile['code']}) login via WAHANA POS Mobile.",
+                    'ip_address' => $request->ip() ?? '127.0.0.1',
+                    'user_agent' => mb_substr((string) ($request->userAgent() ?? 'Android'), 0, 255),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        } catch (\Throwable $e) {
+            // Jangan gagalkan login apabila pencatatan audit log terkendala
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Login berhasil.',
+            'data' => [
+                'token' => $fullToken,
+                'user' => [
+                    'id' => (int) $user->id,
+                    'name' => (string) $user->name,
+                    'email' => (string) $user->email,
+                    'sales_id' => (int) $user->sales_id,
+                ],
+                'sales' => $salesProfile,
+            ],
+        ]);
+    }
+
+    /**
+     * GET /api/mobile/me & GET /api/mobile/dashboard
+     * Mengembalikan profil user & identitas Sales terbaru untuk Dashboard Mobile.
+     */
+    public function me(Request $request): JsonResponse
+    {
+        $user = $request->attributes->get('mobile_user');
+        $salesProfile = $this->resolveSalesProfile($user);
+
+        if (!$salesProfile) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data Master Sales tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'user' => [
+                    'id' => (int) $user->id,
+                    'name' => (string) $user->name,
+                    'email' => (string) $user->email,
+                    'sales_id' => (int) $user->sales_id,
+                ],
+                'sales' => $salesProfile,
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/mobile/logout
+     * Menghapus token sesi mobile yang sedang aktif.
+     */
+    public function logout(Request $request): JsonResponse
+    {
+        $tokenId = $request->attributes->get('mobile_token_id');
+        if ($tokenId) {
+            DB::table('mobile_access_tokens')->where('id', $tokenId)->delete();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Berhasil keluar.',
+        ]);
+    }
+
+    private function resolveSalesProfile(object $user): ?array
+    {
+        $sales = DB::table('sales')
+            ->leftJoin('taps', 'sales.tap_id', '=', 'taps.id')
+            ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
+            ->select(
+                'sales.id',
+                'sales.code',
+                'sales.name',
+                'sales.tap_id',
+                'sales.sales_type',
+                'sales.sales_level',
+                'sales.status',
+                'taps.name as tap_name',
+                'clusters.id as cluster_id',
+                'clusters.name as cluster_name'
+            )
+            ->where('sales.id', $user->sales_id)
+            ->first();
+
+        if (!$sales) {
+            return null;
+        }
+
+        $clusterId = $sales->cluster_id;
+        $clusterName = $sales->cluster_name;
+
+        if (!$clusterName && !empty($user->cluster_id)) {
+            $userCluster = DB::table('clusters')->where('id', $user->cluster_id)->first();
+            if ($userCluster) {
+                $clusterId = $userCluster->id;
+                $clusterName = $userCluster->name;
+            }
+        }
+
+        $warehouse = DB::table('warehouses')
+            ->where('sales_id', $sales->id)
+            ->where('status', 'ACTIVE')
+            ->select('id', 'code', 'name')
+            ->first();
+
+        return [
+            'id' => (int) $sales->id,
+            'code' => (string) ($sales->code ?? '-'),
+            'name' => (string) ($sales->name ?? $user->name),
+            'tap_id' => $sales->tap_id ? (int) $sales->tap_id : null,
+            'tap_name' => (string) ($sales->tap_name ?? '-'),
+            'cluster_id' => $clusterId ? (int) $clusterId : null,
+            'cluster_name' => (string) ($clusterName ?? '-'),
+            'sales_type' => (string) ($sales->sales_type ?? ''),
+            'sales_level' => (string) ($sales->sales_level ?? ''),
+            'warehouse_id' => $warehouse ? (int) $warehouse->id : null,
+            'warehouse_name' => $warehouse ? (string) $warehouse->name : null,
+        ];
+    }
+}
