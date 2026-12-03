@@ -131,6 +131,7 @@ class MobileAuthController extends Controller
                     'id' => (int) $user->id,
                     'name' => (string) $user->name,
                     'email' => (string) $user->email,
+                    'phone' => (string) ($user->phone ?? ''),
                     'sales_id' => (int) $user->sales_id,
                 ],
                 'sales' => $salesProfile,
@@ -161,6 +162,7 @@ class MobileAuthController extends Controller
                     'id' => (int) $user->id,
                     'name' => (string) $user->name,
                     'email' => (string) $user->email,
+                    'phone' => (string) ($user->phone ?? ''),
                     'sales_id' => (int) $user->sales_id,
                 ],
                 'sales' => $salesProfile,
@@ -194,12 +196,20 @@ class MobileAuthController extends Controller
                 'sales.id',
                 'sales.code',
                 'sales.name',
+                'sales.email',
+                'sales.phone',
+                'sales.bakulku_phone',
+                'sales.ngrs_type',
+                'sales.sales_limit',
+                'sales.sisa_limit',
                 'sales.tap_id',
                 'sales.sales_type',
                 'sales.sales_level',
                 'sales.status',
+                'taps.code as tap_code',
                 'taps.name as tap_name',
                 'clusters.id as cluster_id',
+                'clusters.code as cluster_code',
                 'clusters.name as cluster_name'
             )
             ->where('sales.id', $user->sales_id)
@@ -210,34 +220,60 @@ class MobileAuthController extends Controller
         }
 
         $clusterId = $sales->cluster_id;
+        $clusterCode = $sales->cluster_code;
         $clusterName = $sales->cluster_name;
 
         if (!$clusterName && !empty($user->cluster_id)) {
             $userCluster = DB::table('clusters')->where('id', $user->cluster_id)->first();
             if ($userCluster) {
                 $clusterId = $userCluster->id;
+                $clusterCode = $userCluster->code ?? null;
                 $clusterName = $userCluster->name;
             }
         }
 
         $warehouse = DB::table('warehouses')
             ->where('sales_id', $sales->id)
-            ->where('status', 'ACTIVE')
-            ->select('id', 'code', 'name')
+            ->orderByRaw("CASE WHEN status = 'ACTIVE' THEN 0 ELSE 1 END")
+            ->orderBy('id')
+            ->select('id', 'code', 'name', 'status')
             ->first();
+
+        $effectivePhone = trim((string) ($user->phone ?? ''));
+        if ($effectivePhone === '') {
+            $effectivePhone = trim((string) ($sales->phone ?? ''));
+        }
 
         return [
             'id' => (int) $sales->id,
             'code' => (string) ($sales->code ?? '-'),
             'name' => (string) ($sales->name ?? $user->name),
+            'email' => (string) ($user->email ?: ($sales->email ?? '-')),
+            'phone' => $effectivePhone !== '' ? $effectivePhone : '-',
+            'bakulku_phone' => trim((string) ($sales->bakulku_phone ?? '')) !== ''
+                ? trim((string) $sales->bakulku_phone)
+                : '-',
+            'ngrs_type' => trim((string) ($sales->ngrs_type ?? '')) !== ''
+                ? trim((string) $sales->ngrs_type)
+                : '-',
+            'sales_type' => trim((string) ($sales->sales_type ?? '')) !== ''
+                ? trim((string) $sales->sales_type)
+                : '-',
+            'sales_level' => trim((string) ($sales->sales_level ?? '')) !== ''
+                ? trim((string) $sales->sales_level)
+                : '-',
+            'sales_limit' => (int) round((float) ($sales->sales_limit ?? 0)),
+            'sisa_limit' => (int) round((float) ($sales->sisa_limit ?? 0)),
+            'status' => (string) ($sales->status ?? 'ACTIVE'),
             'tap_id' => $sales->tap_id ? (int) $sales->tap_id : null,
+            'tap_code' => (string) ($sales->tap_code ?? ''),
             'tap_name' => (string) ($sales->tap_name ?? '-'),
             'cluster_id' => $clusterId ? (int) $clusterId : null,
+            'cluster_code' => (string) ($clusterCode ?? ''),
             'cluster_name' => (string) ($clusterName ?? '-'),
-            'sales_type' => (string) ($sales->sales_type ?? ''),
-            'sales_level' => (string) ($sales->sales_level ?? ''),
             'warehouse_id' => $warehouse ? (int) $warehouse->id : null,
-            'warehouse_name' => $warehouse ? (string) $warehouse->name : null,
+            'warehouse_code' => $warehouse ? (string) ($warehouse->code ?? '') : '',
+            'warehouse_name' => $warehouse ? (string) ($warehouse->name ?? '-') : '-',
         ];
     }
 }
