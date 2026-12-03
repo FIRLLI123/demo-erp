@@ -1006,6 +1006,9 @@
                     @if(session('error'))
                         this.showToast(@json(session('error')), 'error', 'Perhatian');
                     @endif
+                    @if($errors->any())
+                        this.showToast(@json($errors->first()), 'error', 'Gagal Menyimpan');
+                    @endif
 
                     // Otomatis intercept semua form submit untuk menampilkan loading modern (kecuali chat AI, no-loading, atau yang dibatalkan)
                     document.addEventListener('submit', (e) => {
