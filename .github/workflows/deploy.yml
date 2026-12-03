@@ -69,7 +69,10 @@ jobs:
 
           echo "Installing production dependencies..."
           composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
-	  php artisan migrate --force
+
+          echo "Running database migrations..."
+          php artisan migrate --force
+
           echo "Updating frontend assets..."
           rm -rf public/build
           mkdir -p public/build
