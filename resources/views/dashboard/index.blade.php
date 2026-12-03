@@ -3,55 +3,26 @@
     <x-slot name="headerTitle">Dashboard Operasional & Distribusi</x-slot>
     <x-slot name="badge">Live Monitoring</x-slot>
 
-    <!-- Top Filter & Context Bar -->
-    <div class="mb-8 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <!-- Top Context Bar (Mengikuti Filter Cluster di Navbar Atas) -->
+    <div class="mb-8 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
             <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
                 <h2 class="text-base font-extrabold text-slate-800">DISTRIBUTION CENTER</h2>
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">TELKOMSEL AUTHORIZED PARTNER</span>
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Executive Dashboard Operasional & Monitoring Distribusi Wilayah</p>
+            <p class="text-xs text-slate-500 mt-0.5">Executive Dashboard Operasional & Monitoring Distribusi Wilayah Real-Time</p>
         </div>
 
-        <!-- Cascading Filter Controls -->
-        <div class="flex flex-wrap items-center gap-3" x-data="{ selectedArea: '1', selectedCluster: '1', selectedTap: '1' }">
-            <!-- Level 1: Area -->
-            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                <span class="text-[11px] font-bold text-slate-400 uppercase">1. Area:</span>
-                <select x-model="selectedArea" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer">
-                    @foreach($areas as $area)
-                        <option value="{{ $area->id }}">{{ $area->name }}</option>
-                    @endforeach
-                </select>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200/80 text-xs font-bold text-rose-700">
+                <i data-lucide="layers" class="w-3.5 h-3.5 text-rose-600"></i>
+                <span>{{ $activeClusterName }}</span>
             </div>
-
-            <!-- Level 2: Cluster -->
-            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                <span class="text-[11px] font-bold text-slate-400 uppercase">2. Cluster:</span>
-                <select x-model="selectedCluster" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer">
-                    @foreach($clusters as $cluster)
-                        <option value="{{ $cluster->id }}">{{ $cluster->name }}</option>
-                    @endforeach
-                </select>
+            <div class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-600">
+                <i data-lucide="building-2" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span>{{ $activeTapCount }} TAP • {{ $activeWarehouseCount }} Gudang</span>
             </div>
-
-            <!-- Level 3: TAP -->
-            <div class="flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">
-                <span class="text-[11px] font-bold text-rose-500 uppercase">3. TAP:</span>
-                <select x-model="selectedTap" class="bg-transparent text-xs font-bold text-rose-700 focus:outline-none cursor-pointer">
-                    @foreach($taps as $tap)
-                        <option value="{{ $tap->id }}">{{ $tap->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <button 
-                @click="window.showLoading('Memfilter Data Hierarki...', 'Menghitung metrik & visual chart untuk Area, Cluster & TAP terpilih...', 'FILTER'); setTimeout(() => { window.hideLoading(); window.showToast('Data dashboard berhasil diperbarui!', 'success', 'Filter Aktif'); }, 900)"
-                class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm transition-all active:scale-95">
-                <i data-lucide="filter" class="w-3.5 h-3.5"></i>
-                <span>Terapkan</span>
-            </button>
         </div>
     </div>
 
@@ -70,10 +41,22 @@
                 <span class="text-2xl font-extrabold text-slate-900">Rp {{ number_format($totalSales, 0, ',', '.') }}</span>
             </div>
             <div class="mt-3 flex items-center justify-between text-xs">
-                <span class="text-emerald-600 font-semibold flex items-center gap-1">
-                    <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i> +14.8%
+                @if($salesGrowthPct > 0)
+                    <span class="text-emerald-600 font-semibold flex items-center gap-1">
+                        <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i> +{{ $salesGrowthPct }}% bln ini
+                    </span>
+                @elseif($salesGrowthPct < 0)
+                    <span class="text-rose-600 font-semibold flex items-center gap-1">
+                        <i data-lucide="arrow-down-right" class="w-3.5 h-3.5"></i> {{ $salesGrowthPct }}% bln ini
+                    </span>
+                @else
+                    <span class="text-slate-500 font-semibold flex items-center gap-1">
+                        <i data-lucide="minus" class="w-3.5 h-3.5"></i> 0% vs bln lalu
+                    </span>
+                @endif
+                <span class="text-slate-400 font-medium">
+                    {{ $totalSoCount }} SO{{ $pendingSO > 0 ? " • {$pendingSO} Pending" : '' }}
                 </span>
-                <span class="text-slate-400">vs bulan lalu</span>
             </div>
         </div>
 
@@ -90,10 +73,12 @@
                 <span class="text-2xl font-extrabold text-slate-900">Rp {{ number_format($outstandingAR, 0, ',', '.') }}</span>
             </div>
             <div class="mt-3 flex items-center justify-between text-xs">
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">
-                    1 Invoice Tempo 5 Hari
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $unpaidArCount > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700' }}">
+                    {{ $unpaidArCount > 0 ? "{$unpaidArCount} Invoice Belum Lunas" : '0 Tagihan Tertunggak' }}
                 </span>
-                <span class="text-slate-400 font-medium">DocType: AR</span>
+                <span class="{{ $overdueArCount > 0 ? 'text-rose-600 font-bold' : 'text-slate-400 font-medium' }}">
+                    {{ $overdueArCount > 0 ? "{$overdueArCount} Jatuh Tempo" : 'DocType: AR' }}
+                </span>
             </div>
         </div>
 
@@ -107,34 +92,43 @@
                 </div>
             </div>
             <div class="flex items-baseline gap-2">
-                <span class="text-2xl font-extrabold text-slate-900">{{ number_format($totalStockQty + $totalIccidAvailable, 0, ',', '.') }}</span>
+                <span class="text-2xl font-extrabold text-slate-900">{{ number_format($totalStockQty, 0, ',', '.') }}</span>
                 <span class="text-xs font-semibold text-slate-500">Unit Produk</span>
             </div>
             <div class="mt-3 flex items-center justify-between text-xs">
                 <span class="text-cyan-700 font-medium">
-                    {{ $totalIccidAvailable }} ICCID • {{ $totalStockQty }} Qty
+                    @if(config('erp.enable_iccid'))
+                        {{ number_format($totalIccidAvailable, 0, ',', '.') }} ICCID • {{ number_format($salesStock, 0, ',', '.') }} Kanvas
+                    @else
+                        Main {{ number_format($mainStock, 0, ',', '.') }} • Kanvas {{ number_format($salesStock, 0, ',', '.') }}
+                    @endif
                 </span>
-                <span class="text-slate-400">di 6 Gudang</span>
+                <span class="text-slate-400">di {{ $activeWarehouseCount }} Gudang</span>
             </div>
         </div>
 
-        <!-- Card 4: Kas / Pelunasan Masuk Hari Ini -->
+        <!-- Card 4: Kas / Pelunasan Masuk -->
         <div class="relative bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm overflow-hidden group hover:shadow-md transition-all">
             <div class="absolute top-0 right-0 w-28 h-28 bg-gradient-to-br from-emerald-500/10 to-green-500/0 rounded-full blur-2xl"></div>
             <div class="flex items-center justify-between mb-4">
-                <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Kas Masuk (FP & BBM)</span>
+                <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Kas Masuk (FP & TTK)</span>
                 <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
                     <i data-lucide="shield-check" class="w-5 h-5"></i>
                 </div>
             </div>
             <div class="flex items-baseline gap-2">
-                <span class="text-2xl font-extrabold text-slate-900">Rp {{ number_format($cashInToday, 0, ',', '.') }}</span>
+                <span class="text-2xl font-extrabold text-slate-900">Rp {{ number_format($cashInTotal, 0, ',', '.') }}</span>
             </div>
             <div class="mt-3 flex items-center justify-between text-xs">
                 <span class="text-emerald-600 font-semibold flex items-center gap-1">
-                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Terverifikasi BBM
+                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                    @if($cashInTodayOnly > 0)
+                        Hari ini Rp {{ number_format($cashInTodayOnly, 0, ',', '.') }}
+                    @else
+                        {{ $paymentCount }} Transaksi Bayar
+                    @endif
                 </span>
-                <span class="text-slate-400">100% Lunas</span>
+                <span class="text-slate-400 font-semibold">{{ $collectionRatePct }}% Tertagih</span>
             </div>
         </div>
     </div>
@@ -143,10 +137,10 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <!-- Sales Velocity Area Chart (2 Cols) -->
         <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col justify-between">
-            <div class="flex items-center justify-between mb-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
                 <div>
-                    <h3 class="font-bold text-slate-900 text-base">Tren Penjualan & Realisasi Target</h3>
-                    <p class="text-xs text-slate-500">Perbandingan Sales Order (SO) harian dari Web Admin vs Mobile Sales</p>
+                    <h3 class="font-bold text-slate-900 text-base">Tren Penjualan 7 Hari Terakhir</h3>
+                    <p class="text-xs text-slate-500">Perbandingan omset Sales Order (SO) harian dari Mobile Sales vs Web Admin</p>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
@@ -166,19 +160,26 @@
                 <h3 class="font-bold text-slate-900 text-base">Rasio Posisi Stok</h3>
                 <p class="text-xs text-slate-500">Main TAP vs Inv TAP vs Kanvas Sales</p>
             </div>
-            <div id="stockDistributionChart" class="w-full flex items-center justify-center h-64"></div>
+            @if(($mainStock + $invStock + $salesStock) > 0)
+                <div id="stockDistributionChart" class="w-full flex items-center justify-center h-64"></div>
+            @else
+                <div class="w-full h-64 flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
+                    <i data-lucide="package-open" class="w-8 h-8 text-slate-300"></i>
+                    <span>Belum ada saldo stok aktif pada cakupan wilayah ini</span>
+                </div>
+            @endif
             <div class="grid grid-cols-3 gap-2 pt-4 border-t border-slate-100 text-center text-xs">
                 <div class="bg-slate-50 p-2 rounded-xl">
                     <p class="text-[10px] text-slate-400 font-bold uppercase">Main TAP</p>
-                    <p class="font-extrabold text-slate-800 text-sm mt-0.5">{{ number_format($mainStock) }}</p>
+                    <p class="font-extrabold text-slate-800 text-sm mt-0.5">{{ number_format($mainStock, 0, ',', '.') }}</p>
                 </div>
                 <div class="bg-slate-50 p-2 rounded-xl">
                     <p class="text-[10px] text-slate-400 font-bold uppercase">Inv TAP</p>
-                    <p class="font-extrabold text-slate-800 text-sm mt-0.5">{{ number_format($invStock) }}</p>
+                    <p class="font-extrabold text-slate-800 text-sm mt-0.5">{{ number_format($invStock, 0, ',', '.') }}</p>
                 </div>
                 <div class="bg-slate-50 p-2 rounded-xl">
                     <p class="text-[10px] text-slate-400 font-bold uppercase">Kanvas</p>
-                    <p class="font-extrabold text-rose-600 text-sm mt-0.5">{{ number_format($salesStock) }}</p>
+                    <p class="font-extrabold text-rose-600 text-sm mt-0.5">{{ number_format($salesStock, 0, ',', '.') }}</p>
                 </div>
             </div>
         </div>
@@ -188,14 +189,29 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <!-- Chart 3: Omset per TAP -->
         <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
-            <div class="mb-4 flex items-center justify-between">
-                <div>
+            <div class="mb-4 flex items-center justify-between gap-2">
+                <div class="min-w-0">
                     <h3 class="font-bold text-slate-900 text-base">Pencapaian per TAP</h3>
-                    <p class="text-xs text-slate-500">Pasar Minggu vs Blok M vs Rawamangun</p>
+                    <p class="text-xs text-slate-500 truncate">Perbandingan omset TAP ({{ $activeClusterName }})</p>
                 </div>
-                <span class="text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100">Top: Ps. Minggu</span>
+                @if($topTap && $topTap->total_omset > 0)
+                    <span class="shrink-0 text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100">
+                        Top: {{ preg_replace('/^TAP\s+/i', '', $topTap->name) }}
+                    </span>
+                @else
+                    <span class="shrink-0 text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
+                        Belum ada omset
+                    </span>
+                @endif
             </div>
-            <div id="tapPerformanceChart" class="w-full h-64"></div>
+            @if(count($tapChartLabels) > 0)
+                <div id="tapPerformanceChart" class="w-full h-64"></div>
+            @else
+                <div class="w-full h-64 flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
+                    <i data-lucide="bar-chart-3" class="w-8 h-8 text-slate-300"></i>
+                    <span>Tidak ada TAP aktif pada cakupan wilayah ini</span>
+                </div>
+            @endif
         </div>
 
         <!-- Sales Force Leaderboard (2 Cols) -->
@@ -203,19 +219,19 @@
             <div class="flex items-center justify-between mb-4">
                 <div>
                     <h3 class="font-bold text-slate-900 text-base">Top Sales Force Leaderboard</h3>
-                    <p class="text-xs text-slate-500">Performa penjualan kanvas lapangan real-time</p>
+                    <p class="text-xs text-slate-500">Performa penjualan kanvas lapangan real-time ({{ $activeClusterName }})</p>
                 </div>
                 <span class="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                    <i data-lucide="award" class="w-4 h-4 text-amber-500"></i> Periode Berjalan
+                    <i data-lucide="award" class="w-4 h-4 text-amber-500"></i> Top {{ count($salesLeaderboard) }} Sales
                 </span>
             </div>
 
             <div class="space-y-3.5">
-                @foreach($salesLeaderboard as $idx => $sls)
+                @forelse($salesLeaderboard as $idx => $sls)
                     <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-50 transition-colors">
                         <div class="flex items-center gap-3.5">
                             <div class="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-xs shadow-sm
-                                {{ $idx === 0 ? 'bg-gradient-to-tr from-amber-400 to-yellow-500 text-slate-950 ring-2 ring-amber-300' : 'bg-slate-200 text-slate-700' }}">
+                                {{ $idx === 0 && $sls->total_omset > 0 ? 'bg-gradient-to-tr from-amber-400 to-yellow-500 text-slate-950 ring-2 ring-amber-300' : 'bg-slate-200 text-slate-700' }}">
                                 #{{ $idx + 1 }}
                             </div>
                             <div>
@@ -231,10 +247,14 @@
 
                         <div class="text-right">
                             <p class="text-sm font-extrabold text-slate-900">Rp {{ number_format($sls->total_omset, 0, ',', '.') }}</p>
-                            <p class="text-[11px] text-slate-500 font-medium">{{ $sls->total_trx }} Transaksi Selesai</p>
+                            <p class="text-[11px] text-slate-500 font-medium">{{ $sls->total_trx }} Sales Order</p>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <div class="py-12 text-center text-xs text-slate-400">
+                        Belum ada data Sales Force aktif pada wilayah ini.
+                    </div>
+                @endforelse
             </div>
         </div>
     </div>
@@ -247,7 +267,7 @@
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     <h3 class="font-bold text-slate-900 text-base">Alur Transaksi & Audit Trail Dokumen</h3>
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5">Jejak lengkap perjalanan transaksi (DocType: SO → GD → AR → FP)</p>
+                <p class="text-xs text-slate-500 mt-0.5">Jejak lengkap perjalanan transaksi (DocType: SO → GD → AR → FP/TTK)</p>
             </div>
             <div class="flex items-center gap-2">
                 <a href="{{ route('sales.index') }}" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors flex items-center gap-1.5">
@@ -296,7 +316,7 @@
                             </td>
                             <td class="py-4 px-4">
                                 <span class="font-bold text-slate-900 block">{{ $order->customer_name }}</span>
-                                <span class="text-[11px] text-slate-400">Regular Partner</span>
+                                <span class="text-[11px] text-slate-400">{{ $order->customer_code }} • {{ $order->customer_type ?? 'OUTLET' }}</span>
                             </td>
                             <td class="py-4 px-4">
                                 <span class="font-semibold text-slate-800 block">{{ $order->sales_name }}</span>
@@ -314,9 +334,17 @@
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-800">
                                         DELIVERED (Terkirim)
                                     </span>
+                                @elseif($order->status === 'APPROVED')
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
+                                        APPROVED (Siap Kirim)
+                                    </span>
                                 @elseif($order->status === 'PENDING_APPROVAL')
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 animate-pulse">
                                         PENDING FINANCE
+                                    </span>
+                                @elseif($order->status === 'REJECTED' || $order->status === 'VOID')
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                                        {{ $order->status }}
                                     </span>
                                 @else
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
@@ -325,14 +353,21 @@
                                 @endif
                             </td>
                             <td class="py-4 px-6 text-center">
-                                <button 
-                                    @click="traceModalOpen = true; activeTrace = {
-                                        so: '{{ $order->doc_number }}',
-                                        total: 'Rp {{ number_format($order->grand_total, 0, ',', '.') }}',
-                                        customer: '{{ $order->customer_name }}',
-                                        status: '{{ $order->status }}'
-                                    }" 
-                                    class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 border border-rose-200">
+                                <button
+                                    type="button"
+                                    @click="traceModalOpen = true; activeTrace = @js([
+                                        'so' => $order->doc_number,
+                                        'soDesc' => 'Tanggal SO: ' . date('d M Y', strtotime($order->order_date)) . ' • Status: ' . $order->status,
+                                        'total' => 'Rp ' . number_format($order->grand_total, 0, ',', '.'),
+                                        'customer' => $order->customer_name . ' (' . $order->customer_code . ')',
+                                        'gd' => $order->trace_gd_number,
+                                        'gdDesc' => $order->trace_gd_desc,
+                                        'ar' => $order->trace_ar_number,
+                                        'arDesc' => $order->trace_ar_desc,
+                                        'fp' => $order->trace_fp_number,
+                                        'fpDesc' => $order->trace_fp_desc,
+                                    ])"
+                                    class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 border border-rose-200 cursor-pointer">
                                     <i data-lucide="git-merge" class="w-3.5 h-3.5"></i>
                                     <span>Lacak Jejak</span>
                                 </button>
@@ -340,14 +375,14 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="py-8 text-center text-slate-400">Belum ada transaksi sales order</td>
+                            <td colspan="7" class="py-8 text-center text-slate-400">Belum ada transaksi sales order pada cakupan wilayah ini</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
 
-        <!-- Traceability Modal for Demo -->
+        <!-- Traceability Modal (100% Data Riil Database) -->
         <div x-show="traceModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" @click.away="traceModalOpen = false">
             <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-100" @click.stop>
                 <div class="flex items-center justify-between pb-4 border-b border-slate-100">
@@ -355,7 +390,7 @@
                         <span class="text-xs font-bold text-rose-600 uppercase tracking-wider">Audit Trail Traceability</span>
                         <h4 class="text-base font-extrabold text-slate-900">Perjalanan Dokumen Transaksi</h4>
                     </div>
-                    <button @click="traceModalOpen = false" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+                    <button type="button" @click="traceModalOpen = false" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
                         <i data-lucide="x" class="w-5 h-5"></i>
                     </button>
                 </div>
@@ -380,44 +415,56 @@
                             <div>
                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-white font-mono">DocType: SO</span>
                                 <h5 class="font-bold text-slate-800 text-xs mt-1" x-text="activeTrace.so"></h5>
-                                <p class="text-[11px] text-slate-500">Sales Order dibuat dan dikonfirmasi</p>
+                                <p class="text-[11px] text-slate-500" x-text="activeTrace.soDesc"></p>
                             </div>
                         </div>
 
                         <!-- Step 2: GD -->
                         <div class="relative flex items-start gap-4">
-                            <span class="absolute -left-6 mt-1 w-5 h-5 rounded-full bg-cyan-600 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">2</span>
+                            <span class="absolute -left-6 mt-1 w-5 h-5 rounded-full text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white"
+                                  :class="activeTrace.gd ? 'bg-cyan-600' : 'bg-slate-300'">2</span>
                             <div>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-600 text-white font-mono">DocType: GD</span>
-                                <h5 class="font-bold text-slate-800 text-xs mt-1">GD/202611/0001 (Surat Jalan)</h5>
-                                <p class="text-[11px] text-slate-500">Barang fisik dikeluarkan dari gudang & diterima outlet</p>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono"
+                                      :class="activeTrace.gd ? 'bg-cyan-600 text-white' : 'bg-slate-100 text-slate-500'">DocType: GD</span>
+                                <h5 class="font-bold text-xs mt-1"
+                                    :class="activeTrace.gd ? 'text-slate-800' : 'text-slate-400'"
+                                    x-text="activeTrace.gd ? activeTrace.gd + ' (Surat Jalan)' : 'Belum Diterbitkan'"></h5>
+                                <p class="text-[11px] text-slate-500" x-text="activeTrace.gdDesc"></p>
                             </div>
                         </div>
 
                         <!-- Step 3: AR -->
                         <div class="relative flex items-start gap-4">
-                            <span class="absolute -left-6 mt-1 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">3</span>
+                            <span class="absolute -left-6 mt-1 w-5 h-5 rounded-full text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white"
+                                  :class="activeTrace.ar ? 'bg-amber-500' : 'bg-slate-300'">3</span>
                             <div>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-white font-mono">DocType: AR</span>
-                                <h5 class="font-bold text-slate-800 text-xs mt-1">AR/202611/0001 (Faktur Piutang)</h5>
-                                <p class="text-[11px] text-slate-500">Pencatatan tagihan invoice ke customer</p>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono"
+                                      :class="activeTrace.ar ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500'">DocType: AR</span>
+                                <h5 class="font-bold text-xs mt-1"
+                                    :class="activeTrace.ar ? 'text-slate-800' : 'text-slate-400'"
+                                    x-text="activeTrace.ar ? activeTrace.ar + ' (Faktur Piutang)' : 'Belum Terbentuk'"></h5>
+                                <p class="text-[11px] text-slate-500" x-text="activeTrace.arDesc"></p>
                             </div>
                         </div>
 
-                        <!-- Step 4: FP & BBM -->
+                        <!-- Step 4: FP & TTK -->
                         <div class="relative flex items-start gap-4">
-                            <span class="absolute -left-6 mt-1 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">4</span>
+                            <span class="absolute -left-6 mt-1 w-5 h-5 rounded-full text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white"
+                                  :class="activeTrace.fp ? 'bg-emerald-600' : 'bg-slate-300'">4</span>
                             <div>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white font-mono">DocType: FP & BBM</span>
-                                <h5 class="font-bold text-slate-800 text-xs mt-1">FP/202611/0001 (Tanda Terima Kasir)</h5>
-                                <p class="text-[11px] text-slate-500">Pelunasan via Transfer Bank terverifikasi BBM</p>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono"
+                                      :class="activeTrace.fp ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'">DocType: FP / TTK</span>
+                                <h5 class="font-bold text-xs mt-1"
+                                    :class="activeTrace.fp ? 'text-slate-800' : 'text-slate-400'"
+                                    x-text="activeTrace.fp ? activeTrace.fp : 'Belum Ada Pembayaran'"></h5>
+                                <p class="text-[11px] text-slate-500" x-text="activeTrace.fpDesc"></p>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 <div class="pt-4 border-t border-slate-100 flex justify-end">
-                    <button @click="traceModalOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">
+                    <button type="button" @click="traceModalOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">
                         Tutup
                     </button>
                 </div>
@@ -428,136 +475,158 @@
     @push('scripts')
     <script>
         document.addEventListener("DOMContentLoaded", function() {
-            // 1. Sales Velocity Area Chart
-            var optionsVelocity = {
-                series: [{
-                    name: 'Mobile Sales Apps',
-                    data: [1200000, 2400000, 1800000, 3100000, 4200000, 3800000, 5200000]
-                }, {
-                    name: 'Web Admin',
-                    data: [800000, 1500000, 2100000, 1900000, 2800000, 3400000, 4100000]
-                }],
-                chart: {
-                    type: 'area',
-                    height: 270,
-                    toolbar: { show: false },
-                    fontFamily: 'Plus Jakarta Sans, sans-serif'
-                },
-                colors: ['#ED1C24', '#06B6D4'],
-                fill: {
-                    type: 'gradient',
-                    gradient: {
-                        shadeIntensity: 1,
-                        opacityFrom: 0.45,
-                        opacityTo: 0.05,
-                        stops: [20, 100]
-                    }
-                },
-                dataLabels: { enabled: false },
-                stroke: { curve: 'smooth', width: 3 },
-                xaxis: {
-                    categories: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
-                    labels: { style: { colors: '#64748B', fontSize: '11px', fontWeight: 600 } }
-                },
-                yaxis: {
-                    labels: {
-                        formatter: function(val) {
-                            return 'Rp ' + (val / 1000000).toFixed(1) + 'M';
-                        },
-                        style: { colors: '#64748B', fontSize: '11px' }
-                    }
-                },
-                tooltip: {
-                    y: {
-                        formatter: function(val) {
-                            return 'Rp ' + val.toLocaleString('id-ID');
-                        }
-                    }
-                },
-                legend: { show: false }
-            };
-            var chartVelocity = new ApexCharts(document.querySelector("#salesVelocityChart"), optionsVelocity);
-            chartVelocity.render();
+            function formatShortRupiah(val) {
+                var num = Number(val) || 0;
+                if (num >= 1000000000) {
+                    return 'Rp ' + (num / 1000000000).toFixed(1).replace('.', ',') + ' M';
+                }
+                if (num >= 1000000) {
+                    return 'Rp ' + (num / 1000000).toFixed(1).replace('.', ',') + ' Jt';
+                }
+                if (num >= 1000) {
+                    return 'Rp ' + Math.round(num / 1000).toLocaleString('id-ID') + ' Rb';
+                }
+                return 'Rp ' + num.toLocaleString('id-ID');
+            }
 
-            // 2. Stock Distribution Donut
-            var optionsStock = {
-                series: [{{ $mainStock }}, {{ $invStock }}, {{ $salesStock }}],
-                labels: ['Main TAP', 'Inventory TAP', 'Kanvas Sales'],
-                chart: {
-                    type: 'donut',
-                    height: 250,
-                    fontFamily: 'Plus Jakarta Sans, sans-serif'
-                },
-                colors: ['#0F172A', '#3B82F6', '#ED1C24'],
-                legend: {
-                    position: 'bottom',
-                    fontSize: '11px',
-                    fontWeight: 600
-                },
-                plotOptions: {
-                    pie: {
-                        donut: {
-                            size: '68%',
-                            labels: {
-                                show: true,
-                                total: {
+            // 1. Sales Velocity Area Chart (Dinamis 7 Hari Terakhir)
+            var elVelocity = document.querySelector("#salesVelocityChart");
+            if (elVelocity) {
+                var optionsVelocity = {
+                    series: [{
+                        name: 'Mobile Sales',
+                        data: @json($velocityMobileData)
+                    }, {
+                        name: 'Web Admin',
+                        data: @json($velocityWebData)
+                    }],
+                    chart: {
+                        type: 'area',
+                        height: 270,
+                        toolbar: { show: false },
+                        fontFamily: 'Plus Jakarta Sans, sans-serif'
+                    },
+                    colors: ['#ED1C24', '#06B6D4'],
+                    fill: {
+                        type: 'gradient',
+                        gradient: {
+                            shadeIntensity: 1,
+                            opacityFrom: 0.45,
+                            opacityTo: 0.05,
+                            stops: [20, 100]
+                        }
+                    },
+                    dataLabels: { enabled: false },
+                    stroke: { curve: 'smooth', width: 3 },
+                    xaxis: {
+                        categories: @json($velocityLabels),
+                        labels: { style: { colors: '#64748B', fontSize: '11px', fontWeight: 600 } }
+                    },
+                    yaxis: {
+                        labels: {
+                            formatter: formatShortRupiah,
+                            style: { colors: '#64748B', fontSize: '11px' }
+                        }
+                    },
+                    tooltip: {
+                        y: {
+                            formatter: function(val) {
+                                return 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
+                            }
+                        }
+                    },
+                    legend: { show: false }
+                };
+                new ApexCharts(elVelocity, optionsVelocity).render();
+            }
+
+            // 2. Stock Distribution Donut (Dinamis Main vs Inventory vs Kanvas)
+            var elStock = document.querySelector("#stockDistributionChart");
+            if (elStock) {
+                var optionsStock = {
+                    series: [{{ (int) $mainStock }}, {{ (int) $invStock }}, {{ (int) $salesStock }}],
+                    labels: ['Main TAP', 'Inventory TAP', 'Kanvas Sales'],
+                    chart: {
+                        type: 'donut',
+                        height: 250,
+                        fontFamily: 'Plus Jakarta Sans, sans-serif'
+                    },
+                    colors: ['#0F172A', '#3B82F6', '#ED1C24'],
+                    legend: {
+                        position: 'bottom',
+                        fontSize: '11px',
+                        fontWeight: 600
+                    },
+                    plotOptions: {
+                        pie: {
+                            donut: {
+                                size: '68%',
+                                labels: {
                                     show: true,
-                                    label: 'Total Stok',
-                                    fontSize: '12px',
-                                    fontWeight: 700,
-                                    color: '#64748B',
-                                    formatter: function(w) {
-                                        return w.globals.seriesTotals.reduce((a, b) => a + b, 0).toLocaleString('id-ID') + ' pcs';
+                                    total: {
+                                        show: true,
+                                        label: 'Total Stok',
+                                        fontSize: '12px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        formatter: function(w) {
+                                            return w.globals.seriesTotals.reduce(function(a, b) { return a + b; }, 0).toLocaleString('id-ID') + ' pcs';
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                },
-                dataLabels: { enabled: false }
-            };
-            var chartStock = new ApexCharts(document.querySelector("#stockDistributionChart"), optionsStock);
-            chartStock.render();
+                    },
+                    dataLabels: { enabled: false }
+                };
+                new ApexCharts(elStock, optionsStock).render();
+            }
 
-            // 3. TAP Performance Bar Chart
-            var optionsTap = {
-                series: [{
-                    name: 'Omset Penjualan',
-                    data: [8950000, 4875000, 3200000]
-                }],
-                chart: {
-                    type: 'bar',
-                    height: 240,
-                    toolbar: { show: false },
-                    fontFamily: 'Plus Jakarta Sans, sans-serif'
-                },
-                colors: ['#ED1C24', '#F59E0B', '#6366F1'],
-                plotOptions: {
-                    bar: {
-                        distributed: true,
-                        borderRadius: 8,
-                        columnWidth: '45%'
-                    }
-                },
-                dataLabels: { enabled: false },
-                xaxis: {
-                    categories: ['Ps. Minggu', 'Blok M', 'Rawamangun'],
-                    labels: { style: { colors: '#64748B', fontSize: '11px', fontWeight: 600 } }
-                },
-                yaxis: {
-                    labels: {
-                        formatter: function(val) {
-                            return 'Rp ' + (val / 1000000).toFixed(1) + 'M';
-                        },
-                        style: { colors: '#64748B', fontSize: '11px' }
-                    }
-                },
-                legend: { show: false }
-            };
-            var chartTap = new ApexCharts(document.querySelector("#tapPerformanceChart"), optionsTap);
-            chartTap.render();
+            // 3. TAP Performance Bar Chart (Dinamis Mengikuti Cluster Terpilih)
+            var elTap = document.querySelector("#tapPerformanceChart");
+            if (elTap) {
+                var optionsTap = {
+                    series: [{
+                        name: 'Omset Penjualan',
+                        data: @json($tapChartData)
+                    }],
+                    chart: {
+                        type: 'bar',
+                        height: 240,
+                        toolbar: { show: false },
+                        fontFamily: 'Plus Jakarta Sans, sans-serif'
+                    },
+                    colors: ['#ED1C24', '#F59E0B', '#6366F1', '#10B981', '#06B6D4', '#8B5CF6', '#EC4899', '#0F172A'],
+                    plotOptions: {
+                        bar: {
+                            distributed: true,
+                            borderRadius: 8,
+                            columnWidth: '45%'
+                        }
+                    },
+                    dataLabels: { enabled: false },
+                    xaxis: {
+                        categories: @json($tapChartLabels),
+                        labels: { style: { colors: '#64748B', fontSize: '11px', fontWeight: 600 } }
+                    },
+                    yaxis: {
+                        labels: {
+                            formatter: formatShortRupiah,
+                            style: { colors: '#64748B', fontSize: '11px' }
+                        }
+                    },
+                    tooltip: {
+                        y: {
+                            formatter: function(val) {
+                                return 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
+                            }
+                        }
+                    },
+                    legend: { show: false }
+                };
+                new ApexCharts(elTap, optionsTap).render();
+            }
         });
     </script>
     @endpush
 </x-app-layout>
-
