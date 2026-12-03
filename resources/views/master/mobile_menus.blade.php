@@ -397,7 +397,7 @@
                     </button>
                 </div>
 
-                <form method="POST" :action="formAction" class="mt-5 space-y-4">
+                <form method="POST" :action="formAction" class="mt-5 space-y-4" novalidate>
                     @csrf
                     <template x-if="modalMode.includes('detail')">
                         <input type="hidden" name="header_id" :value="form.header_id">
@@ -493,7 +493,7 @@
 
                         <!-- Mode 3: Image URL -->
                         <div x-show="form.icon_type === 'IMAGE_URL'">
-                            <input type="url"
+                            <input type="text" inputmode="url"
                                    :name="form.icon_type === 'IMAGE_URL' ? 'icon_value' : ''"
                                    x-model="form.icon_value"
                                    placeholder="https://.../icon.png"
