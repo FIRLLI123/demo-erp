@@ -17,6 +17,7 @@ use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UiShowcaseController;
 use App\Http\Controllers\ClusterCutoffController;
+use App\Http\Controllers\MobileMenuController;
 
 // ============================================================
 // 1. PUBLIC AUTHENTICATION ROUTES (GUEST ONLY)
@@ -117,6 +118,17 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/cluster-cutoffs', [ClusterCutoffController::class, 'index'])->name('cluster-cutoffs.index');
         Route::post('/cluster-cutoffs/{id}', [ClusterCutoffController::class, 'update'])->name('cluster-cutoffs.update');
         Route::post('/cluster-cutoffs/{id}/toggle-force', [ClusterCutoffController::class, 'toggleForceClose'])->name('cluster-cutoffs.toggle-force');
+
+        // Pengaturan Menu Dinamis Aplikasi Mobile (Header & Detail)
+        Route::get('/mobile-menus', [MobileMenuController::class, 'index'])->name('mobile-menus.index');
+        Route::post('/mobile-menus/headers', [MobileMenuController::class, 'storeHeader'])->name('mobile-menus.headers.store');
+        Route::post('/mobile-menus/headers/update/{id}', [MobileMenuController::class, 'updateHeader'])->name('mobile-menus.headers.update');
+        Route::post('/mobile-menus/headers/toggle/{id}', [MobileMenuController::class, 'toggleHeaderActive'])->name('mobile-menus.headers.toggle');
+        Route::post('/mobile-menus/headers/delete/{id}', [MobileMenuController::class, 'deleteHeader'])->name('mobile-menus.headers.delete');
+        Route::post('/mobile-menus/details', [MobileMenuController::class, 'storeDetail'])->name('mobile-menus.details.store');
+        Route::post('/mobile-menus/details/update/{id}', [MobileMenuController::class, 'updateDetail'])->name('mobile-menus.details.update');
+        Route::post('/mobile-menus/details/toggle/{id}', [MobileMenuController::class, 'toggleDetailActive'])->name('mobile-menus.details.toggle');
+        Route::post('/mobile-menus/details/delete/{id}', [MobileMenuController::class, 'deleteDetail'])->name('mobile-menus.details.delete');
     });
 
     // Public API route for APK SO status

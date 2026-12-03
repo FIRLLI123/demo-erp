@@ -10,6 +10,7 @@ Route::prefix('mobile')->group(function () {
     Route::middleware([MobileTokenAuth::class])->group(function () {
         Route::get('/me', [MobileAuthController::class, 'me']);
         Route::get('/dashboard', [MobileAuthController::class, 'me']);
+        Route::get('/menus', [MobileAuthController::class, 'menus']);
         Route::post('/change-password', [MobileAuthController::class, 'changePassword']);
         Route::post('/logout', [MobileAuthController::class, 'logout']);
     });

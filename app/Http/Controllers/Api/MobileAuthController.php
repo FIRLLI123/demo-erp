@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\MobileMenuController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -135,6 +136,7 @@ class MobileAuthController extends Controller
                     'sales_id' => (int) $user->sales_id,
                 ],
                 'sales' => $salesProfile,
+                'menus' => MobileMenuController::getActiveMenusPayload(),
             ],
         ]);
     }
@@ -166,6 +168,7 @@ class MobileAuthController extends Controller
                     'sales_id' => (int) $user->sales_id,
                 ],
                 'sales' => $salesProfile,
+                'menus' => MobileMenuController::getActiveMenusPayload(),
             ],
         ]);
     }
@@ -264,6 +267,20 @@ class MobileAuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Password berhasil diperbarui.',
+        ]);
+    }
+
+    /**
+     * GET /api/mobile/menus
+     * Mengembalikan daftar menu dinamis Beranda (Header + Detail aktif).
+     */
+    public function menus(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'menus' => MobileMenuController::getActiveMenusPayload(),
+            ],
         ]);
     }
 
