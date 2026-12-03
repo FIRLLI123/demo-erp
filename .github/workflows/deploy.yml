@@ -1,0 +1,85 @@
+
+name: Deploy DemoERP to VPS
+
+on:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: demo-erp-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Configure VPS host
+        env:
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload frontend build
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          scp -r public/build "$VPS_USER@$VPS_HOST:/tmp/demo-erp-build-$GITHUB_SHA"
+
+      - name: Deploy application
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh "$VPS_USER@$VPS_HOST" \
+            "GITHUB_SHA='$GITHUB_SHA' BUILD_DIR='/tmp/demo-erp-build-$GITHUB_SHA' bash -s" <<'EOF'
+          set -e
+
+          cd /var/www/demo_erp
+
+          echo "Updating source code..."
+          git fetch origin master
+          git checkout master
+          git reset --hard "$GITHUB_SHA"
+
+          echo "Installing production dependencies..."
+          composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+
+          echo "Updating frontend assets..."
+          rm -rf public/build
+          mkdir -p public/build
+          cp -a "$BUILD_DIR"/. public/build/
+          rm -rf "$BUILD_DIR"
+
+          echo "Clearing and rebuilding Laravel caches..."
+          php artisan optimize:clear
+          php artisan config:cache
+          php artisan view:cache
+
+          echo "Deployment completed successfully."
+          EOF
