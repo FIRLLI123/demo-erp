@@ -171,6 +171,103 @@ class MobileAuthController extends Controller
     }
 
     /**
+     * POST /api/mobile/change-password
+     * Mengubah password user setelah memverifikasi password lama & konfirmasi password baru.
+     */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'current_password' => 'required|string',
+            'new_password' => 'required|string|min:6',
+            'new_password_confirmation' => 'required|string|same:new_password',
+        ], [
+            'current_password.required' => 'Password lama wajib diisi.',
+            'new_password.required' => 'Password baru wajib diisi.',
+            'new_password.min' => 'Password baru minimal 6 karakter.',
+            'new_password_confirmation.required' => 'Ulangi password baru wajib diisi.',
+            'new_password_confirmation.same' => 'Konfirmasi password baru tidak sama.',
+        ]);
+
+        if ($validator->fails()) {
+            $firstField = array_key_first($validator->errors()->messages()) ?: 'current_password';
+
+            return response()->json([
+                'success' => false,
+                'field' => $firstField,
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $user = $request->attributes->get('mobile_user');
+        $currentPassword = (string) $request->input('current_password');
+        $newPassword = (string) $request->input('new_password');
+
+        // Ambil hash password paling mutakhir dari database
+        $freshUser = DB::table('users')->where('id', $user->id)->first();
+        if (!$freshUser || !Hash::check($currentPassword, $freshUser->password)) {
+            return response()->json([
+                'success' => false,
+                'field' => 'current_password',
+                'message' => 'Password lama yang Anda masukkan tidak sesuai.',
+            ], 422);
+        }
+
+        if ($currentPassword === $newPassword) {
+            return response()->json([
+                'success' => false,
+                'field' => 'new_password',
+                'message' => 'Password baru tidak boleh sama dengan password lama.',
+            ], 422);
+        }
+
+        DB::table('users')
+            ->where('id', $freshUser->id)
+            ->update([
+                'password' => Hash::make($newPassword),
+                'updated_at' => now(),
+            ]);
+
+        // Cabut sesi perangkat lain milik user ini, pertahankan token perangkat saat ini
+        $currentTokenId = $request->attributes->get('mobile_token_id');
+        if ($currentTokenId) {
+            DB::table('mobile_access_tokens')
+                ->where('user_id', $freshUser->id)
+                ->where('id', '!=', $currentTokenId)
+                ->delete();
+        }
+
+        try {
+            if (Schema::hasTable('activity_logs')) {
+                $roleName = $freshUser->role_id
+                    ? (DB::table('roles')->where('id', $freshUser->role_id)->value('name') ?? 'Sales')
+                    : 'Sales';
+
+                DB::table('activity_logs')->insert([
+                    'user_id' => $freshUser->id,
+                    'user_name' => $freshUser->name,
+                    'user_role' => $roleName,
+                    'action' => 'CHANGE_PASSWORD_MOBILE',
+                    'module' => 'MOBILE_AUTH',
+                    'doc_number' => 'MOB-PWD-' . $freshUser->id,
+                    'severity' => 'INFO',
+                    'description' => "Pengguna '{$freshUser->name}' memperbarui password melalui WAHANA POS Mobile.",
+                    'ip_address' => $request->ip() ?? '127.0.0.1',
+                    'user_agent' => mb_substr((string) ($request->userAgent() ?? 'Android'), 0, 255),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        } catch (\Throwable $e) {
+            // Abaikan error log agar perubahan password tetap sukses
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password berhasil diperbarui.',
+        ]);
+    }
+
+    /**
      * POST /api/mobile/logout
      * Menghapus token sesi mobile yang sedang aktif.
      */
