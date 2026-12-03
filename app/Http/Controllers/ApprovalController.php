@@ -93,14 +93,17 @@ class ApprovalController extends Controller
     }
 
     /**
-     * Terapkan scope hak akses wilayah (TAP & Warehouse) ke query approvals.
+     * Terapkan scope hak akses wilayah & pilihan Cluster aktif (TAP & Warehouse) ke query approvals.
      */
     protected function applyScope($query): void
     {
         $user = Auth::user();
-        if (!$user) return;
+        if (!$user) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
 
-        $scope = TerritoryScope::getBaseScope($user);
+        $scope = TerritoryScope::for($user);
         if ($scope['is_full_access']) {
             return;
         }
@@ -108,21 +111,35 @@ class ApprovalController extends Controller
         $accessibleTapIds = $scope['tap_ids'] ?? [];
         $accessibleWhIds = $scope['warehouse_ids'] ?? [];
 
+        if (empty($accessibleTapIds) && empty($accessibleWhIds)) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+
         $query->where(function ($q) use ($accessibleTapIds, $accessibleWhIds) {
-            // Pengajuan dengan tap_id cocok
             if (!empty($accessibleTapIds)) {
                 $q->whereIn('approvals.tap_id', $accessibleTapIds);
             }
-            // ATAU pengajuan dengan warehouse_id cocok (misal gudang tujuan SM)
             if (!empty($accessibleWhIds)) {
                 $q->orWhereIn('approvals.warehouse_id', $accessibleWhIds);
             }
-            // ATAU pengajuan global tanpa tap_id & warehouse_id
-            $q->orWhere(function ($sub) {
-                $sub->whereNull('approvals.tap_id')
-                    ->whereNull('approvals.warehouse_id');
-            });
         });
+    }
+
+    /**
+     * Validasi apakah dokumen pengajuan berada dalam wilayah hak akses & Cluster aktif user.
+     */
+    protected function canAccessApproval(object $approval): bool
+    {
+        $scope = TerritoryScope::for();
+        if ($scope['is_full_access']) {
+            return true;
+        }
+
+        $tapOk = !empty($approval->tap_id) && in_array((int) $approval->tap_id, $scope['tap_ids'] ?? [], true);
+        $whOk = !empty($approval->warehouse_id) && in_array((int) $approval->warehouse_id, $scope['warehouse_ids'] ?? [], true);
+
+        return $tapOk || $whOk;
     }
 
     /**
@@ -143,6 +160,10 @@ class ApprovalController extends Controller
 
         if ($approval->status !== 'PENDING') {
             return redirect()->back()->with('error', 'Dokumen ini sudah diproses sebelumnya!');
+        }
+
+        if (!$this->canAccessApproval($approval)) {
+            return redirect()->back()->with('error', 'Akses ditolak: Dokumen pengajuan berada di luar cakupan wilayah/cluster Anda!');
         }
 
         $user = Auth::user();
@@ -414,6 +435,13 @@ class ApprovalController extends Controller
         $soRefId = $pendingSo ? $pendingSo->id : 3;
         $soDocNum = $pendingSo ? $pendingSo->doc_number : 'SO/202611/0003';
         $soAmount = $pendingSo ? $pendingSo->grand_total : 4875000;
+        $defaultTapId = DB::table('taps')->where('status', 'ACTIVE')->orderBy('id')->value('id') ?? 1;
+        $soTapId = $pendingSo ? $pendingSo->tap_id : (DB::table('sales_orders')->where('id', $soRefId)->value('tap_id') ?? $defaultTapId);
+        $soWhId = $pendingSo ? $pendingSo->warehouse_id : DB::table('sales_orders')->where('id', $soRefId)->value('warehouse_id');
+        $so2Row = DB::table('sales_orders')->where('id', 2)->first();
+        $cust1TapId = DB::table('customers')->where('id', 1)->value('tap_id') ?? $defaultTapId;
+        $cust2TapId = DB::table('customers')->where('id', 2)->value('tap_id') ?? $defaultTapId;
+        $cust3TapId = DB::table('customers')->where('id', 3)->value('tap_id') ?? $defaultTapId;
 
         $now = now();
 
@@ -423,6 +451,8 @@ class ApprovalController extends Controller
                 'approval_type' => 'SALES_ORDER',
                 'doc_number' => $soDocNum,
                 'reference_id' => $soRefId,
+                'tap_id' => $soTapId,
+                'warehouse_id' => $soWhId,
                 'requestor_name' => 'Rian Hidayat (Sales Canvas)',
                 'party_name' => 'Toko Berkah Cellindo',
                 'requested_amount' => $soAmount,
@@ -439,6 +469,8 @@ class ApprovalController extends Controller
                 'approval_type' => 'CREDIT_LIMIT',
                 'doc_number' => 'REQ/CR/202611/0001',
                 'reference_id' => 1, // Toko Berkah Cellindo
+                'tap_id' => $cust1TapId,
+                'warehouse_id' => null,
                 'requestor_name' => 'Budi Santoso (Supervisor Sales)',
                 'party_name' => 'Toko Berkah Cellindo',
                 'requested_amount' => 20000000,
@@ -455,6 +487,8 @@ class ApprovalController extends Controller
                 'approval_type' => 'PURCHASE_ORDER',
                 'doc_number' => 'PO/202611/0019',
                 'reference_id' => null,
+                'tap_id' => $defaultTapId,
+                'warehouse_id' => null,
                 'requestor_name' => 'Divisi Logistik & Purchasing',
                 'party_name' => 'PT Telekomunikasi Selular (Principal)',
                 'requested_amount' => 85000000,
@@ -471,6 +505,8 @@ class ApprovalController extends Controller
                 'approval_type' => 'CREDIT_LIMIT',
                 'doc_number' => 'REQ/CR/202611/0002',
                 'reference_id' => 3, // Sentral Phone Plaza
+                'tap_id' => $cust3TapId,
+                'warehouse_id' => null,
                 'requestor_name' => 'Dimas Pratama (Direct Sales)',
                 'party_name' => 'Sentral Phone Plaza',
                 'requested_amount' => 35000000,
@@ -487,6 +523,8 @@ class ApprovalController extends Controller
                 'approval_type' => 'SALES_ORDER',
                 'doc_number' => 'SO/202611/0002',
                 'reference_id' => 2,
+                'tap_id' => $so2Row ? $so2Row->tap_id : $defaultTapId,
+                'warehouse_id' => $so2Row ? $so2Row->warehouse_id : null,
                 'requestor_name' => 'Budi Santoso (Supervisor Sales)',
                 'party_name' => 'Mitra Reload Grosir',
                 'requested_amount' => 6400000,
@@ -503,6 +541,8 @@ class ApprovalController extends Controller
                 'approval_type' => 'CREDIT_LIMIT',
                 'doc_number' => 'REQ/CR/202611/0000',
                 'reference_id' => 2,
+                'tap_id' => $cust2TapId,
+                'warehouse_id' => null,
                 'requestor_name' => 'Rian Hidayat (Sales Canvas)',
                 'party_name' => 'Mitra Reload Grosir',
                 'requested_amount' => 50000000,

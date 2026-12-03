@@ -8,10 +8,109 @@ use Illuminate\Support\Facades\DB;
 
 class FinanceController extends Controller
 {
+    /**
+     * Terapkan filter hak akses wilayah & pilihan Cluster aktif pada query Piutang (AR).
+     * Membutuhkan tabel `customers` dan `sales_orders` ter-join pada query.
+     */
+    protected function applyArScope($query): void
+    {
+        $scope = TerritoryScope::for();
+        if ($scope['is_full_access']) {
+            return;
+        }
+
+        $tapIds = $scope['tap_ids'] ?? [];
+        if (empty($tapIds)) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+
+        $query->where(function ($q) use ($tapIds) {
+            $q->whereIn('sales_orders.tap_id', $tapIds)
+              ->orWhere(function ($sub) use ($tapIds) {
+                  $sub->whereNull('sales_orders.tap_id')
+                      ->whereIn('customers.tap_id', $tapIds);
+              });
+        });
+
+        if (!empty($scope['sales_id'])) {
+            $salesId = (int) $scope['sales_id'];
+            $query->where(function ($q) use ($salesId) {
+                $q->where('sales_orders.sales_id', $salesId)
+                  ->orWhere(function ($sub) use ($salesId) {
+                      $sub->whereNull('sales_orders.sales_id')
+                          ->where('customers.sales_id', $salesId);
+                  });
+            });
+        }
+    }
+
+    /**
+     * Terapkan filter hak akses wilayah & pilihan Cluster aktif pada query Pembayaran (TTK / BBM).
+     * Membutuhkan tabel `payments`, `sales`, dan `customers` pada query.
+     */
+    protected function applyPaymentScope($query): void
+    {
+        $scope = TerritoryScope::for();
+        if ($scope['is_full_access']) {
+            return;
+        }
+
+        $tapIds = $scope['tap_ids'] ?? [];
+        if (empty($tapIds)) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+
+        $query->where(function ($q) use ($tapIds) {
+            $q->whereIn('payments.tap_id', $tapIds)
+              ->orWhere(function ($sub) use ($tapIds) {
+                  $sub->whereNull('payments.tap_id')
+                      ->where(function ($sub2) use ($tapIds) {
+                          $sub2->whereIn('sales.tap_id', $tapIds)
+                               ->orWhereIn('customers.tap_id', $tapIds);
+                      });
+              });
+        });
+
+        if (!empty($scope['sales_id'])) {
+            $query->where('payments.sales_id', (int) $scope['sales_id']);
+        }
+    }
+
+    /**
+     * Cek apakah dokumen TTK berada dalam cakupan wilayah yang boleh diakses user saat ini.
+     */
+    protected function canAccessPayment(object $payment): bool
+    {
+        $scope = TerritoryScope::for();
+        if ($scope['is_full_access']) {
+            return true;
+        }
+
+        $tapId = $payment->tap_id ?? null;
+        if (!$tapId && !empty($payment->sales_id)) {
+            $tapId = DB::table('sales')->where('id', $payment->sales_id)->value('tap_id');
+        }
+        if (!$tapId && !empty($payment->customer_id)) {
+            $tapId = DB::table('customers')->where('id', $payment->customer_id)->value('tap_id');
+        }
+
+        if (!$tapId || !TerritoryScope::canAccessTap((int) $tapId)) {
+            return false;
+        }
+
+        if (!empty($scope['sales_id']) && !empty($payment->sales_id) && (int) $payment->sales_id !== (int) $scope['sales_id']) {
+            return false;
+        }
+
+        return true;
+    }
+
     public function index()
     {
-        // 1. Daftar Piutang Usaha (AR)
-        $receivablesRaw = DB::table('accounts_receivable')
+        // 1. Daftar Piutang Usaha (AR) terfilter TerritoryScope & pilihan Cluster aktif
+        $receivablesQuery = DB::table('accounts_receivable')
             ->join('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
             ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
@@ -25,11 +124,12 @@ class FinanceController extends Controller
                 'sales_orders.channel as so_channel',
                 'sales_orders.notes as so_notes'
             )
-            ->orderBy('accounts_receivable.id', 'desc')
-            ->get();
+            ->orderBy('accounts_receivable.id', 'desc');
+        $this->applyArScope($receivablesQuery);
+        $receivablesRaw = $receivablesQuery->get();
 
-        // 2. Daftar Tanda Terima Kasir (TTK) dengan alokasi Multi-AR
-        $paymentsRaw = DB::table('payments')
+        // 2. Daftar Tanda Terima Kasir (TTK) dengan alokasi Multi-AR terfilter TerritoryScope
+        $paymentsQuery = DB::table('payments')
             ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
             ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
             ->leftJoin('taps', 'payments.tap_id', '=', 'taps.id')
@@ -48,8 +148,9 @@ class FinanceController extends Controller
                 'bank_receipts.id as bbm_id',
                 'bank_receipts.status as bbm_status'
             )
-            ->orderBy('payments.id', 'desc')
-            ->get();
+            ->orderBy('payments.id', 'desc');
+        $this->applyPaymentScope($paymentsQuery);
+        $paymentsRaw = $paymentsQuery->get();
 
         // Ambil alokasi AR untuk setiap TTK
         $paymentIds = $paymentsRaw->pluck('id')->toArray();
@@ -94,9 +195,10 @@ class FinanceController extends Controller
             }
         }
 
-        // 3. Daftar Bukti Bank Masuk (BBM)
-        $bankReceiptsRaw = DB::table('bank_receipts')
+        // 3. Daftar Bukti Bank Masuk (BBM) terfilter TerritoryScope
+        $bankReceiptsQuery = DB::table('bank_receipts')
             ->leftJoin('payments', 'bank_receipts.payment_id', '=', 'payments.id')
+            ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
             ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
             ->select(
                 'bank_receipts.*',
@@ -106,8 +208,9 @@ class FinanceController extends Controller
                 'payments.notes as payment_notes',
                 'customers.name as customer_name'
             )
-            ->orderBy('bank_receipts.id', 'desc')
-            ->get();
+            ->orderBy('bank_receipts.id', 'desc');
+        $this->applyPaymentScope($bankReceiptsQuery);
+        $bankReceiptsRaw = $bankReceiptsQuery->get();
 
         foreach ($bankReceiptsRaw as $bbm) {
             $bbm->allocations = $allocationsByPayment[$bbm->payment_id] ?? [];
@@ -120,10 +223,14 @@ class FinanceController extends Controller
             }
         }
 
-        // 4. Daftar TTK Tunai yang Belum Disetorkan ke Bank (Pending BBM Tunai)
-        $pendingCashTtk = DB::table('payments')
+        // 4. Daftar TTK Tunai yang Belum Disetorkan ke Bank (Pending BBM Tunai) terfilter TerritoryScope
+        $pendingCashQuery = DB::table('payments')
+            ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
             ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
-            ->leftJoin('bank_receipts', 'payments.id', '=', 'bank_receipts.payment_id')
+            ->leftJoin('bank_receipts', function ($join) {
+                $join->on('payments.id', '=', 'bank_receipts.payment_id')
+                     ->where('bank_receipts.status', '!=', 'VOID');
+            })
             ->where('payments.payment_method', 'CASH')
             ->where('payments.status', '!=', 'VOID')
             ->whereNull('bank_receipts.id')
@@ -132,8 +239,9 @@ class FinanceController extends Controller
                 'customers.name as customer_name',
                 'customers.code as customer_code'
             )
-            ->orderBy('payments.id', 'asc')
-            ->get();
+            ->orderBy('payments.id', 'asc');
+        $this->applyPaymentScope($pendingCashQuery);
+        $pendingCashTtk = $pendingCashQuery->get();
 
         foreach ($pendingCashTtk as $pct) {
             $pct->allocations = $allocationsByPayment[$pct->id] ?? [];
@@ -165,8 +273,8 @@ class FinanceController extends Controller
             'sales.tap_id'
         )->get();
 
-        // 7. Daftar Seluruh Outstanding AR (Belum Lunas) dengan info Customer, Sales, TAP, dan Notes SO
-        $unpaidReceivables = DB::table('accounts_receivable')
+        // 7. Daftar Seluruh Outstanding AR (Belum Lunas) terfilter TerritoryScope
+        $unpaidArQuery = DB::table('accounts_receivable')
             ->join('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
             ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
@@ -185,14 +293,17 @@ class FinanceController extends Controller
                 'sales.tap_id as sales_tap_id',
                 'taps.name as tap_name'
             )
-            ->orderBy('accounts_receivable.id', 'asc')
-            ->get();
+            ->orderBy('accounts_receivable.id', 'asc');
+        $this->applyArScope($unpaidArQuery);
+        $unpaidReceivables = $unpaidArQuery->get();
 
-        $customerIdsWithUnpaid = $unpaidReceivables->pluck('customer_id')->unique();
-        $customersWithUnpaidAr = DB::table('customers')
-            ->whereIn('id', $customerIdsWithUnpaid)
-            ->orderBy('name')
-            ->get();
+        $customerIdsWithUnpaid = $unpaidReceivables->pluck('customer_id')->unique()->values()->all();
+        $customersWithUnpaidAr = !empty($customerIdsWithUnpaid)
+            ? DB::table('customers')
+                ->whereIn('id', $customerIdsWithUnpaid)
+                ->orderBy('name')
+                ->get()
+            : collect();
 
         // 8. Master Rekening Bank Perusahaan Aktif (untuk pilihan setor kas BBM & transfer TTK)
         $companyBanks = DB::table('company_banks')
@@ -260,18 +371,29 @@ class FinanceController extends Controller
         try {
             // Ambil data AR terpilih dengan lock for update
             $arRecords = DB::table('accounts_receivable')
-                ->whereIn('id', array_keys($validAllocations))
+                ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
+                ->leftJoin('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
+                ->whereIn('accounts_receivable.id', array_keys($validAllocations))
+                ->select(
+                    'accounts_receivable.*',
+                    'sales_orders.tap_id as so_tap_id',
+                    'customers.tap_id as cust_tap_id'
+                )
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
 
-            // Validasi saldo masing-masing AR
+            // Validasi saldo & wewenang wilayah masing-masing AR
             foreach ($validAllocations as $arId => $payAmt) {
                 if (!isset($arRecords[$arId])) {
                     throw new \Exception("Faktur AR ID #{$arId} tidak valid.");
                 }
 
                 $ar = $arRecords[$arId];
+                $arTapId = $ar->so_tap_id ?: $ar->cust_tap_id;
+                if ($arTapId && !TerritoryScope::canAccessTap((int) $arTapId)) {
+                    throw new \Exception("Akses ditolak: Faktur [{$ar->doc_number}] berada di luar cakupan wilayah/cluster Anda.");
+                }
                 if ($ar->status === 'PAID' || (float)$ar->balance_amount <= 0) {
                     throw new \Exception("Faktur [{$ar->doc_number}] sudah lunas sebelumnya.");
                 }
@@ -431,9 +553,16 @@ class FinanceController extends Controller
                 throw new \Exception('Data TTK Tunai tidak ditemukan atau tidak valid.');
             }
 
-            // Periksa apakah ada TTK yang sudah dibuatkan BBM sebelumnya
+            foreach ($payments as $pRow) {
+                if (!$this->canAccessPayment($pRow)) {
+                    throw new \Exception("Akses ditolak: TTK [{$pRow->doc_number}] berada di luar cakupan wilayah/cluster Anda.");
+                }
+            }
+
+            // Periksa apakah ada TTK yang sudah dibuatkan BBM aktif sebelumnya
             $alreadyBbm = DB::table('bank_receipts')
                 ->whereIn('payment_id', $payments->pluck('id'))
+                ->where('status', '!=', 'VOID')
                 ->pluck('payment_id')
                 ->toArray();
 
@@ -495,6 +624,9 @@ class FinanceController extends Controller
             ->first();
 
         if (!$payment) abort(404);
+        if (!$this->canAccessPayment($payment)) {
+            abort(403, 'Akses ditolak: Dokumen kwitansi berada di luar wilayah wewenang Anda!');
+        }
 
         $bbm = DB::table('bank_receipts')->where('payment_id', $payment->id)->first();
 
@@ -528,6 +660,13 @@ class FinanceController extends Controller
         $bbm = DB::table('bank_receipts')->where('id', $id)->first();
         if (!$bbm) {
             return redirect()->back()->with('error', 'Dokumen BBM tidak ditemukan!');
+        }
+
+        if ($bbm->payment_id) {
+            $linkedPayment = DB::table('payments')->where('id', $bbm->payment_id)->first();
+            if ($linkedPayment && !$this->canAccessPayment($linkedPayment)) {
+                return redirect()->back()->with('error', 'Akses ditolak: Dokumen BBM berada di luar cakupan wilayah/cluster Anda!');
+            }
         }
 
         if ($bbm->status === 'VOID') {
@@ -564,6 +703,10 @@ class FinanceController extends Controller
         $payment = DB::table('payments')->where('id', $id)->first();
         if (!$payment) {
             return redirect()->back()->with('error', 'Dokumen TTK tidak ditemukan!');
+        }
+
+        if (!$this->canAccessPayment($payment)) {
+            return redirect()->back()->with('error', 'Akses ditolak: Dokumen TTK berada di luar cakupan wilayah/cluster Anda!');
         }
 
         if ($payment->status === 'VOID') {

@@ -1006,7 +1006,7 @@
                     @if(session('error'))
                         this.showToast(@json(session('error')), 'error', 'Perhatian');
                     @endif
-                    @if($errors->any())
+                    @if(isset($errors) && $errors->any())
                         this.showToast(@json($errors->first()), 'error', 'Gagal Menyimpan');
                     @endif
 
