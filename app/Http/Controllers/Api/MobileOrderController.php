@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\CustomerCreditService;
+use App\Services\OrderCutoffService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -766,6 +768,801 @@ class MobileOrderController extends Controller
                 'activities' => $items,
             ],
         ]);
+    }
+
+    /**
+     * GET /api/mobile/orders/catalog?customer_id=123
+     * Mengambil daftar produk yang tersedia di gudang kanvas milik sales yang login,
+     * harga master wilayah (terkunci), daftar Program Event aktif (/master/programs),
+     * status jam cutoff cluster, serta sisa limit kredit toko.
+     */
+    public function orderCatalog(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $sales = $ctx['sales'];
+        $customerId = (int) $request->query('customer_id', 0);
+
+        $customer = DB::table('customers')
+            ->where('id', $customerId)
+            ->where('tap_id', $sales->tap_id)
+            ->where('status', 'ACTIVE')
+            ->first();
+
+        if (!$customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data outlet tidak valid atau berada di luar wilayah TAP Anda.',
+            ], 404);
+        }
+
+        $warehouse = $this->resolveSalesWarehouse((int) $sales->id);
+        if (!$warehouse) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gudang kanvas untuk akun Sales Anda belum terdaftar atau sedang non-aktif.',
+            ], 422);
+        }
+
+        $territory = $this->resolveTerritoryIds((int) $sales->tap_id);
+        $cutoff = OrderCutoffService::checkByCustomerId((int) $customer->id);
+        $credit = CustomerCreditService::getCreditSummary((int) $customer->id);
+        $todayStr = Carbon::today()->toDateString();
+
+        // Ambil stok aktif (> 0) khusus dari gudang milik sales yang login
+        $stockRows = DB::table('stock_balances')
+            ->join('products', 'stock_balances.product_id', '=', 'products.id')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->where('stock_balances.warehouse_id', $warehouse->id)
+            ->where('stock_balances.quantity', '>', 0)
+            ->where('products.status', 'ACTIVE')
+            ->where(function ($q) use ($todayStr) {
+                $q->whereNull('products.expired_date')
+                  ->orWhere('products.expired_date', '>=', $todayStr);
+            })
+            ->select(
+                'products.id',
+                'products.sku',
+                'products.name',
+                'products.denom',
+                'products.type as raw_type',
+                'products.category_id',
+                'products.uom',
+                'products.selling_price as default_selling_price',
+                'product_categories.code as category_code',
+                'product_categories.name as category_name',
+                'stock_balances.quantity as available_qty'
+            )
+            ->orderBy('products.name')
+            ->get();
+
+        $allActivePrices = Schema::hasTable('product_prices')
+            ? DB::table('product_prices')->where('status', 'ACTIVE')->get()
+            : collect();
+
+        $normalPriceByProduct = [];
+        $productsPayload = $stockRows->map(function ($p) use ($allActivePrices, $territory, &$normalPriceByProduct) {
+            $pid = (int) $p->id;
+            $normalPrice = $this->resolveMasterUnitPrice(
+                $pid,
+                (float) $p->default_selling_price,
+                $allActivePrices,
+                $territory
+            );
+            $normalPriceByProduct[$pid] = $normalPrice;
+
+            $typeInfo = $this->normalizeProductType(
+                (string) ($p->raw_type ?? ''),
+                (string) ($p->category_code ?? ''),
+                (string) ($p->category_name ?? '')
+            );
+
+            return [
+                'id' => $pid,
+                'sku' => (string) ($p->sku ?? '-'),
+                'name' => (string) ($p->name ?? '-'),
+                'denom' => (string) ($p->denom ?? ''),
+                'uom' => (string) ($p->uom ?: 'PCS'),
+                'type_key' => $typeInfo['key'],
+                'type_label' => $typeInfo['label'],
+                'type_order' => $typeInfo['order'],
+                'available_qty' => (int) $p->available_qty,
+                'normal_price' => (int) round($normalPrice),
+            ];
+        })->sortBy([
+            ['type_order', 'asc'],
+            ['name', 'asc'],
+        ])->values()->all();
+
+        // Ambil Program Event aktif yang sesuai wilayah sales & berlaku hari ini
+        $programsPayload = $this->getApplicableProgramsPayload($territory, $todayStr, $normalPriceByProduct);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'warehouse' => [
+                    'id' => (int) $warehouse->id,
+                    'code' => (string) ($warehouse->code ?? '-'),
+                    'name' => (string) ($warehouse->name ?? '-'),
+                ],
+                'cutoff' => [
+                    'is_open' => (bool) ($cutoff['is_open'] ?? true),
+                    'status' => (string) ($cutoff['status'] ?? 'OPEN'),
+                    'reason' => (string) ($cutoff['reason'] ?? ''),
+                    'close_time' => (string) ($cutoff['close_time'] ?? '17:00'),
+                ],
+                'credit' => [
+                    'credit_limit' => (int) round((float) ($credit['credit_limit'] ?? 0)),
+                    'used_limit' => (int) round((float) ($credit['used_limit'] ?? 0)),
+                    'remaining_limit' => (int) round((float) ($credit['remaining_limit'] ?? 0)),
+                    'is_eligible' => (bool) ($credit['is_eligible'] ?? false),
+                    'reason' => (string) ($credit['reason'] ?? ''),
+                ],
+                'products' => $productsPayload,
+                'programs' => $programsPayload,
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/mobile/orders/submit
+     * Memvalidasi ulang seluruh syarat bisnis (jam cutoff, sesi check-in, stok gudang sales,
+     * harga master/program terkunci, sisa plafon kredit toko), lalu menerbitkan rantai dokumen
+     * SO -> GD -> AR secara atomik dan memotong saldo stok gudang sales.
+     */
+    public function submitOrder(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $validator = Validator::make($request->all(), [
+            'customer_id' => 'required|integer',
+            'checkin_id' => 'nullable|integer',
+            'program_id' => 'nullable|integer',
+            'notes' => 'nullable|string|max:255',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|integer',
+            'items.*.quantity' => 'required|integer|min:1',
+        ], [
+            'items.required' => 'Keranjang item SO masih kosong.',
+            'items.min' => 'Pilih minimal 1 item untuk diproses.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $user = $ctx['user'];
+        $sales = $ctx['sales'];
+        $customerId = (int) $request->input('customer_id');
+        $programId = $request->input('program_id') ? (int) $request->input('program_id') : null;
+        $rawNotes = trim((string) $request->input('notes', ''));
+
+        $customer = DB::table('customers')
+            ->where('id', $customerId)
+            ->where('tap_id', $sales->tap_id)
+            ->where('status', 'ACTIVE')
+            ->first();
+
+        if (!$customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Outlet tidak ditemukan atau berada di luar wilayah TAP Anda.',
+            ], 404);
+        }
+
+        // 1. Validasi Cutoff SO Cluster
+        $cutoffCheck = OrderCutoffService::checkByCustomerId($customerId);
+        if (empty($cutoffCheck['is_open'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pemesanan Ditolak: ' . ($cutoffCheck['reason'] ?? 'Jam operasional SO telah ditutup.'),
+            ], 422);
+        }
+
+        // 2. Validasi Check-in Aktif di Toko Tersebut
+        $activeCheckin = DB::table('sales_checkins')
+            ->where('sales_id', $sales->id)
+            ->where('customer_id', $customerId)
+            ->where('status', 'CHECKED_IN')
+            ->whereNull('checkout_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (!$activeCheckin) {
+            return response()->json([
+                'success' => false,
+                'message' => "Sesi check-in aktif untuk {$customer->name} tidak ditemukan. Silakan check-in terlebih dahulu.",
+            ], 422);
+        }
+
+        // 3. Validasi Gudang Kanvas Milik Sales Login
+        $warehouse = $this->resolveSalesWarehouse((int) $sales->id);
+        if (!$warehouse) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gudang kanvas untuk akun Sales Anda tidak ditemukan atau sedang non-aktif.',
+            ], 422);
+        }
+
+        $territory = $this->resolveTerritoryIds((int) $sales->tap_id);
+        $todayStr = Carbon::today()->toDateString();
+
+        // 4. Validasi Program Event (jika dipilih)
+        $selectedProgram = null;
+        $programItemsByProduct = collect();
+        if ($programId) {
+            $selectedProgram = $this->findValidProgramById($programId, $territory, $todayStr);
+            if (!$selectedProgram) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Program Event yang dipilih sudah tidak aktif atau tidak berlaku untuk wilayah Anda.',
+                ], 422);
+            }
+            $programItemsByProduct = DB::table('program_items')
+                ->where('program_id', $selectedProgram->id)
+                ->get()
+                ->keyBy('product_id');
+        }
+
+        // Gabungkan baris item dengan product_id yang sama
+        $requestedQtyByProduct = [];
+        foreach ((array) $request->input('items', []) as $row) {
+            $pid = (int) ($row['product_id'] ?? 0);
+            $qty = (int) ($row['quantity'] ?? 0);
+            if ($pid > 0 && $qty > 0) {
+                $requestedQtyByProduct[$pid] = ($requestedQtyByProduct[$pid] ?? 0) + $qty;
+            }
+        }
+
+        if (empty($requestedQtyByProduct)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tidak ada kuantitas item yang valid untuk diproses.',
+            ], 422);
+        }
+
+        $allActivePrices = Schema::hasTable('product_prices')
+            ? DB::table('product_prices')->where('status', 'ACTIVE')->get()
+            : collect();
+
+        DB::beginTransaction();
+        try {
+            $preparedItems = [];
+            $normalSubtotalTotal = 0.0;
+            $grandTotal = 0.0;
+            $totalQtyAll = 0;
+
+            foreach ($requestedQtyByProduct as $productId => $qty) {
+                $prod = DB::table('products')
+                    ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+                    ->where('products.id', $productId)
+                    ->where('products.status', 'ACTIVE')
+                    ->select(
+                        'products.*',
+                        'product_categories.code as category_code',
+                        'product_categories.name as category_name'
+                    )
+                    ->first();
+
+                if (!$prod) {
+                    throw new \RuntimeException("Produk ID #{$productId} sudah tidak aktif di master.");
+                }
+
+                if (!empty($prod->expired_date) && $prod->expired_date < $todayStr) {
+                    throw new \RuntimeException("Produk {$prod->name} telah melewati tanggal kedaluwarsa.");
+                }
+
+                // Lock baris stok gudang sales agar bebas race-condition
+                $stockRow = DB::table('stock_balances')
+                    ->where('warehouse_id', $warehouse->id)
+                    ->where('product_id', $productId)
+                    ->lockForUpdate()
+                    ->first();
+
+                $availableQty = $stockRow ? (int) $stockRow->quantity : 0;
+                if ($availableQty < $qty) {
+                    throw new \RuntimeException(
+                        "Stok {$prod->name} di {$warehouse->name} tidak mencukupi (Tersedia: {$availableQty} pcs, Diminta: {$qty} pcs)."
+                    );
+                }
+
+                // Hitung harga satuan resmi dari Master / Program Event (tidak bisa diedit dari client)
+                $normalUnitPrice = $this->resolveMasterUnitPrice(
+                    $productId,
+                    (float) $prod->selling_price,
+                    $allActivePrices,
+                    $territory
+                );
+
+                $finalUnitPrice = $normalUnitPrice;
+                $isPromoApplied = false;
+
+                if ($selectedProgram && $programItemsByProduct->has($productId)) {
+                    $progRule = $programItemsByProduct->get($productId);
+                    $minQty = max(1, (int) ($progRule->min_qty ?? 1));
+                    if ($qty >= $minQty) {
+                        $finalUnitPrice = $this->computeProgramPrice(
+                            $normalUnitPrice,
+                            (string) $progRule->price_mode,
+                            (float) $progRule->price_value
+                        );
+                        $isPromoApplied = true;
+                    }
+                }
+
+                $lineNormalSubtotal = $qty * $normalUnitPrice;
+                $lineSubtotal = $qty * $finalUnitPrice;
+
+                $normalSubtotalTotal += $lineNormalSubtotal;
+                $grandTotal += $lineSubtotal;
+                $totalQtyAll += $qty;
+
+                $typeInfo = $this->normalizeProductType(
+                    (string) ($prod->type ?? ''),
+                    (string) ($prod->category_code ?? ''),
+                    (string) ($prod->category_name ?? '')
+                );
+
+                $preparedItems[] = [
+                    'product_id' => $productId,
+                    'sku' => (string) ($prod->sku ?? '-'),
+                    'name' => (string) $prod->name,
+                    'uom' => (string) ($prod->uom ?: 'PCS'),
+                    'type_key' => $typeInfo['key'],
+                    'type_label' => $typeInfo['label'],
+                    'type_order' => $typeInfo['order'],
+                    'quantity' => $qty,
+                    'normal_unit_price' => $normalUnitPrice,
+                    'unit_price' => $finalUnitPrice,
+                    'subtotal' => $lineSubtotal,
+                    'is_promo' => $isPromoApplied,
+                    'stock_row_id' => $stockRow->id,
+                    'stock_before' => $availableQty,
+                ];
+            }
+
+            // 5. Validasi Plafon / Sisa Limit Kredit Customer
+            $creditValidation = CustomerCreditService::validateOrder($customerId, (float) $grandTotal);
+            if (empty($creditValidation['allowed'])) {
+                throw new \RuntimeException($creditValidation['message'] ?? 'Plafon kredit outlet tidak mencukupi.');
+            }
+
+            $now = now();
+            $ym = date('Ym');
+
+            // 6. Terbitkan Dokumen 1: Sales Order (SO)
+            $soSeq = (int) DB::table('sales_orders')->lockForUpdate()->count() + 1;
+            $soNumber = 'SO/' . $ym . '/' . str_pad((string) $soSeq, 4, '0', STR_PAD_LEFT);
+            while (DB::table('sales_orders')->where('doc_number', $soNumber)->exists()) {
+                $soSeq++;
+                $soNumber = 'SO/' . $ym . '/' . str_pad((string) $soSeq, 4, '0', STR_PAD_LEFT);
+            }
+
+            $promoSaving = max(0.0, $normalSubtotalTotal - $grandTotal);
+            $composedNotes = $rawNotes !== ''
+                ? $rawNotes
+                : ('Order Fisik Mobile' . ($selectedProgram ? " [Program: {$selectedProgram->name}]" : ''));
+
+            $soInsert = [
+                'doc_type' => 'SO',
+                'doc_number' => $soNumber,
+                'tap_id' => $sales->tap_id,
+                'warehouse_id' => $warehouse->id,
+                'sales_id' => $sales->id,
+                'customer_id' => $customer->id,
+                'order_date' => $todayStr,
+                'channel' => 'MOBILE_SALES',
+                'status' => 'DELIVERED',
+                'subtotal' => $normalSubtotalTotal > $grandTotal ? $normalSubtotalTotal : $grandTotal,
+                'discount' => $promoSaving,
+                'grand_total' => $grandTotal,
+                'notes' => mb_substr($composedNotes, 0, 255),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+            if (Schema::hasColumn('sales_orders', 'program_id')) {
+                $soInsert['program_id'] = $selectedProgram ? $selectedProgram->id : null;
+            }
+            $soId = DB::table('sales_orders')->insertGetId($soInsert);
+
+            foreach ($preparedItems as $item) {
+                DB::table('sales_order_items')->insert([
+                    'sales_order_id' => $soId,
+                    'product_id' => $item['product_id'],
+                    'quantity' => $item['quantity'],
+                    'unit_price' => $item['unit_price'],
+                    'subtotal' => $item['subtotal'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            // 7. Terbitkan Dokumen 2: Good Delivery / Surat Jalan (GD)
+            $gdSeq = (int) DB::table('goods_deliveries')->lockForUpdate()->count() + 1;
+            $gdNumber = 'GD/' . $ym . '/' . str_pad((string) $gdSeq, 4, '0', STR_PAD_LEFT);
+            while (DB::table('goods_deliveries')->where('doc_number', $gdNumber)->exists()) {
+                $gdSeq++;
+                $gdNumber = 'GD/' . $ym . '/' . str_pad((string) $gdSeq, 4, '0', STR_PAD_LEFT);
+            }
+
+            $gdId = DB::table('goods_deliveries')->insertGetId([
+                'doc_type' => 'GD',
+                'doc_number' => $gdNumber,
+                'ref_doc_type' => 'SO',
+                'ref_doc_number' => $soNumber,
+                'sales_order_id' => $soId,
+                'warehouse_id' => $warehouse->id,
+                'customer_id' => $customer->id,
+                'delivery_date' => $todayStr,
+                'recipient_name' => $customer->name,
+                'status' => 'DELIVERED',
+                'notes' => "Penyerahan langsung barang kanvas ({$soNumber}) via WAHANA POS Mobile",
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            // 8. Terbitkan Dokumen 3: Accounts Receivable / Faktur Piutang (AR)
+            $arSeq = (int) DB::table('accounts_receivable')->lockForUpdate()->count() + 1;
+            $arNumber = 'AR/' . $ym . '/' . str_pad((string) $arSeq, 4, '0', STR_PAD_LEFT);
+            while (DB::table('accounts_receivable')->where('doc_number', $arNumber)->exists()) {
+                $arSeq++;
+                $arNumber = 'AR/' . $ym . '/' . str_pad((string) $arSeq, 4, '0', STR_PAD_LEFT);
+            }
+
+            $dueDateStr = Carbon::today()->addDays(7)->toDateString();
+            $arId = DB::table('accounts_receivable')->insertGetId([
+                'doc_type' => 'AR',
+                'doc_number' => $arNumber,
+                'ref_doc_type' => 'SO',
+                'ref_doc_number' => $soNumber,
+                'sales_order_id' => $soId,
+                'customer_id' => $customer->id,
+                'invoice_date' => $todayStr,
+                'due_date' => $dueDateStr,
+                'total_amount' => $grandTotal,
+                'paid_amount' => 0,
+                'balance_amount' => $grandTotal,
+                'status' => 'UNPAID',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            // 9. Potong Saldo Stok Gudang Sales & Catat Kartu Stok (OUT)
+            foreach ($preparedItems as &$item) {
+                $newStock = max(0, (int) $item['stock_before'] - (int) $item['quantity']);
+                $item['stock_after'] = $newStock;
+
+                DB::table('stock_balances')
+                    ->where('id', $item['stock_row_id'])
+                    ->update([
+                        'quantity' => $newStock,
+                        'updated_at' => $now,
+                    ]);
+
+                DB::table('stock_mutations')->insert([
+                    'date' => $todayStr,
+                    'warehouse_id' => $warehouse->id,
+                    'product_id' => $item['product_id'],
+                    'doc_type' => 'GD',
+                    'doc_number' => $gdNumber,
+                    'mutation_type' => 'OUT',
+                    'quantity' => $item['quantity'],
+                    'balance_after' => $newStock,
+                    'notes' => "Penjualan Kanvas Mobile ({$soNumber}) ke {$customer->name}",
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+            unset($item);
+
+            // 10. Tautkan SO ke sesi Check-in & Catat Log Aktivitas Sales (Tab Notifikasi)
+            DB::table('sales_checkins')
+                ->where('id', $activeCheckin->id)
+                ->update([
+                    'sales_order_id' => $soId,
+                    'updated_at' => $now,
+                ]);
+
+            $rpFormatted = 'Rp ' . number_format($grandTotal, 0, ',', '.');
+            self::logSalesActivity([
+                'user_id' => $user->id,
+                'sales_id' => $sales->id,
+                'tap_id' => $sales->tap_id,
+                'customer_id' => $customer->id,
+                'activity_type' => 'CREATE_SO',
+                'title' => "Transaksi SO di {$customer->name}",
+                'subtitle' => "{$soNumber} • {$totalQtyAll} pcs • {$rpFormatted}",
+                'badge_text' => 'SO Terbit',
+                'badge_tone' => 'maroon',
+                'reference_type' => 'SALES_ORDER',
+                'reference_id' => $soId,
+                'meta' => [
+                    'so_number' => $soNumber,
+                    'gd_number' => $gdNumber,
+                    'ar_number' => $arNumber,
+                    'grand_total' => (int) round($grandTotal),
+                    'total_qty' => $totalQtyAll,
+                ],
+                'occurred_at' => $now,
+            ]);
+
+            $updatedCredit = CustomerCreditService::getCreditSummary($customerId);
+
+            DB::commit();
+
+            $receiptItems = collect($preparedItems)
+                ->sortBy([['type_order', 'asc'], ['name', 'asc']])
+                ->map(fn ($it) => [
+                    'product_id' => (int) $it['product_id'],
+                    'sku' => $it['sku'],
+                    'name' => $it['name'],
+                    'type_key' => $it['type_key'],
+                    'type_label' => $it['type_label'],
+                    'quantity' => (int) $it['quantity'],
+                    'normal_unit_price' => (int) round((float) $it['normal_unit_price']),
+                    'unit_price' => (int) round((float) $it['unit_price']),
+                    'subtotal' => (int) round((float) $it['subtotal']),
+                    'is_promo' => (bool) $it['is_promo'],
+                    'stock_after' => (int) ($it['stock_after'] ?? 0),
+                ])
+                ->values()
+                ->all();
+
+            return response()->json([
+                'success' => true,
+                'message' => "Transaksi berhasil! {$soNumber}, {$gdNumber}, dan {$arNumber} telah diterbitkan.",
+                'data' => [
+                    'so_id' => (int) $soId,
+                    'gd_id' => (int) $gdId,
+                    'ar_id' => (int) $arId,
+                    'so_number' => $soNumber,
+                    'gd_number' => $gdNumber,
+                    'ar_number' => $arNumber,
+                    'order_date' => Carbon::parse($todayStr)->format('d M Y'),
+                    'due_date' => Carbon::parse($dueDateStr)->format('d M Y'),
+                    'customer_name' => (string) $customer->name,
+                    'customer_code' => (string) $customer->code,
+                    'warehouse_name' => (string) $warehouse->name,
+                    'program_name' => $selectedProgram ? (string) $selectedProgram->name : null,
+                    'total_items' => count($receiptItems),
+                    'total_qty' => $totalQtyAll,
+                    'normal_subtotal' => (int) round($normalSubtotalTotal),
+                    'promo_saving' => (int) round($promoSaving),
+                    'grand_total' => (int) round($grandTotal),
+                    'remaining_credit_limit' => (int) round((float) ($updatedCredit['remaining_limit'] ?? 0)),
+                    'items' => $receiptItems,
+                ],
+            ]);
+        } catch (\RuntimeException $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memproses transaksi SO: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    private function resolveSalesWarehouse(int $salesId): ?object
+    {
+        return DB::table('warehouses')
+            ->where('sales_id', $salesId)
+            ->where('status', 'ACTIVE')
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function resolveTerritoryIds(int $tapId): array
+    {
+        $tap = DB::table('taps')->where('id', $tapId)->first();
+        $clusterId = $tap && $tap->cluster_id ? (int) $tap->cluster_id : null;
+        $areaId = null;
+        if ($clusterId) {
+            $cls = DB::table('clusters')->where('id', $clusterId)->first();
+            $areaId = $cls && $cls->area_id ? (int) $cls->area_id : null;
+        }
+        return [
+            'tap_id' => $tapId,
+            'cluster_id' => $clusterId,
+            'area_id' => $areaId,
+        ];
+    }
+
+    private function resolveMasterUnitPrice(
+        int $productId,
+        float $defaultSellingPrice,
+        $allActivePrices,
+        array $territory
+    ): float {
+        $tapId = $territory['tap_id'] ?? null;
+        $clusterId = $territory['cluster_id'] ?? null;
+        $areaId = $territory['area_id'] ?? null;
+
+        $override = null;
+        if ($tapId) {
+            $override = $allActivePrices->first(
+                fn ($p) => (int) $p->product_id === $productId && (int) ($p->tap_id ?? 0) === (int) $tapId
+            );
+        }
+        if (!$override && $clusterId) {
+            $override = $allActivePrices->first(
+                fn ($p) => (int) $p->product_id === $productId
+                    && empty($p->tap_id)
+                    && (int) ($p->cluster_id ?? 0) === (int) $clusterId
+            );
+        }
+        if (!$override && $areaId) {
+            $override = $allActivePrices->first(
+                fn ($p) => (int) $p->product_id === $productId
+                    && empty($p->tap_id)
+                    && empty($p->cluster_id)
+                    && (int) ($p->area_id ?? 0) === (int) $areaId
+            );
+        }
+
+        return $override ? (float) $override->selling_price : $defaultSellingPrice;
+    }
+
+    private function computeProgramPrice(float $normalPrice, string $mode, float $val): float
+    {
+        $cleanMode = strtoupper(trim($mode));
+        if ($cleanMode === 'FIXED') {
+            return max(0.0, $val);
+        }
+        if ($cleanMode === 'DISCOUNT_NOMINAL') {
+            return max(0.0, $normalPrice - $val);
+        }
+        if ($cleanMode === 'MARKUP_NOMINAL') {
+            return max(0.0, $normalPrice + $val);
+        }
+        return $normalPrice;
+    }
+
+    private function getApplicableProgramsPayload(
+        array $territory,
+        string $todayStr,
+        array $normalPriceByProduct
+    ): array {
+        if (!Schema::hasTable('programs') || !Schema::hasTable('program_items')) {
+            return [];
+        }
+
+        $programs = $this->baseValidProgramsQuery($territory, $todayStr)
+            ->orderBy('programs.name')
+            ->get();
+
+        if ($programs->isEmpty()) {
+            return [];
+        }
+
+        $programIds = $programs->pluck('id')->all();
+        $itemsByProgram = DB::table('program_items')
+            ->whereIn('program_id', $programIds)
+            ->get()
+            ->groupBy('program_id');
+
+        $result = [];
+        foreach ($programs as $prog) {
+            $pItems = $itemsByProgram->get($prog->id, collect());
+            if ($pItems->isEmpty()) {
+                continue;
+            }
+
+            $mappedRules = [];
+            foreach ($pItems as $rule) {
+                $pid = (int) $rule->product_id;
+                $baseNormal = $normalPriceByProduct[$pid]
+                    ?? (float) (DB::table('products')->where('id', $pid)->value('selling_price') ?? 0);
+                $promoPrice = $this->computeProgramPrice(
+                    (float) $baseNormal,
+                    (string) $rule->price_mode,
+                    (float) $rule->price_value
+                );
+
+                $mappedRules[] = [
+                    'product_id' => $pid,
+                    'price_mode' => (string) $rule->price_mode,
+                    'price_value' => (int) round((float) $rule->price_value),
+                    'promo_unit_price' => (int) round($promoPrice),
+                    'min_qty' => max(1, (int) ($rule->min_qty ?? 1)),
+                    'notes' => (string) ($rule->notes ?? ''),
+                ];
+            }
+
+            $result[] = [
+                'id' => (int) $prog->id,
+                'code' => (string) $prog->code,
+                'name' => (string) $prog->name,
+                'description' => (string) ($prog->description ?? ''),
+                'end_date' => $prog->end_date ? Carbon::parse($prog->end_date)->format('d M Y') : null,
+                'items' => $mappedRules,
+            ];
+        }
+
+        return $result;
+    }
+
+    private function findValidProgramById(int $programId, array $territory, string $todayStr): ?object
+    {
+        if (!Schema::hasTable('programs')) {
+            return null;
+        }
+        return $this->baseValidProgramsQuery($territory, $todayStr)
+            ->where('programs.id', $programId)
+            ->first();
+    }
+
+    private function baseValidProgramsQuery(array $territory, string $todayStr)
+    {
+        $tapId = $territory['tap_id'] ?? null;
+        $clusterId = $territory['cluster_id'] ?? null;
+        $areaId = $territory['area_id'] ?? null;
+
+        return DB::table('programs')
+            ->where('programs.status', 'ACTIVE')
+            ->where(function ($q) use ($todayStr) {
+                $q->whereNull('programs.start_date')
+                  ->orWhere('programs.start_date', '<=', $todayStr);
+            })
+            ->where(function ($q) use ($todayStr) {
+                $q->whereNull('programs.end_date')
+                  ->orWhere('programs.end_date', '>=', $todayStr);
+            })
+            ->where(function ($q) use ($tapId, $clusterId, $areaId) {
+                // Program Nasional
+                $q->where(function ($nat) {
+                    $nat->whereNull('programs.area_id')
+                        ->whereNull('programs.cluster_id')
+                        ->whereNull('programs.tap_id');
+                });
+                if ($tapId) {
+                    $q->orWhere('programs.tap_id', $tapId);
+                }
+                if ($clusterId) {
+                    $q->orWhere(function ($sub) use ($clusterId) {
+                        $sub->whereNull('programs.tap_id')
+                            ->where('programs.cluster_id', $clusterId);
+                    });
+                }
+                if ($areaId) {
+                    $q->orWhere(function ($sub) use ($areaId) {
+                        $sub->whereNull('programs.tap_id')
+                            ->whereNull('programs.cluster_id')
+                            ->where('programs.area_id', $areaId);
+                    });
+                }
+            });
+    }
+
+    private function normalizeProductType(string $rawType, string $catCode, string $catName): array
+    {
+        $combined = strtoupper(trim($rawType . ' ' . $catCode . ' ' . $catName));
+        if (str_contains($combined, 'SA') || str_contains($combined, 'PERDANA') || str_contains($combined, 'STARTER')) {
+            return ['key' => 'PERDANA', 'label' => 'Perdana', 'order' => 1];
+        }
+        if (str_contains($combined, 'VCR') || str_contains($combined, 'VOUCHER')) {
+            return ['key' => 'VOUCHER', 'label' => 'Voucher', 'order' => 2];
+        }
+        if (str_contains($combined, 'MDM') || str_contains($combined, 'MODEM') || str_contains($combined, 'DEVICE') || str_contains($combined, 'ORBIT')) {
+            return ['key' => 'MODEM', 'label' => 'Modem', 'order' => 3];
+        }
+        $fallbackLabel = trim($catName) !== '' ? trim($catName) : (trim($rawType) !== '' ? trim($rawType) : 'Lainnya');
+        $fallbackKey = strtoupper(preg_replace('/[^A-Za-z0-9]+/', '_', $fallbackLabel)) ?: 'OTHER';
+        return ['key' => $fallbackKey, 'label' => $fallbackLabel, 'order' => 4];
     }
 
     private function resolveSalesContext(Request $request): ?array

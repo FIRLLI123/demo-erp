@@ -21,6 +21,8 @@ Route::prefix('mobile')->group(function () {
         Route::get('/customers/{id}/dashboard', [MobileOrderController::class, 'customerDashboard']);
         Route::post('/checkins/check-in', [MobileOrderController::class, 'checkIn']);
         Route::post('/checkins/checkout', [MobileOrderController::class, 'checkOut']);
+        Route::get('/orders/catalog', [MobileOrderController::class, 'orderCatalog']);
+        Route::post('/orders/submit', [MobileOrderController::class, 'submitOrder']);
         Route::get('/activities', [MobileOrderController::class, 'activities']);
     });
 });
