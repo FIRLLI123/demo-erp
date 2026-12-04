@@ -1317,6 +1317,17 @@ class MobileOrderController extends Controller
                 ->values()
                 ->all();
 
+            $tapInfo = DB::table('taps')->where('id', $sales->tap_id)->first();
+            $receiptMeta = [
+                'company_name' => 'PT WAHANA PUTRA YUDHA',
+                'company_subtitle' => 'Telkomsel Authorized Partner',
+                'branch_label' => $tapInfo ? (string) $tapInfo->name : 'Kantor Cabang Operasional',
+                'company_address' => ($tapInfo && !empty($tapInfo->address))
+                    ? (string) $tapInfo->address
+                    : 'bukti penyerahan barang & faktur penjualan resmi',
+                'footer_note' => "Barang telah diterima dalam kondisi baik & sesuai.\nSimpan struk ini sebagai bukti transaksi sah.",
+            ];
+
             return response()->json([
                 'success' => true,
                 'message' => "Transaksi berhasil! {$soNumber}, {$gdNumber}, dan {$arNumber} telah diterbitkan.",
@@ -1328,17 +1339,24 @@ class MobileOrderController extends Controller
                     'gd_number' => $gdNumber,
                     'ar_number' => $arNumber,
                     'order_date' => Carbon::parse($todayStr)->format('d M Y'),
+                    'order_time' => $now->format('H:i'),
                     'due_date' => Carbon::parse($dueDateStr)->format('d M Y'),
+                    'sales_name' => (string) ($sales->name ?? '-'),
+                    'sales_code' => (string) ($sales->code ?? '-'),
+                    'tap_name' => $tapInfo ? (string) $tapInfo->name : '-',
                     'customer_name' => (string) $customer->name,
                     'customer_code' => (string) $customer->code,
+                    'customer_address' => $this->composeShortAddress($customer),
                     'warehouse_name' => (string) $warehouse->name,
                     'program_name' => $selectedProgram ? (string) $selectedProgram->name : null,
+                    'notes' => $rawNotes !== '' ? $rawNotes : null,
                     'total_items' => count($receiptItems),
                     'total_qty' => $totalQtyAll,
                     'normal_subtotal' => (int) round($normalSubtotalTotal),
                     'promo_saving' => (int) round($promoSaving),
                     'grand_total' => (int) round($grandTotal),
                     'remaining_credit_limit' => (int) round((float) ($updatedCredit['remaining_limit'] ?? 0)),
+                    'receipt_meta' => $receiptMeta,
                     'items' => $receiptItems,
                 ],
             ]);
