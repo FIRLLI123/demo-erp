@@ -15,7 +15,7 @@ class ApprovalController extends Controller
     public function index(Request $request)
     {
         // Pastikan ada data awal jika tabel masih kosong
-        $this->ensureInitialData();
+        // $this->ensureInitialData();
 
         $tab = $request->get('tab', 'pending'); // 'pending' | 'history' | 'all'
         $type = $request->get('type', 'ALL');   // 'ALL' | 'SALES_ORDER' | 'STOCK_MOVEMENT' | 'CREDIT_LIMIT' | 'PURCHASE_ORDER'
@@ -424,138 +424,138 @@ class ApprovalController extends Controller
     /**
      * Pastikan tersedianya data realistis untuk demo.
      */
-    private function ensureInitialData(): void
-    {
-        if (DB::table('approvals')->count() > 0) {
-            return;
-        }
+    // private function ensureInitialData(): void
+    // {
+    //     if (DB::table('approvals')->count() > 0) {
+    //         return;
+    //     }
 
-        // Cari SO yang statusnya PENDING_APPROVAL jika ada
-        $pendingSo = DB::table('sales_orders')->where('status', 'PENDING_APPROVAL')->first();
-        $soRefId = $pendingSo ? $pendingSo->id : 3;
-        $soDocNum = $pendingSo ? $pendingSo->doc_number : 'SO/202611/0003';
-        $soAmount = $pendingSo ? $pendingSo->grand_total : 4875000;
-        $defaultTapId = DB::table('taps')->where('status', 'ACTIVE')->orderBy('id')->value('id') ?? 1;
-        $soTapId = $pendingSo ? $pendingSo->tap_id : (DB::table('sales_orders')->where('id', $soRefId)->value('tap_id') ?? $defaultTapId);
-        $soWhId = $pendingSo ? $pendingSo->warehouse_id : DB::table('sales_orders')->where('id', $soRefId)->value('warehouse_id');
-        $so2Row = DB::table('sales_orders')->where('id', 2)->first();
-        $cust1TapId = DB::table('customers')->where('id', 1)->value('tap_id') ?? $defaultTapId;
-        $cust2TapId = DB::table('customers')->where('id', 2)->value('tap_id') ?? $defaultTapId;
-        $cust3TapId = DB::table('customers')->where('id', 3)->value('tap_id') ?? $defaultTapId;
+    //     // Cari SO yang statusnya PENDING_APPROVAL jika ada
+    //     $pendingSo = DB::table('sales_orders')->where('status', 'PENDING_APPROVAL')->first();
+    //     $soRefId = $pendingSo ? $pendingSo->id : 3;
+    //     $soDocNum = $pendingSo ? $pendingSo->doc_number : 'SO/202611/0003';
+    //     $soAmount = $pendingSo ? $pendingSo->grand_total : 4875000;
+    //     $defaultTapId = DB::table('taps')->where('status', 'ACTIVE')->orderBy('id')->value('id') ?? 1;
+    //     $soTapId = $pendingSo ? $pendingSo->tap_id : (DB::table('sales_orders')->where('id', $soRefId)->value('tap_id') ?? $defaultTapId);
+    //     $soWhId = $pendingSo ? $pendingSo->warehouse_id : DB::table('sales_orders')->where('id', $soRefId)->value('warehouse_id');
+    //     $so2Row = DB::table('sales_orders')->where('id', 2)->first();
+    //     $cust1TapId = DB::table('customers')->where('id', 1)->value('tap_id') ?? $defaultTapId;
+    //     $cust2TapId = DB::table('customers')->where('id', 2)->value('tap_id') ?? $defaultTapId;
+    //     $cust3TapId = DB::table('customers')->where('id', 3)->value('tap_id') ?? $defaultTapId;
 
-        $now = now();
+    //     $now = now();
 
-        $records = [
-            // 1. Pending: Sales Order tempo melebihi plafon
-            [
-                'approval_type' => 'SALES_ORDER',
-                'doc_number' => $soDocNum,
-                'reference_id' => $soRefId,
-                'tap_id' => $soTapId,
-                'warehouse_id' => $soWhId,
-                'requestor_name' => 'Rian Hidayat (Sales Canvas)',
-                'party_name' => 'Toko Berkah Cellindo',
-                'requested_amount' => $soAmount,
-                'description' => 'Order Kartu Perdana & Voucher Fisik Telkomsel dengan pembayaran tempo 14 hari. Melampaui sisa plafon kredit toko (Sisa plafon: Rp 2.500.000).',
-                'status' => 'PENDING',
-                'approver_name' => null,
-                'approver_notes' => null,
-                'action_date' => null,
-                'created_at' => $now->copy()->subHours(2),
-                'updated_at' => $now->copy()->subHours(2),
-            ],
-            // 2. Pending: Kenaikan Plafon Kredit Toko
-            [
-                'approval_type' => 'CREDIT_LIMIT',
-                'doc_number' => 'REQ/CR/202611/0001',
-                'reference_id' => 1, // Toko Berkah Cellindo
-                'tap_id' => $cust1TapId,
-                'warehouse_id' => null,
-                'requestor_name' => 'Budi Santoso (Supervisor Sales)',
-                'party_name' => 'Toko Berkah Cellindo',
-                'requested_amount' => 20000000,
-                'description' => 'Pengajuan kenaikan limit kredit toko dari Rp 5.000.000 menjadi Rp 20.000.000. Alasan: Toko membuka cabang kedua dan rekam jejak pembayaran tepat waktu selama 3 bulan berturut-turut.',
-                'status' => 'PENDING',
-                'approver_name' => null,
-                'approver_notes' => null,
-                'action_date' => null,
-                'created_at' => $now->copy()->subHours(5),
-                'updated_at' => $now->copy()->subHours(5),
-            ],
-            // 3. Pending: Pengadaan Purchase Order Besar ke Principal
-            [
-                'approval_type' => 'PURCHASE_ORDER',
-                'doc_number' => 'PO/202611/0019',
-                'reference_id' => null,
-                'tap_id' => $defaultTapId,
-                'warehouse_id' => null,
-                'requestor_name' => 'Divisi Logistik & Purchasing',
-                'party_name' => 'PT Telekomunikasi Selular (Principal)',
-                'requested_amount' => 85000000,
-                'description' => 'Pengadaan buffer stok Kartu Perdana 4G/5G Special Edition 10.000 pcs antisipasi peak season libur akhir tahun. Membutuhkan persetujuan otorisasi Direktur.',
-                'status' => 'PENDING',
-                'approver_name' => null,
-                'approver_notes' => null,
-                'action_date' => null,
-                'created_at' => $now->copy()->subHours(8),
-                'updated_at' => $now->copy()->subHours(8),
-            ],
-            // 4. Pending: Kenaikan Plafon Kredit Toko lain
-            [
-                'approval_type' => 'CREDIT_LIMIT',
-                'doc_number' => 'REQ/CR/202611/0002',
-                'reference_id' => 3, // Sentral Phone Plaza
-                'tap_id' => $cust3TapId,
-                'warehouse_id' => null,
-                'requestor_name' => 'Dimas Pratama (Direct Sales)',
-                'party_name' => 'Sentral Phone Plaza',
-                'requested_amount' => 35000000,
-                'description' => 'Pengajuan plafon kredit dari Rp 10.000.000 menjadi Rp 35.000.000 untuk pengadaan paket perdana kuota besar bulk order.',
-                'status' => 'PENDING',
-                'approver_name' => null,
-                'approver_notes' => null,
-                'action_date' => null,
-                'created_at' => $now->copy()->subDay(),
-                'updated_at' => $now->copy()->subDay(),
-            ],
-            // 5. Approved: Riwayat Sales Order disetujui
-            [
-                'approval_type' => 'SALES_ORDER',
-                'doc_number' => 'SO/202611/0002',
-                'reference_id' => 2,
-                'tap_id' => $so2Row ? $so2Row->tap_id : $defaultTapId,
-                'warehouse_id' => $so2Row ? $so2Row->warehouse_id : null,
-                'requestor_name' => 'Budi Santoso (Supervisor Sales)',
-                'party_name' => 'Mitra Reload Grosir',
-                'requested_amount' => 6400000,
-                'description' => 'Order kuota voucher fisik grosir tempo 7 hari.',
-                'status' => 'APPROVED',
-                'approver_name' => 'Admin Operasional (Finance Head)',
-                'approver_notes' => 'Disetujui. Toko memiliki histori piutang lancar.',
-                'action_date' => $now->copy()->subDays(2),
-                'created_at' => $now->copy()->subDays(3),
-                'updated_at' => $now->copy()->subDays(2),
-            ],
-            // 6. Rejected: Riwayat Pengajuan ditolak
-            [
-                'approval_type' => 'CREDIT_LIMIT',
-                'doc_number' => 'REQ/CR/202611/0000',
-                'reference_id' => 2,
-                'tap_id' => $cust2TapId,
-                'warehouse_id' => null,
-                'requestor_name' => 'Rian Hidayat (Sales Canvas)',
-                'party_name' => 'Mitra Reload Grosir',
-                'requested_amount' => 50000000,
-                'description' => 'Pengajuan plafon ekstrem menjadi Rp 50.000.000.',
-                'status' => 'REJECTED',
-                'approver_name' => 'Admin Operasional (Finance Head)',
-                'approver_notes' => 'Ditolak. Nilai limit melampaui rasio perputaran piutang maksimum (maksimal Rp 30.000.000).',
-                'action_date' => $now->copy()->subDays(4),
-                'created_at' => $now->copy()->subDays(5),
-                'updated_at' => $now->copy()->subDays(4),
-            ],
-        ];
+    //     $records = [
+    //         // 1. Pending: Sales Order tempo melebihi plafon
+    //         [
+    //             'approval_type' => 'SALES_ORDER',
+    //             'doc_number' => $soDocNum,
+    //             'reference_id' => $soRefId,
+    //             'tap_id' => $soTapId,
+    //             'warehouse_id' => $soWhId,
+    //             'requestor_name' => 'Rian Hidayat (Sales Canvas)',
+    //             'party_name' => 'Toko Berkah Cellindo',
+    //             'requested_amount' => $soAmount,
+    //             'description' => 'Order Kartu Perdana & Voucher Fisik Telkomsel dengan pembayaran tempo 14 hari. Melampaui sisa plafon kredit toko (Sisa plafon: Rp 2.500.000).',
+    //             'status' => 'PENDING',
+    //             'approver_name' => null,
+    //             'approver_notes' => null,
+    //             'action_date' => null,
+    //             'created_at' => $now->copy()->subHours(2),
+    //             'updated_at' => $now->copy()->subHours(2),
+    //         ],
+    //         // 2. Pending: Kenaikan Plafon Kredit Toko
+    //         [
+    //             'approval_type' => 'CREDIT_LIMIT',
+    //             'doc_number' => 'REQ/CR/202611/0001',
+    //             'reference_id' => 1, // Toko Berkah Cellindo
+    //             'tap_id' => $cust1TapId,
+    //             'warehouse_id' => null,
+    //             'requestor_name' => 'Budi Santoso (Supervisor Sales)',
+    //             'party_name' => 'Toko Berkah Cellindo',
+    //             'requested_amount' => 20000000,
+    //             'description' => 'Pengajuan kenaikan limit kredit toko dari Rp 5.000.000 menjadi Rp 20.000.000. Alasan: Toko membuka cabang kedua dan rekam jejak pembayaran tepat waktu selama 3 bulan berturut-turut.',
+    //             'status' => 'PENDING',
+    //             'approver_name' => null,
+    //             'approver_notes' => null,
+    //             'action_date' => null,
+    //             'created_at' => $now->copy()->subHours(5),
+    //             'updated_at' => $now->copy()->subHours(5),
+    //         ],
+    //         // 3. Pending: Pengadaan Purchase Order Besar ke Principal
+    //         [
+    //             'approval_type' => 'PURCHASE_ORDER',
+    //             'doc_number' => 'PO/202611/0019',
+    //             'reference_id' => null,
+    //             'tap_id' => $defaultTapId,
+    //             'warehouse_id' => null,
+    //             'requestor_name' => 'Divisi Logistik & Purchasing',
+    //             'party_name' => 'PT Telekomunikasi Selular (Principal)',
+    //             'requested_amount' => 85000000,
+    //             'description' => 'Pengadaan buffer stok Kartu Perdana 4G/5G Special Edition 10.000 pcs antisipasi peak season libur akhir tahun. Membutuhkan persetujuan otorisasi Direktur.',
+    //             'status' => 'PENDING',
+    //             'approver_name' => null,
+    //             'approver_notes' => null,
+    //             'action_date' => null,
+    //             'created_at' => $now->copy()->subHours(8),
+    //             'updated_at' => $now->copy()->subHours(8),
+    //         ],
+    //         // 4. Pending: Kenaikan Plafon Kredit Toko lain
+    //         [
+    //             'approval_type' => 'CREDIT_LIMIT',
+    //             'doc_number' => 'REQ/CR/202611/0002',
+    //             'reference_id' => 3, // Sentral Phone Plaza
+    //             'tap_id' => $cust3TapId,
+    //             'warehouse_id' => null,
+    //             'requestor_name' => 'Dimas Pratama (Direct Sales)',
+    //             'party_name' => 'Sentral Phone Plaza',
+    //             'requested_amount' => 35000000,
+    //             'description' => 'Pengajuan plafon kredit dari Rp 10.000.000 menjadi Rp 35.000.000 untuk pengadaan paket perdana kuota besar bulk order.',
+    //             'status' => 'PENDING',
+    //             'approver_name' => null,
+    //             'approver_notes' => null,
+    //             'action_date' => null,
+    //             'created_at' => $now->copy()->subDay(),
+    //             'updated_at' => $now->copy()->subDay(),
+    //         ],
+    //         // 5. Approved: Riwayat Sales Order disetujui
+    //         [
+    //             'approval_type' => 'SALES_ORDER',
+    //             'doc_number' => 'SO/202611/0002',
+    //             'reference_id' => 2,
+    //             'tap_id' => $so2Row ? $so2Row->tap_id : $defaultTapId,
+    //             'warehouse_id' => $so2Row ? $so2Row->warehouse_id : null,
+    //             'requestor_name' => 'Budi Santoso (Supervisor Sales)',
+    //             'party_name' => 'Mitra Reload Grosir',
+    //             'requested_amount' => 6400000,
+    //             'description' => 'Order kuota voucher fisik grosir tempo 7 hari.',
+    //             'status' => 'APPROVED',
+    //             'approver_name' => 'Admin Operasional (Finance Head)',
+    //             'approver_notes' => 'Disetujui. Toko memiliki histori piutang lancar.',
+    //             'action_date' => $now->copy()->subDays(2),
+    //             'created_at' => $now->copy()->subDays(3),
+    //             'updated_at' => $now->copy()->subDays(2),
+    //         ],
+    //         // 6. Rejected: Riwayat Pengajuan ditolak
+    //         [
+    //             'approval_type' => 'CREDIT_LIMIT',
+    //             'doc_number' => 'REQ/CR/202611/0000',
+    //             'reference_id' => 2,
+    //             'tap_id' => $cust2TapId,
+    //             'warehouse_id' => null,
+    //             'requestor_name' => 'Rian Hidayat (Sales Canvas)',
+    //             'party_name' => 'Mitra Reload Grosir',
+    //             'requested_amount' => 50000000,
+    //             'description' => 'Pengajuan plafon ekstrem menjadi Rp 50.000.000.',
+    //             'status' => 'REJECTED',
+    //             'approver_name' => 'Admin Operasional (Finance Head)',
+    //             'approver_notes' => 'Ditolak. Nilai limit melampaui rasio perputaran piutang maksimum (maksimal Rp 30.000.000).',
+    //             'action_date' => $now->copy()->subDays(4),
+    //             'created_at' => $now->copy()->subDays(5),
+    //             'updated_at' => $now->copy()->subDays(4),
+    //         ],
+    //     ];
 
-        DB::table('approvals')->insert($records);
-    }
+    //     DB::table('approvals')->insert($records);
+    // }
 }
