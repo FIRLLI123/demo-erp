@@ -514,8 +514,12 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Target Key / URL</label>
-                            <input type="text" name="target_key" x-model="form.target_key" placeholder="Opsional"
+                            <input type="text" name="target_key" list="mobileTargetKeys" x-model="form.target_key" placeholder="Opsional"
                                    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono">
+                            <datalist id="mobileTargetKeys">
+                                <option value="order_fisik"></option>
+                                <option value="order_deposit"></option>
+                            </datalist>
                         </div>
                     </div>
 

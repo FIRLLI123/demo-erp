@@ -465,6 +465,20 @@ class SalesController extends Controller
                 'updated_at' => now(),
             ]);
 
+            \App\Http\Controllers\Api\MobileOrderController::logSalesActivity([
+                'user_id' => $sales->user_id ?: (auth()->id() ?? 0),
+                'sales_id' => $sales->id,
+                'tap_id' => $sales->tap_id,
+                'customer_id' => $customerId,
+                'activity_type' => 'CREATE_SO',
+                'title' => 'Buat SO di ' . ($customer->name ?? 'Outlet'),
+                'subtitle' => "{$docNumber} • Rp " . number_format($grandTotal, 0, ',', '.'),
+                'badge_text' => 'SO Baru',
+                'badge_tone' => 'maroon',
+                'reference_type' => 'SALES_ORDER',
+                'reference_id' => $soId,
+            ]);
+
             DB::commit();
             return redirect()->route('sales.index')->with('success', "Sales Order [{$docNumber}] senilai Rp " . number_format($grandTotal, 0, ',', '.') . " berhasil dibuat! Menunggu Approval di Pusat Persetujuan.");
 

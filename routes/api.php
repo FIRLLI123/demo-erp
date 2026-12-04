@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\MobileAuthController;
+use App\Http\Controllers\Api\MobileOrderController;
 use App\Http\Middleware\MobileTokenAuth;
 use Illuminate\Support\Facades\Route;
 
@@ -13,5 +14,13 @@ Route::prefix('mobile')->group(function () {
         Route::get('/menus', [MobileAuthController::class, 'menus']);
         Route::post('/change-password', [MobileAuthController::class, 'changePassword']);
         Route::post('/logout', [MobileAuthController::class, 'logout']);
+
+        // Modul Order Fisik, Pencarian & Dashboard Customer, Check-in/Checkout, dan Aktivitas Sales
+        Route::get('/order/init', [MobileOrderController::class, 'initOrderFlow']);
+        Route::get('/customers/search', [MobileOrderController::class, 'searchCustomers']);
+        Route::get('/customers/{id}/dashboard', [MobileOrderController::class, 'customerDashboard']);
+        Route::post('/checkins/check-in', [MobileOrderController::class, 'checkIn']);
+        Route::post('/checkins/checkout', [MobileOrderController::class, 'checkOut']);
+        Route::get('/activities', [MobileOrderController::class, 'activities']);
     });
 });
