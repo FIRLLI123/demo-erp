@@ -20,8 +20,8 @@ class CheckPermission
             return redirect()->route('login');
         }
 
-        // Super User & Full Access selalu lolos
-        if ($user->has_full_access || $user->hasRole('Super User')) {
+        // Hanya role Super User yang bypass. (has_full_access = cakupan wilayah, bukan hak akses)
+        if ($user->hasRole('Super User')) {
             return $next($request);
         }
 

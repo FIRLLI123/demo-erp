@@ -21,7 +21,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::before(function ($user, $ability) {
-            if ($user->has_full_access || $user->hasRole('Super User')) {
+            // has_full_access = cakupan WILAYAH (bukan hak akses menu), jadi tidak boleh bypass permission.
+            if ($user->hasRole('Super User')) {
                 return true;
             }
             return null;

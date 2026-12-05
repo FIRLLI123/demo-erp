@@ -66,7 +66,7 @@ class AuthController extends Controller
         // Sinkronkan role_id dengan Spatie model_has_roles bila belum tersinkron
         if ($user->role_id) {
             $roleRow = \Spatie\Permission\Models\Role::find($user->role_id);
-            if ($roleRow && !$user->hasRole($roleRow->name)) {
+            if ($roleRow && $user->getRoleNames()->values()->all() !== [$roleRow->name]) {
                 $user->syncRoles([$roleRow->name]);
             }
         }
