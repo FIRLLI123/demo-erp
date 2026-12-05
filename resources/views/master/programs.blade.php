@@ -14,6 +14,7 @@
                 </h2>
             </div>
 
+            @can('master.create')
             <div class="flex items-center gap-2">
                 <button type="button"
                         x-show="activeTab === 'programs'"
@@ -32,6 +33,7 @@
                     <span>Tambah Item Program</span>
                 </button>
             </div>
+            @endcan
         </div>
 
         <!-- Flash Messages -->
@@ -213,11 +215,13 @@
                                                     class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-all cursor-pointer">
                                                 Atur Item
                                             </button>
+                                            @can('master.edit')
                                             <button type="button"
                                                     @click="openProgramModal({{ json_encode($prg) }})"
                                                     class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">
                                                 Edit
                                             </button>
+                                            @endcan
                                         </div>
                                     </td>
                                 </tr>
@@ -330,6 +334,7 @@
                                         {{ $it->min_qty }} pcs
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
+                                        @can('master.edit')
                                         <div class="flex items-center justify-center gap-1.5">
                                             <button type="button" @click="openItemModal({{ json_encode($it) }})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xs font-bold cursor-pointer">
                                                 Edit
@@ -342,6 +347,9 @@
                                                 </button>
                                             </form>
                                         </div>
+                                        @else
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @endforeach

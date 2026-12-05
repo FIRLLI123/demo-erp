@@ -158,12 +158,14 @@
                 </div>
             </div>
 
+            @can('master.create')
             <button type="button"
                     @click="openCreateHeader()"
                     class="px-4 py-2.5 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer shrink-0">
                 <i data-lucide="plus-circle" class="w-4 h-4"></i>
                 <span>Tambah Header Menu</span>
             </button>
+            @endcan
         </div>
 
         <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -224,6 +226,7 @@
 
                             <!-- Tombol Aksi Header -->
                             <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                @can('master.edit')
                                 <form method="POST" action="{{ route('master.mobile-menus.headers.toggle', $hdr->id) }}">
                                     @csrf
                                     <button type="submit"
@@ -231,13 +234,17 @@
                                         {{ $hdr->is_active ? 'Hide' : 'Tampilkan' }}
                                     </button>
                                 </form>
+                                @endcan
 
+                                @can('master.create')
                                 <button type="button"
                                         @click="openCreateDetail(@js($hdr), {{ count($hdr->details) + 1 }})"
                                         class="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer">
                                     + Detail
                                 </button>
+                                @endcan
 
+                                @can('master.edit')
                                 <button type="button"
                                         @click="openEditHeader(@js($hdr))"
                                         class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
@@ -253,6 +260,7 @@
                                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                                     </button>
                                 </form>
+                                @endcan
                             </div>
                         </div>
 
@@ -298,6 +306,7 @@
                                                 </div>
                                             </div>
 
+                                            @can('master.edit')
                                             <div class="flex items-center gap-1.5 shrink-0">
                                                 <form method="POST" action="{{ route('master.mobile-menus.details.toggle', $dtl->id) }}">
                                                     @csrf
@@ -319,6 +328,7 @@
                                                     </button>
                                                 </form>
                                             </div>
+                                            @endcan
                                         </div>
                                     @endforeach
                                 </div>

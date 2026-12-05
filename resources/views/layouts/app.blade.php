@@ -272,6 +272,7 @@
                 </div>
 
                 <!-- Group: APPROVAL CENTER -->
+                @canany(['approvals.manage', 'so.approve', 'stock_movement.approve'])
                 <div x-data="approvalBadgeApp()" x-init="initBadge()">
                     <a href="{{ route('approvals.index') }}" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold transition-all {{ request()->routeIs('approvals*') ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-lg shadow-red-600/30 ring-1 ring-white/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
                         <div class="flex items-center gap-3">
@@ -287,6 +288,7 @@
                         </div>
                     </a>
                 </div>
+                @endcanany
 
                 <!-- Toolbar Toggle Collapse / Expand Semua Sub-Menu -->
                 <div class="px-2 pt-2.5 pb-1 flex items-center justify-between text-[11px] text-slate-400 font-semibold uppercase tracking-wider border-t border-slate-800/70">
@@ -310,6 +312,7 @@
                 </div>
 
                 <!-- Group: MASTER HIERARKI (Collapsible Dropdown) -->
+                @canany(['master.view', 'roles.manage'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('master')" 
                             :class="openMenus.master ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -324,6 +327,7 @@
                     </button>
                     <!-- Sub-Menu (Tree View Indented) -->
                     <div x-show="openMenus.master" x-collapse.duration.300ms class="ml-4 pl-3.5 my-1.5 space-y-1 border-l-2 border-slate-800">
+                        @can('master.view')
                         <a href="{{ route('master.organization') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.organization*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.organization*') ? 'bg-rose-500 ring-2 ring-rose-400/40' : 'bg-slate-600' }}"></span>
                             <span>Area, Cluster, TAP, Gudang</span>
@@ -336,11 +340,6 @@
                             <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.programs*') ? 'bg-rose-500 ring-2 ring-rose-400/40' : 'bg-slate-600' }}"></span>
                             <span>Program Event</span>
                         </a>
-                        {{-- Menu Gudang di-hide sesuai permintaan --}}
-                        {{-- <a href="{{ route('master.warehouses') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.warehouses*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
-                            <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.warehouses*') ? 'bg-rose-500 ring-2 ring-rose-400/40' : 'bg-slate-600' }}"></span>
-                            <span>Gudang</span>
-                        </a> --}}
                         <a href="{{ route('master.sales-team') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.sales-team*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.sales-team*') ? 'bg-rose-500 ring-2 ring-rose-400/40' : 'bg-slate-600' }}"></span>
                             <span>Sales</span>
@@ -367,23 +366,6 @@
                             </div>
                             <span class="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-mono font-bold">VENDOR</span>
                         </a>
-                        <!-- <a href="{{ route('master.price-profiles') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.price-profiles*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.price-profiles*') ? 'bg-amber-400 ring-2 ring-amber-400/40' : 'bg-slate-600' }}"></span>
-                                <span>Skema Harga & Tiering</span>
-                            </div>
-                            <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono font-bold">TIERING</span>
-                        </a> -->
-                        {{-- Menu Wilayah & Kecamatan di-hide sesuai permintaan --}}
-                        {{-- 
-                        <a href="{{ route('master.territories') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.territories*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.territories*') ? 'bg-cyan-400 ring-2 ring-cyan-400/40' : 'bg-slate-600' }}"></span>
-                                <span>Wilayah & Kecamatan</span>
-                            </div>
-                            <span class="text-[9px] bg-cyan-500/20 text-cyan-400 px-1.5 py-0.5 rounded font-mono font-bold">GEO</span>
-                        </a>
-                        --}}
                         <a href="{{ route('master.cluster-cutoffs.index') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.cluster-cutoffs*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.cluster-cutoffs*') ? 'bg-amber-400 ring-2 ring-amber-400/40' : 'bg-slate-600' }}"></span>
@@ -398,17 +380,14 @@
                             </div>
                             <span class="text-[9px] bg-rose-500/20 text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold">MOBILE</span>
                         </a>
-                        <!-- <a href="{{ route('master.approval-rules') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.approval-rules*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.approval-rules*') ? 'bg-rose-400 ring-2 ring-rose-400/40' : 'bg-slate-600' }}"></span>
-                                <span>Matriks Limit Otorisasi</span>
-                            </div>
-                            <span class="text-[9px] bg-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded font-mono font-bold">MATRIX</span>
-                        </a> -->
+                        @endcan
+                        @canany(['master.view', 'roles.manage'])
                         <a href="{{ route('master.users') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.users*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.users*') ? 'bg-rose-500 ring-2 ring-rose-400/40' : 'bg-slate-600' }}"></span>
                             <span>Master Pengguna & Akun</span>
                         </a>
+                        @endcanany
+                        @can('roles.manage')
                         <a href="{{ route('master.roles.matrix') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('master.roles.matrix*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-indigo-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('master.roles.matrix*') ? 'bg-indigo-400 ring-2 ring-indigo-400/40' : 'bg-slate-600' }}"></span>
@@ -416,10 +395,13 @@
                             </div>
                             <span class="text-[9px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold">AKSES</span>
                         </a>
+                        @endcan
                     </div>
                 </div>
+                @endcanany
 
                 <!-- Group: PENGADAAN & DISTRIBUSI (Collapsible Dropdown) -->
+                @canany(['po.view', 'gr.view', 'stock_movement.view', 'stock_opname.view', 'stock_opname.create', 'inventory.view'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('procurement')" 
                             :class="openMenus.procurement ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -434,6 +416,7 @@
                     </button>
                     <!-- Sub-Menu (Tree View Indented) -->
                     <div x-show="openMenus.procurement" x-collapse.duration.300ms class="ml-4 pl-3.5 my-1.5 space-y-1 border-l-2 border-slate-800">
+                        @canany(['po.view', 'gr.view'])
                         <a href="{{ route('procurement.index') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ (request()->routeIs('procurement.index*') || request()->routeIs('procurement.create-gr*')) ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ (request()->routeIs('procurement.index*') || request()->routeIs('procurement.create-gr*')) ? 'bg-emerald-400 ring-2 ring-emerald-400/40' : 'bg-slate-600' }}"></span>
@@ -441,7 +424,9 @@
                             </div>
                             <span class="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-mono font-bold">PO-GR</span>
                         </a>
+                        @endcanany
                         @if(config('erp.enable_purchase_returns', false))
+                        @can('po.view')
                         <a href="{{ route('procurement.returns') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('procurement.returns*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('procurement.returns*') ? 'bg-rose-400 ring-2 ring-rose-400/40' : 'bg-slate-600' }}"></span>
@@ -449,7 +434,9 @@
                             </div>
                             <span class="text-[9px] bg-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded font-mono font-bold">RETUR PO</span>
                         </a>
+                        @endcan
                         @endif
+                        @can('stock_movement.view')
                         <a href="{{ route('stock-movement.index') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('stock-movement*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('stock-movement*') ? 'bg-cyan-400 ring-2 ring-cyan-400/40' : 'bg-slate-600' }}"></span>
@@ -457,6 +444,8 @@
                             </div>
                             <span class="text-[9px] bg-cyan-500/20 text-cyan-400 px-1.5 py-0.5 rounded font-mono font-bold">SM</span>
                         </a>
+                        @endcan
+                        @canany(['stock_opname.view', 'stock_opname.create'])
                         <a href="{{ route('inventory.adjustment') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('inventory.adjustment*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('inventory.adjustment*') ? 'bg-purple-400 ring-2 ring-purple-400/40' : 'bg-slate-600' }}"></span>
@@ -464,6 +453,8 @@
                             </div>
                             <span class="text-[9px] bg-purple-500/20 text-purple-400 px-1.5 py-0.5 rounded font-mono font-bold">ADJUST</span>
                         </a>
+                        @endcanany
+                        @canany(['inventory.view', 'stock_movement.view'])
                         <a href="{{ route('inventory.repack') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('inventory.repack*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('inventory.repack*') ? 'bg-indigo-400 ring-2 ring-indigo-400/40' : 'bg-slate-600' }}"></span>
@@ -471,6 +462,8 @@
                             </div>
                             <span class="text-[9px] bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded font-mono font-bold">RO-RI</span>
                         </a>
+                        @endcanany
+                        @can('inventory.view')
                         <a href="{{ route('inventory.index') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('inventory.index*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('inventory.index*') ? 'bg-amber-400 ring-2 ring-amber-400/40' : 'bg-slate-600' }}"></span>
@@ -487,10 +480,13 @@
                             <span class="text-[9px] bg-purple-500/20 text-purple-400 px-1.5 py-0.5 rounded font-mono font-bold">ICCID</span>
                         </a>
                         @endif
+                        @endcan
                     </div>
                 </div>
+                @endcanany
 
                 <!-- Group: PENJUALAN (Collapsible Dropdown) -->
+                @canany(['so.view', 'delivery.view'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('sales')" 
                             :class="openMenus.sales ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -512,16 +508,7 @@
                             </div>
                             <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono font-bold">SO-GD</span>
                         </a>
-                        {{-- Menu Sales Retur di-hide sesuai permintaan klien --}}
-                        {{-- 
-                        <a href="{{ route('sales.returns') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('sales.returns*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('sales.returns*') ? 'bg-rose-400 ring-2 ring-rose-400/40' : 'bg-slate-600' }}"></span>
-                                <span>Sales Retur (Retur SO)</span>
-                            </div>
-                            <span class="text-[9px] bg-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded font-mono font-bold">RETUR SO</span>
-                        </a> 
-                        --}}
+                        @can('so.view')
                         <a href="{{ route('sales.targets') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('sales.targets*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('sales.targets*') ? 'bg-amber-400 ring-2 ring-amber-400/40' : 'bg-slate-600' }}"></span>
@@ -529,10 +516,13 @@
                             </div>
                             <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono font-bold">LEADERBOARD</span>
                         </a>
+                        @endcan
                     </div>
                 </div>
+                @endcanany
 
                 <!-- Group: KEUANGAN & KAS/BANK (Collapsible Dropdown) -->
+                @can('finance.view')
                 <div class="space-y-1">
                     <button type="button" @click="toggle('finance')" 
                             :class="openMenus.finance ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -556,8 +546,10 @@
                         </a>
                     </div>
                 </div>
+                @endcan
 
                 <!-- Group: PUSAT LAPORAN & EKSPOR (Collapsible Dropdown) -->
+                @canany(['reports.view', 'audit.view'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('reports')" 
                             :class="openMenus.reports ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -572,6 +564,7 @@
                     </button>
                     <!-- Sub-Menu (Tree View Indented) -->
                     <div x-show="openMenus.reports" x-collapse.duration.300ms class="ml-4 pl-3.5 my-1.5 space-y-1 border-l-2 border-slate-800">
+                        @can('reports.view')
                         <a href="{{ route('reports.index') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('reports.index*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('reports.index*') ? 'bg-emerald-400 ring-2 ring-emerald-400/40' : 'bg-slate-600' }}"></span>
@@ -579,6 +572,8 @@
                             </div>
                             <span class="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-mono font-bold">REPORT</span>
                         </a>
+                        @endcan
+                        @can('audit.view')
                         <a href="{{ route('reports.audit') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('reports.audit*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('reports.audit*') ? 'bg-indigo-400 ring-2 ring-indigo-400/40' : 'bg-slate-600' }}"></span>
@@ -586,8 +581,10 @@
                             </div>
                             <span class="text-[9px] bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded font-mono font-bold">AUDIT LOG</span>
                         </a>
+                        @endcan
                     </div>
                 </div>
+                @endcanany
 
                 <!-- Group: TRACKING & INFORMASI (Di-hide sesuai permintaan) -->
                 {{-- 

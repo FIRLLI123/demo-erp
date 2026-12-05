@@ -61,12 +61,14 @@
                     <span class="text-xs text-slate-500">Keluarkan 2 SKU komponen pembentuk dari stok gudang</span>
                 </div>
 
+                @canany(['stock_opname.create', 'stock_movement.create'])
                 <button type="button" 
                         @click="createRoOpen = !createRoOpen" 
                         class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
                     <i data-lucide="plus-circle" class="w-4 h-4 text-amber-400"></i>
                     <span x-text="createRoOpen ? 'Tutup Form' : '+ Buat RO Baru (RPKOUT)'"></span>
                 </button>
+                @endcanany
             </div>
 
             <!-- FORM BUAT RO BARU (2 KOMPONEN) -->
@@ -526,12 +528,14 @@
                     <span class="text-xs text-slate-500">Pemasukan 1 SKU produk hasil repack ke gudang (Nilai konversi sama dengan RO)</span>
                 </div>
 
+                @canany(['stock_opname.create', 'stock_movement.create'])
                 <button type="button" 
                         @click="createRiOpen = !createRiOpen" 
                         class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
                     <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-400"></i>
                     <span x-text="createRiOpen ? 'Tutup Form' : '+ Buat RI Baru (RPKIN)'"></span>
                 </button>
+                @endcanany
             </div>
 
             <!-- FORM BUAT RI BARU (MENGAMBIL DATA RO OPEN) -->

@@ -14,13 +14,16 @@
             </div>
 
             <div class="flex items-center gap-2">
+                @can('finance.create_ttk')
                 <button type="button" 
                         @click="openTtkModal()"
                         class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer">
                     <i data-lucide="plus-circle" class="w-4 h-4"></i>
                     <span>+ Buat TTK</span>
                 </button>
+                @endcan
 
+                @can('finance.create_bbm')
                 <button type="button" 
                         @click="openBbmTunaiModal()"
                         class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
@@ -30,6 +33,7 @@
                         <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-400 text-slate-900 font-extrabold">{{ count($pendingCashTtk) }}</span>
                     @endif
                 </button>
+                @endcan
 
                 <!-- Tab Switcher with Distinct Colors -->
                 <div class="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-2xl shrink-0">
@@ -759,6 +763,7 @@
 
                                             {{-- Tombol Void TTK jika belum berstatus VOID --}}
                                             @if(($p->status ?? 'COMPLETED') !== 'VOID')
+                                                @can('finance.void_payment')
                                                 <form method="POST" action="{{ route('finance.void-ttk', $p->id) }}"
                                                       data-confirm="Konfirmasi Void / Pembatalan TTK"
                                                       data-confirm-text="Apakah Anda yakin ingin membatalkan (VOID) Tanda Terima Kasir {{ $p->doc_number }}?{{ !empty($p->bbm_number) ? ' Peringatan: Dokumen ini terhubung ke BBM ' . $p->bbm_number . ' dan harus di-VOID BBM-nya terlebih dahulu.' : ' Saldo faktur piutang (AR) akan dikembalikan ke kondisi belum lunas.' }}"
@@ -777,6 +782,7 @@
                                                         <span>Void</span>
                                                     </button>
                                                 </form>
+                                                @endcan
                                             @else
                                                 <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-200 text-slate-600">VOID</span>
                                             @endif
@@ -987,6 +993,7 @@
                                         </template>
                                     </td>
                                     <td class="py-3.5 px-4 text-center" @click.stop>
+                                        @can('finance.void_payment')
                                         <template x-if="bbm.status !== 'VOID'">
                                             <form method="POST" :action="`{{ url('finance/void-bbm') }}/${bbm.id}`"
                                                   data-confirm="Konfirmasi Void / Pembatalan BBM"
@@ -1007,6 +1014,7 @@
                                                 </button>
                                             </form>
                                         </template>
+                                        @endcan
                                         <template x-if="bbm.status === 'VOID'">
                                             <span class="text-slate-400 font-mono text-[10px]">-</span>
                                         </template>

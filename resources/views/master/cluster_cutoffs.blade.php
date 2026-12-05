@@ -107,6 +107,7 @@
                                 {{ $cutoff->notes ?? '-' }}
                             </td>
                             <td class="py-3.5 px-4 text-center">
+                                @can('master.edit')
                                 <div class="flex items-center justify-center gap-1.5">
                                     <!-- Tombol Edit Jam & Status -->
                                     <button type="button" 
@@ -138,6 +139,9 @@
                                         @endif
                                     </form>
                                 </div>
+                                @else
+                                <span class="text-[10px] text-slate-400">-</span>
+                                @endcan
                             </td>
                         </tr>
                     @empty

@@ -28,6 +28,7 @@
                     <span>Unduh Template</span>
                 </a>
 
+                @can('master.create')
                 <button type="button" @click="openUploadModal = true; resetUploadState()" class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition">
                     <i data-lucide="file-up" class="w-4 h-4 text-emerald-200"></i>
                     <span>Upload Excel</span>
@@ -37,6 +38,7 @@
                     <i data-lucide="plus" class="w-4 h-4 text-amber-400"></i>
                     <span x-text="createOpen ? 'Tutup Form' : 'Tambah Manual'"></span>
                 </button>
+                @endcan
             </div>
         </div>
 
@@ -224,6 +226,7 @@
                                     {{ $pjp->notes ?? '-' }}
                                 </td>
                                 <td class="py-3 px-4 text-center">
+                                    @can('master.edit')
                                     <div class="flex items-center justify-center gap-1">
                                         <button type="button" @click="openEditModal({{ json_encode($pjp) }})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">
                                             Edit
@@ -235,6 +238,9 @@
                                             </button>
                                         </form>
                                     </div>
+                                    @else
+                                    <span class="text-[10px] text-slate-400">-</span>
+                                    @endcan
                                 </td>
                             </tr>
                         @empty

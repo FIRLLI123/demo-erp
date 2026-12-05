@@ -16,6 +16,7 @@
                 </h2>
             </div>
 
+            @can('master.create')
             <div class="flex items-center gap-2">
                 <button type="button"
                         x-show="activeTab === 'products'"
@@ -41,6 +42,7 @@
                     <span>Atur Harga Wilayah</span>
                 </button>
             </div>
+            @endcan
         </div>
 
         <!-- Flash Messages -->
@@ -270,11 +272,15 @@
                                         <x-master-status-toggle entity="products" :id="$prod->id" :name="$prod->name" :active="$prod->status === 'ACTIVE'" />
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
+                                        @can('master.edit')
                                         <button type="button"
                                                 @click="openProductModal({{ json_encode($prod) }})"
                                                 class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-bold transition-all cursor-pointer">
                                             Edit
                                         </button>
+                                        @else
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @endforeach
@@ -354,9 +360,13 @@
                                         <x-master-status-toggle entity="product_categories" :id="$pt->id" :name="$pt->name" :active="($pt->status ?? 'ACTIVE') === 'ACTIVE'" />
                                     </td>
                                     <td class="py-3 px-4 text-center">
+                                        @can('master.edit')
                                         <button type="button" @click="openTypeModal({{ json_encode($pt) }})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-bold cursor-pointer">
                                             Edit
                                         </button>
+                                        @else
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @endforeach
@@ -468,6 +478,7 @@
                                         <x-master-status-toggle entity="product_prices" :id="$pp->id" :name="$pp->product_name" :active="$pp->status === 'ACTIVE'" />
                                     </td>
                                     <td class="py-3 px-4 text-center">
+                                        @can('master.edit')
                                         <div class="flex items-center justify-center gap-1.5">
                                             <button type="button" @click="openPriceModal({{ json_encode($pp) }})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-bold cursor-pointer">
                                                 Edit
@@ -479,6 +490,9 @@
                                                 </button>
                                             </form>
                                         </div>
+                                        @else
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @empty

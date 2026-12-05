@@ -9,6 +9,7 @@
     $isActive = (bool) $active;
 @endphp
 
+@can('master.edit')
 <div class="inline-flex items-center gap-1.5 select-none" data-no-loading>
     <button type="button" 
             onclick="window.toggleMasterStatus('{{ $entity }}', {{ $id }}, '{{ addslashes($name) }}', this)"
@@ -25,4 +26,9 @@
         {{ $isActive ? 'AKTIF' : 'NONAKTIF' }}
     </span>
 </div>
+@else
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold tracking-tight {{ $isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-400 border border-slate-200' }}">
+    {{ $isActive ? 'AKTIF' : 'NONAKTIF' }}
+</span>
+@endcan
 

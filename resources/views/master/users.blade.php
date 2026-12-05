@@ -16,17 +16,21 @@
             </div>
 
             <div class="flex items-center gap-2">
+                @can('roles.manage')
                 <a href="{{ route('master.roles.matrix') }}" 
                    class="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
                     <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i>
                     <span>Atur Hak Akses Role</span>
                 </a>
+                @endcan
+                @can('master.create')
                 <button type="button" 
                         @click="toggleCreateForm()" 
                         class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-xs transition-all active:scale-95 shrink-0 cursor-pointer">
                     <i data-lucide="user-plus" class="w-4 h-4 text-emerald-400"></i>
                     <span x-text="createOpen ? 'Tutup Formulir' : '+ Tambah Pengguna Baru'"></span>
                 </button>
+                @endcan
             </div>
         </div>
 
@@ -487,6 +491,7 @@
                                 <!-- Aksi -->
                                 <td class="py-3.5 px-4 text-center">
                                     <div class="flex items-center justify-center gap-1.5">
+                                        @canany(['roles.manage', 'master.edit'])
                                         <a href="{{ route('master.users.mapping', $u->id) }}" 
                                            target="_blank"
                                            class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-all inline-flex items-center gap-1.5 shadow-2xs active:scale-95"
@@ -495,12 +500,15 @@
                                             <span>Mapping</span>
                                             <i data-lucide="external-link" class="w-3 h-3 text-indigo-400"></i>
                                         </a>
+                                        @endcanany
 
+                                        @can('master.edit')
                                         <button type="button" 
                                                 @click.stop="openEditModal({{ $u->id }})" 
                                                 class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all cursor-pointer active:scale-95">
                                             Edit
                                         </button>
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>

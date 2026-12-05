@@ -24,6 +24,7 @@
                 </div>
 
                 <!-- Action Button Contextual to Tab -->
+                @can('master.create')
                 <div class="pb-3">
                     <template x-if="activeTab === 'sales'">
                         <button type="button" 
@@ -50,6 +51,7 @@
                         </button>
                     </template>
                 </div>
+                @endcan
             </div>
         </div>
 
@@ -336,11 +338,15 @@
 
                                     <!-- 8. Tombol Edit -->
                                     <td class="py-3.5 px-4 text-center">
+                                        @can('master.edit')
                                         <button type="button" 
                                                 @click="openEditModal({{ json_encode($s) }})" 
                                                 class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 text-slate-700 text-xs font-bold transition-all cursor-pointer">
                                             Edit
                                         </button>
+                                        @else
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @endforeach
@@ -460,6 +466,7 @@
                                         <x-master-status-toggle entity="sales_types" :id="$st->id" :name="$st->type_name" :active="$st->status === 'ACTIVE'" />
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
+                                        @can('master.edit')
                                         <div class="flex items-center justify-center gap-1">
                                             <button type="button" 
                                                     @click="openTypeModal({{ json_encode($st) }})" 
@@ -476,6 +483,9 @@
                                                 </button>
                                             </form>
                                         </div>
+                                        @else
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @endforeach
@@ -535,6 +545,7 @@
                                         <x-master-status-toggle entity="sales_levels" :id="$sl->id" :name="$sl->level_name" :active="$sl->status === 'ACTIVE'" />
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
+                                        @can('master.edit')
                                         <div class="flex items-center justify-center gap-1">
                                             <button type="button" 
                                                     @click="openLevelModal({{ json_encode($sl) }})" 
@@ -551,6 +562,9 @@
                                                 </button>
                                             </form>
                                         </div>
+                                        @else
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @endforeach

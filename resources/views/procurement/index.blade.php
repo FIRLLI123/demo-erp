@@ -16,17 +16,21 @@
             </div>
 
             <div class="flex items-center gap-2">
+                @can('reports.view')
                 <a href="{{ route('reports.index', ['type' => 'PO_GR']) }}"
                    class="px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all shrink-0">
                     <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
                     <span>Rekap Laporan PO (Excel/PDF)</span>
                 </a>
+                @endcan
+                @can('po.create')
                 <button type="button"
                         @click="createPoOpen = !createPoOpen"
                         class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 shrink-0 cursor-pointer">
                     <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-400"></i>
                     <span x-text="createPoOpen ? 'Tutup Form' : '+ Buat PO Baru'"></span>
                 </button>
+                @endcan
             </div>
         </div>
 
@@ -444,11 +448,13 @@
                                 <td class="py-3.5 px-4 text-center whitespace-nowrap" @click.stop>
                                     <div class="flex items-center justify-center gap-1.5">
                                         @if($po->status === 'ORDERED')
+                                            @can('gr.create')
                                             <a href="{{ route('procurement.create-gr', $po->id) }}"
                                                class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center gap-1 transition-all shadow-xs">
                                                 <span>Terima GR</span>
                                                 <i data-lucide="arrow-right" class="w-3 h-3"></i>
                                             </a>
+                                            @endcan
 
                                             @can('po.void')
                                             <form method="POST"

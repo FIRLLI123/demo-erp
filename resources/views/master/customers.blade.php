@@ -15,12 +15,14 @@
                 <p class="text-xs text-slate-500">Database seluruh mitra toko konter, modern outlet, dan sub dealer resmi yang dilayani oleh armada penjualan</p>
             </div>
 
+            @can('master.create')
             <button type="button" 
                     @click="createOpen = !createOpen" 
                     class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 shrink-0">
                 <i data-lucide="store" class="w-4 h-4 text-amber-400"></i>
                 <span x-text="createOpen ? 'Tutup Formulir' : '+ Tambah Toko Baru'"></span>
             </button>
+            @endcan
         </div>
 
         @if(session('success'))
@@ -627,11 +629,15 @@
                                     <x-master-status-toggle entity="customers" :id="$c->id" :name="$c->name" :active="$c->status === 'ACTIVE'" />
                                 </td>
                                 <td class="py-3.5 px-4 text-center">
+                                    @can('master.edit')
                                     <button type="button" 
                                             @click="openEditModal({{ json_encode($c) }})" 
                                             class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all">
                                         Edit
                                     </button>
+                                    @else
+                                    <span class="text-[10px] text-slate-400">-</span>
+                                    @endcan
                                 </td>
                             </tr>
                         @empty
@@ -797,14 +803,19 @@
                                                     </span>
                                                 </template>
                                                 <template x-if="!rs.is_primary">
+                                                    @can('master.edit')
                                                     <button type="button" 
                                                             @click="setPrimaryRs(rs.id)"
                                                             class="px-2 py-0.5 rounded text-[10px] font-bold text-slate-600 hover:text-amber-700 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 transition cursor-pointer">
                                                         Jadikan Utama
                                                     </button>
+                                                    @else
+                                                    <span class="text-[10px] text-slate-400">-</span>
+                                                    @endcan
                                                 </template>
                                             </td>
                                             <td class="py-3 px-3 text-center">
+                                                @can('master.edit')
                                                 <button type="button" 
                                                         @click="window.toggleMasterStatus('customer_rs', rs.id, rs.rs_number, $el)"
                                                         data-no-loading
@@ -817,8 +828,12 @@
                                                           class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out"
                                                           :class="rs.status === 'ACTIVE' ? 'translate-x-4' : 'translate-x-0'"></span>
                                                 </button>
+                                                @else
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" :class="rs.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'" x-text="rs.status"></span>
+                                                @endcan
                                             </td>
                                             <td class="py-3 px-3 text-center">
+                                                @can('master.edit')
                                                 <button type="button" 
                                                         @click="deleteRs(rs.id)"
                                                         :disabled="rsList.length <= 1"
@@ -826,6 +841,9 @@
                                                         title="Hapus nomor RS ini">
                                                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                                 </button>
+                                                @else
+                                                <span class="text-[10px] text-slate-400">-</span>
+                                                @endcan
                                             </td>
                                         </tr>
                                     </template>
@@ -842,6 +860,7 @@
                     </div>
 
                     <!-- Form Tambah Nomor RS Baru -->
+                    @can('master.create')
                     <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200/80">
                         <h4 class="text-xs font-bold text-slate-900 mb-3 flex items-center gap-1.5">
                             <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-600"></i>
@@ -882,6 +901,7 @@
                             </button>
                         </div>
                     </div>
+                    @endcan
 
                     <!-- Footer -->
                     <div class="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">

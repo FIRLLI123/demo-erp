@@ -286,12 +286,14 @@
                     </div>
 
                     <!-- Tombol Tambah Gudang Baru -->
+                    @can('master.create')
                     <button @click="openCreateModal()" 
                             type="button" 
                             class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm shadow-rose-200 transition-all cursor-pointer">
                         <i data-lucide="plus" class="w-4 h-4"></i>
                         <span>Tambah Gudang Baru</span>
                     </button>
+                    @endcan
                 </div>
 
                 <!-- KOMPONEN REUSABLE FILTER LENGKAP: AREA, CLUSTER, TAP, TIPE (CLIENT-SIDE) -->
@@ -375,6 +377,7 @@
                                         <x-master-status-toggle entity="warehouses" :id="$wh->id" :name="$wh->name" :active="$wh->status === 'ACTIVE'" />
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
+                                        @can('master.edit')
                                         <button @click="openEditModal({{ json_encode($wh) }})" 
                                                 type="button" 
                                                 class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-slate-600 font-bold text-xs flex items-center gap-1 mx-auto transition-all cursor-pointer" 
@@ -382,6 +385,9 @@
                                             <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                                             <span>Edit</span>
                                         </button>
+                                        @else
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @endforeach

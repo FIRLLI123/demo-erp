@@ -22,14 +22,18 @@
                     <span>Tracking Serial ICCID</span>
                 </a>
                 @endif
+                @can('stock_movement.view')
                 <a href="{{ route('stock-movement.index') }}" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 shadow-xs transition-all">
                     <i data-lucide="arrow-left-right" class="w-4 h-4 text-cyan-600"></i>
                     <span>Transfer Antar Gudang (SM)</span>
                 </a>
+                @endcan
+                @canany(['stock_opname.view', 'stock_movement.view'])
                 <a href="{{ route('inventory.repack') }}" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 shadow-xs transition-all">
                     <i data-lucide="repeat" class="w-4 h-4 text-amber-600"></i>
                     <span>Repack 0K (RO &bull; RI)</span>
                 </a>
+                @endcanany
             </div>
         </div>
 

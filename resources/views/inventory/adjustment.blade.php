@@ -23,10 +23,12 @@
                     <i data-lucide="boxes" class="w-4 h-4 text-slate-500"></i>
                     <span>Saldo Stok Seluruh Gudang</span>
                 </a>
+                @can('stock_opname.create')
                 <button @click="openModal()" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-2 shadow-sm hover:shadow transition-all">
                     <i data-lucide="plus-circle" class="w-4 h-4 text-rose-400"></i>
                     <span>Buat Penyesuaian Stok</span>
                 </button>
+                @endcan
             </div>
         </div>
 

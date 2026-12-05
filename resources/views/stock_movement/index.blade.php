@@ -19,23 +19,29 @@
             </div>
 
             <div class="flex items-center gap-2">
+                @can('reports.view')
                 <a href="{{ route('reports.index', ['type' => 'SM']) }}" 
                    class="px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all shrink-0">
                     <i data-lucide="file-spreadsheet" class="w-4 h-4 text-cyan-600"></i>
                     <span>Rekap Laporan SM (Excel/PDF)</span>
                 </a>
+                @endcan
+                @can('stock_movement.multi')
                 <button type="button" 
                         @click="openMultiModal()" 
                         class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95 shrink-0 cursor-pointer">
                     <i data-lucide="upload-cloud" class="w-4 h-4 text-emerald-100"></i>
                     <span>Upload SM Multi (Excel)</span>
                 </button>
+                @endcan
+                @can('stock_movement.create')
                 <button type="button" 
                         @click="createSmOpen = !createSmOpen; multiModalOpen = false" 
                         class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 shrink-0 cursor-pointer">
                     <i data-lucide="plus-circle" class="w-4 h-4 text-cyan-400"></i>
                     <span x-text="createSmOpen ? 'Tutup Formulir' : '+ Buat SM Manual'"></span>
                 </button>
+                @endcan
             </div>
         </div>
 

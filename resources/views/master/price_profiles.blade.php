@@ -19,6 +19,7 @@
                     Konfigurasi tingkatan harga jual dan diskon volume per segmen toko: Retail Counter (RS), Grosir/Bakul (BOS), dan Sub-Distributor (SD).
                 </p>
             </div>
+            @can('master.create')
             <div>
                 <button type="button" @click="modalOpen = true" 
                         class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 transition shadow-xs flex items-center gap-1.5 cursor-pointer">
@@ -26,6 +27,7 @@
                     <span>Tambah Skema Tier Baru</span>
                 </button>
             </div>
+            @endcan
         </div>
 
         <!-- 4 KPI Summary Cards -->

@@ -17,17 +17,21 @@
             </div>
 
             <div class="flex items-center gap-2">
+                @can('reports.view')
                 <a href="{{ route('reports.index', ['type' => 'SALES']) }}" 
                    class="px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all shrink-0">
                     <i data-lucide="file-spreadsheet" class="w-4 h-4 text-rose-600"></i>
                     <span>Rekap Laporan</span>
                 </a>
+                @endcan
+                @can('so.create')
                 <button type="button" 
                         @click="createSoOpen = !createSoOpen" 
                         class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 shrink-0 cursor-pointer">
                     <i data-lucide="plus-circle" class="w-4 h-4 text-amber-400"></i>
                     <span x-text="createSoOpen ? 'Tutup Form' : '+ Buat SO Baru'"></span>
                 </button>
+                @endcan
             </div>
         </div>
 
@@ -754,6 +758,7 @@
                         </template>
 
                         <!-- 2. Tombol Sending Good (Gudang) jika sudah APPROVED -->
+                        @can('delivery.create')
                         <template x-if="selectedSo && selectedSo.status === 'APPROVED'">
                             <form method="POST" :action="`{{ url('sales/deliver') }}/${selectedSo.id}`"
                                   data-loading-title="Memproses Pengiriman Barang"
@@ -766,6 +771,7 @@
                                 </button>
                             </form>
                         </template>
+                        @endcan
 
                         <!-- 3. Tombol Cetak Nota jika DELIVERED -->
                         <template x-if="selectedSo && selectedSo.status === 'DELIVERED'">
