@@ -509,14 +509,14 @@ class MobileAuthController extends Controller
             }
         }
 
-        // 4. Maksimal 3 transaksi penjualan terbaru hari ini milik sales ini
+        // 4. Maksimal 5 transaksi penjualan terbaru hari ini milik sales ini
         $recentOrders = DB::table('sales_orders')
             ->where('sales_id', $salesId)
             ->whereDate('order_date', $todayStr)
             ->whereNotIn('status', $excludedStatuses)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->limit(3)
+            ->limit(5)
             ->get();
 
         $recentTransactions = [];

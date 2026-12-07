@@ -23,6 +23,7 @@ Route::prefix('mobile')->group(function () {
         Route::post('/checkins/checkout', [MobileOrderController::class, 'checkOut']);
         Route::get('/orders/catalog', [MobileOrderController::class, 'orderCatalog']);
         Route::post('/orders/submit', [MobileOrderController::class, 'submitOrder']);
+        Route::get('/orders/history', [MobileOrderController::class, 'orderHistory']);
         Route::get('/activities', [MobileOrderController::class, 'activities']);
     });
 });

@@ -1765,6 +1765,344 @@ class MobileOrderController extends Controller
         return !empty($parts) ? implode(', ', $parts) : 'Alamat belum dilengkapi';
     }
 
+    /**
+     * GET /api/mobile/orders/history
+     * Mengambil riwayat penjualan (SO aktif, tanpa VOID/CANCELLED/REJECTED) milik sales yang login.
+     * Mendukung preset: today | yesterday | this_month | last_month | custom (maksimal 31 hari).
+     */
+    public function orderHistory(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $sales = $ctx['sales'];
+        $today = Carbon::today();
+        $preset = strtolower(trim((string) $request->query('preset', 'today')));
+
+        switch ($preset) {
+            case 'yesterday':
+                $start = $today->copy()->subDay();
+                $end = $today->copy()->subDay();
+                $periodLabel = 'Kemarin (' . $start->format('d M Y') . ')';
+                break;
+            case 'this_month':
+                $start = $today->copy()->startOfMonth();
+                $end = $today->copy();
+                $periodLabel = 'Bulan Ini (' . $start->format('d M') . ' - ' . $end->format('d M Y') . ')';
+                break;
+            case 'last_month':
+                $start = $today->copy()->subMonthNoOverflow()->startOfMonth();
+                $end = $today->copy()->subMonthNoOverflow()->endOfMonth();
+                $periodLabel = 'Bulan Kemarin (' . $start->format('d M') . ' - ' . $end->format('d M Y') . ')';
+                break;
+            case 'custom':
+                $rawStart = trim((string) $request->query('start_date', ''));
+                $rawEnd = trim((string) $request->query('end_date', ''));
+                if ($rawStart === '' || $rawEnd === '') {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Tanggal mulai dan tanggal akhir wajib diisi untuk filter custom.',
+                    ], 422);
+                }
+                try {
+                    $start = Carbon::parse($rawStart)->startOfDay();
+                    $end = Carbon::parse($rawEnd)->startOfDay();
+                } catch (\Throwable $e) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Format tanggal tidak valid (gunakan YYYY-MM-DD).',
+                    ], 422);
+                }
+                if ($end->lt($start)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Tanggal akhir tidak boleh lebih awal dari tanggal mulai.',
+                    ], 422);
+                }
+                if ($start->diffInDays($end) > 31) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Rentang tanggal custom maksimal 1 bulan (31 hari).',
+                    ], 422);
+                }
+                $periodLabel = $start->isSameDay($end)
+                    ? $start->format('d M Y')
+                    : ($start->format('d M Y') . ' - ' . $end->format('d M Y'));
+                break;
+            case 'today':
+            default:
+                $preset = 'today';
+                $start = $today->copy();
+                $end = $today->copy();
+                $periodLabel = 'Hari Ini (' . $start->format('d M Y') . ')';
+                break;
+        }
+
+        $startStr = $start->toDateString();
+        $endStr = $end->toDateString();
+        $excludedStatuses = ['VOID', 'CANCELLED', 'REJECTED'];
+
+        // Master tipe produk aktif dari /master/products
+        $masterCategories = Schema::hasTable('product_categories')
+            ? DB::table('product_categories')->where('status', 'ACTIVE')->orderBy('id')->get()
+            : collect();
+
+        $productTypesMap = [];
+        foreach ($masterCategories as $idx => $catRow) {
+            $tInfo = $this->resolveDynamicProductType(
+                (int) $catRow->id,
+                (string) ($catRow->code ?? ''),
+                (string) ($catRow->name ?? ''),
+                ''
+            );
+            $productTypesMap[$tInfo['key']] = [
+                'key' => $tInfo['key'],
+                'label' => $tInfo['label'],
+                'order' => $idx + 1,
+            ];
+        }
+
+        $tapRow = $sales->tap_id ? DB::table('taps')->where('id', $sales->tap_id)->first() : null;
+        $tapName = $tapRow ? (string) ($tapRow->name ?? '-') : '-';
+
+        $hasProgramTable = Schema::hasTable('program_events');
+        $hasProgramCol = Schema::hasColumn('sales_orders', 'program_event_id');
+
+        $ordersQuery = DB::table('sales_orders')
+            ->leftJoin('customers', 'sales_orders.customer_id', '=', 'customers.id')
+            ->leftJoin('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
+            ->where('sales_orders.sales_id', $sales->id)
+            ->whereDate('sales_orders.order_date', '>=', $startStr)
+            ->whereDate('sales_orders.order_date', '<=', $endStr)
+            ->whereNotIn('sales_orders.status', $excludedStatuses)
+            ->select(
+                'sales_orders.id',
+                'sales_orders.doc_number',
+                'sales_orders.order_date',
+                'sales_orders.created_at',
+                'sales_orders.status',
+                'sales_orders.grand_total',
+                'sales_orders.notes',
+                'customers.id as customer_id',
+                'customers.name as customer_name',
+                'customers.code as customer_code',
+                'customers.address as customer_address',
+                'customers.kecamatan_name',
+                'customers.kota_name',
+                'warehouses.name as warehouse_name'
+            );
+
+        if ($hasProgramTable && $hasProgramCol) {
+            $ordersQuery->leftJoin('program_events', 'sales_orders.program_event_id', '=', 'program_events.id')
+                ->addSelect('program_events.name as program_name');
+        }
+
+        $orders = $ordersQuery
+            ->orderByDesc('sales_orders.order_date')
+            ->orderByDesc('sales_orders.created_at')
+            ->orderByDesc('sales_orders.id')
+            ->get();
+
+        $orderIds = $orders->pluck('id')->all();
+
+        $itemsGrouped = !empty($orderIds)
+            ? DB::table('sales_order_items')
+                ->join('products', 'sales_order_items.product_id', '=', 'products.id')
+                ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+                ->whereIn('sales_order_items.sales_order_id', $orderIds)
+                ->select(
+                    'sales_order_items.sales_order_id',
+                    'sales_order_items.product_id',
+                    'sales_order_items.quantity',
+                    'sales_order_items.unit_price',
+                    'sales_order_items.subtotal',
+                    'products.sku',
+                    'products.name as product_name',
+                    'products.uom',
+                    'products.type as raw_type',
+                    'products.category_id',
+                    'products.selling_price as default_selling_price',
+                    'product_categories.code as category_code',
+                    'product_categories.name as category_name'
+                )
+                ->orderBy('sales_order_items.id')
+                ->get()
+                ->groupBy('sales_order_id')
+            : collect();
+
+        $gdBySo = (!empty($orderIds) && Schema::hasTable('good_deliveries'))
+            ? DB::table('good_deliveries')
+                ->whereIn('sales_order_id', $orderIds)
+                ->select('id', 'sales_order_id', 'doc_number')
+                ->get()
+                ->keyBy('sales_order_id')
+            : collect();
+
+        $arBySo = (!empty($orderIds) && Schema::hasTable('accounts_receivable'))
+            ? DB::table('accounts_receivable')
+                ->whereIn('sales_order_id', $orderIds)
+                ->select('id', 'sales_order_id', 'doc_number', 'due_date', 'status', 'paid_amount', 'total_amount')
+                ->get()
+                ->keyBy('sales_order_id')
+            : collect();
+
+        $receiptMeta = [
+            'company_name' => 'PT WAHANA PUTRA YUDHA',
+            'company_subtitle' => 'Authorized Telco Distribution',
+            'branch_label' => $tapName !== '-' ? ('TAP ' . $tapName) : 'Kantor Cabang Operasional',
+            'company_address' => 'Bukti Penyerahan Barang & Faktur Resmi',
+            'footer_note' => "Barang telah diterima dalam kondisi baik & sesuai.\nSimpan struk ini sebagai bukti transaksi sah.",
+        ];
+
+        $totalQtyAll = 0;
+        $totalAmountAll = 0;
+        $ordersPayload = [];
+
+        foreach ($orders as $ord) {
+            $rawItems = $itemsGrouped->get($ord->id, collect());
+            $formattedItems = [];
+            $soTypeKeys = [];
+            $soTotalQty = 0;
+            $soNormalSubtotal = 0;
+
+            foreach ($rawItems as $it) {
+                $tInfo = $this->resolveDynamicProductType(
+                    $it->category_id !== null ? (int) $it->category_id : null,
+                    (string) ($it->category_code ?? ''),
+                    (string) ($it->category_name ?? ''),
+                    (string) ($it->raw_type ?? '')
+                );
+                if (!isset($productTypesMap[$tInfo['key']])) {
+                    $productTypesMap[$tInfo['key']] = [
+                        'key' => $tInfo['key'],
+                        'label' => $tInfo['label'],
+                        'order' => count($productTypesMap) + 100,
+                    ];
+                }
+
+                $qty = (int) $it->quantity;
+                $unitPrice = (int) round((float) $it->unit_price);
+                $subtotal = (int) round((float) ($it->subtotal ?? ($qty * $unitPrice)));
+                $defaultPrice = (int) round((float) ($it->default_selling_price ?? $unitPrice));
+                $normalUnit = $defaultPrice > $unitPrice ? $defaultPrice : $unitPrice;
+                $isPromo = $unitPrice < $normalUnit;
+
+                $soTotalQty += $qty;
+                $soNormalSubtotal += ($qty * $normalUnit);
+                $soTypeKeys[$tInfo['key']] = true;
+
+                $formattedItems[] = [
+                    'product_id' => (int) $it->product_id,
+                    'sku' => (string) ($it->sku ?? '-'),
+                    'name' => (string) ($it->product_name ?? '-'),
+                    'uom' => (string) ($it->uom ?: 'PCS'),
+                    'type_key' => $tInfo['key'],
+                    'type_label' => $tInfo['label'],
+                    'quantity' => $qty,
+                    'normal_unit_price' => $normalUnit,
+                    'unit_price' => $unitPrice,
+                    'subtotal' => $subtotal,
+                    'is_promo' => $isPromo,
+                    'stock_after' => 0,
+                ];
+            }
+
+            $grandTotal = (int) round((float) ($ord->grand_total ?? 0));
+            $promoSaving = max(0, $soNormalSubtotal - $grandTotal);
+            $totalQtyAll += $soTotalQty;
+            $totalAmountAll += $grandTotal;
+
+            $gd = $gdBySo->get($ord->id);
+            $ar = $arBySo->get($ord->id);
+
+            $orderDateCarbon = $ord->order_date ? Carbon::parse($ord->order_date) : $today;
+            $createdCarbon = $ord->created_at ? Carbon::parse($ord->created_at) : $orderDateCarbon;
+            $dueDateFormatted = ($ar && !empty($ar->due_date))
+                ? Carbon::parse($ar->due_date)->format('d M Y')
+                : $orderDateCarbon->format('d M Y');
+
+            $custAddr = $this->composeShortAddress($ord);
+
+            $receiptPayload = [
+                'so_id' => (int) $ord->id,
+                'gd_id' => $gd ? (int) $gd->id : 0,
+                'ar_id' => $ar ? (int) $ar->id : 0,
+                'so_number' => (string) ($ord->doc_number ?? '-'),
+                'gd_number' => $gd ? (string) $gd->doc_number : '-',
+                'ar_number' => $ar ? (string) $ar->doc_number : '-',
+                'order_date' => $orderDateCarbon->format('d M Y'),
+                'order_time' => $createdCarbon->format('H:i') . ' WIB',
+                'due_date' => $dueDateFormatted,
+                'sales_name' => (string) ($sales->name ?? '-'),
+                'sales_code' => (string) ($sales->code ?? '-'),
+                'tap_name' => $tapName,
+                'customer_name' => (string) ($ord->customer_name ?? '-'),
+                'customer_code' => (string) ($ord->customer_code ?? '-'),
+                'customer_address' => $custAddr !== '' ? $custAddr : '-',
+                'warehouse_name' => (string) ($ord->warehouse_name ?? '-'),
+                'program_name' => $ord->program_name ?? null,
+                'notes' => $ord->notes ?? null,
+                'total_items' => count($formattedItems),
+                'total_qty' => $soTotalQty,
+                'normal_subtotal' => $soNormalSubtotal,
+                'promo_saving' => $promoSaving,
+                'grand_total' => $grandTotal,
+                'remaining_credit_limit' => 0,
+                'receipt_meta' => $receiptMeta,
+                'items' => $formattedItems,
+            ];
+
+            $ordersPayload[] = [
+                'id' => (int) $ord->id,
+                'doc_number' => (string) ($ord->doc_number ?? '-'),
+                'order_date' => $orderDateCarbon->toDateString(),
+                'order_date_label' => $orderDateCarbon->format('d M Y'),
+                'order_time' => $createdCarbon->format('H:i'),
+                'status' => (string) ($ord->status ?? 'APPROVED'),
+                'customer_name' => (string) ($ord->customer_name ?? '-'),
+                'customer_code' => (string) ($ord->customer_code ?? '-'),
+                'program_name' => $ord->program_name ?? null,
+                'notes' => $ord->notes ?? null,
+                'total_qty' => $soTotalQty,
+                'grand_total' => $grandTotal,
+                'type_keys' => array_keys($soTypeKeys),
+                'items' => $formattedItems,
+                'receipt' => $receiptPayload,
+            ];
+        }
+
+        $productTypesPayload = collect($productTypesMap)
+            ->sortBy('order')
+            ->values()
+            ->all();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'filter' => [
+                    'preset' => $preset,
+                    'start_date' => $startStr,
+                    'end_date' => $endStr,
+                    'period_label' => $periodLabel,
+                ],
+                'summary' => [
+                    'total_orders' => count($ordersPayload),
+                    'total_qty' => $totalQtyAll,
+                    'total_amount' => $totalAmountAll,
+                ],
+                'sales' => [
+                    'name' => (string) ($sales->name ?? '-'),
+                    'code' => (string) ($sales->code ?? '-'),
+                    'tap_name' => $tapName,
+                ],
+                'product_types' => $productTypesPayload,
+                'orders' => $ordersPayload,
+            ],
+        ]);
+    }
+
     private function haversineMeters(float $lat1, float $lon1, float $lat2, float $lon2): float
     {
         $earthRadius = 6371000.0;
