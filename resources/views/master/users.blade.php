@@ -352,6 +352,114 @@
         </template>
 
         <!-- ============================================== -->
+        <!-- FILTER WILAYAH & ROLE (SESUAI HAK AKSES)       -->
+        <!-- ============================================== -->
+        <div class="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 mb-5 shadow-2xs transition-all">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2.5 flex-1">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mr-1">
+                        <i data-lucide="filter" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        <span>Filter:</span>
+                    </span>
+
+                    <!-- Filter Area -->
+                    <div class="relative inline-flex items-center flex-1 sm:flex-initial min-w-[140px] sm:min-w-[165px]">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-cyan-600">
+                            <i data-lucide="map" class="w-3.5 h-3.5"></i>
+                        </div>
+                        <select x-model="selectedArea"
+                                @change="onAreaChange()"
+                                :class="selectedArea ? 'border-indigo-500 ring-2 ring-indigo-500/10 text-indigo-900 bg-indigo-50/20' : 'border-slate-200 bg-white text-slate-800'"
+                                class="w-full text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs hover:border-slate-300 transition-all appearance-none">
+                            <option value="">-- Semua Area --</option>
+                            @foreach($areas as $ar)
+                                <option value="{{ $ar->id }}">{{ $ar->name }} ({{ $ar->code }})</option>
+                            @endforeach
+                        </select>
+                        <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                        </div>
+                    </div>
+
+                    <!-- Filter Cluster -->
+                    <div class="relative inline-flex items-center flex-1 sm:flex-initial min-w-[140px] sm:min-w-[170px]">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-600">
+                            <i data-lucide="grid" class="w-3.5 h-3.5"></i>
+                        </div>
+                        <select x-model="selectedCluster"
+                                @change="onClusterChange()"
+                                :class="selectedCluster ? 'border-indigo-500 ring-2 ring-indigo-500/10 text-indigo-900 bg-indigo-50/20' : 'border-slate-200 bg-white text-slate-800'"
+                                class="w-full text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs hover:border-slate-300 transition-all appearance-none">
+                            <option value="">-- Semua Cluster --</option>
+                            <template x-for="cls in clusterOptions" :key="cls.id">
+                                <option :value="String(cls.id)" x-text="cls.name + ' (' + cls.code + ')'"></option>
+                            </template>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                        </div>
+                    </div>
+
+                    <!-- Filter TAP -->
+                    <div class="relative inline-flex items-center flex-1 sm:flex-initial min-w-[140px] sm:min-w-[175px]">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-rose-600">
+                            <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
+                        </div>
+                        <select x-model="selectedTap"
+                                @change="userPage = 1; refreshIcons()"
+                                :class="selectedTap ? 'border-indigo-500 ring-2 ring-indigo-500/10 text-indigo-900 bg-indigo-50/20' : 'border-slate-200 bg-white text-slate-800'"
+                                class="w-full text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs hover:border-slate-300 transition-all appearance-none">
+                            <option value="">-- Semua Kantor TAP --</option>
+                            <template x-for="tp in tapOptions" :key="tp.id">
+                                <option :value="String(tp.id)" x-text="tp.name + ' (' + tp.code + ')'"></option>
+                            </template>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                        </div>
+                    </div>
+
+                    <!-- Filter Role -->
+                    <div class="relative inline-flex items-center flex-1 sm:flex-initial min-w-[140px] sm:min-w-[160px]">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-indigo-600">
+                            <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+                        </div>
+                        <select x-model="selectedRole"
+                                @change="userPage = 1; refreshIcons()"
+                                :class="selectedRole ? 'border-indigo-500 ring-2 ring-indigo-500/10 text-indigo-900 bg-indigo-50/20' : 'border-slate-200 bg-white text-slate-800'"
+                                class="w-full text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs hover:border-slate-300 transition-all appearance-none">
+                            <option value="">-- Semua Role --</option>
+                            @foreach($roles as $role)
+                                <option value="{{ $role->id }}">{{ $role->name }}</option>
+                            @endforeach
+                        </select>
+                        <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Reset -->
+                    <button type="button"
+                            x-show="hasActiveFilter()"
+                            x-cloak
+                            @click="resetFilter()"
+                            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        <span>Reset</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2 text-xs font-medium text-slate-500 shrink-0 border-t lg:border-t-0 pt-2 lg:pt-0 border-slate-200/60">
+                    <span>Menampilkan:</span>
+                    <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-800 shadow-2xs">
+                        <strong class="text-indigo-600" x-text="filteredUsers.length"></strong>
+                        <span class="text-slate-400 font-normal"> / {{ count($users) }} pengguna</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============================================== -->
         <!-- TABEL MASTER USER                              -->
         <!-- ============================================== -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
@@ -599,11 +707,60 @@
                 editModalOpen: false,
                 editData: null,
                 usersList: @json($users),
+                allClusters: @json($clusters),
+                allTaps: @json($taps),
+                selectedArea: '',
+                selectedCluster: '',
+                selectedTap: '',
+                selectedRole: '',
                 searchUser: '',
 
                 // Pagination Master Pengguna
                 userPage: 1,
                 userPerPage: '10',
+
+                get clusterOptions() {
+                    if (!this.selectedArea) return this.allClusters;
+                    return this.allClusters.filter(c => String(c.area_id) === String(this.selectedArea));
+                },
+
+                get tapOptions() {
+                    if (this.selectedCluster) {
+                        return this.allTaps.filter(t => String(t.cluster_id) === String(this.selectedCluster));
+                    }
+                    if (this.selectedArea) {
+                        const clsIds = this.clusterOptions.map(c => String(c.id));
+                        return this.allTaps.filter(t => clsIds.includes(String(t.cluster_id)));
+                    }
+                    return this.allTaps;
+                },
+
+                onAreaChange() {
+                    this.selectedCluster = '';
+                    this.selectedTap = '';
+                    this.userPage = 1;
+                    this.refreshIcons();
+                },
+
+                onClusterChange() {
+                    this.selectedTap = '';
+                    this.userPage = 1;
+                    this.refreshIcons();
+                },
+
+                hasActiveFilter() {
+                    return Boolean(this.selectedArea || this.selectedCluster || this.selectedTap || this.selectedRole || this.searchUser);
+                },
+
+                resetFilter() {
+                    this.selectedArea = '';
+                    this.selectedCluster = '';
+                    this.selectedTap = '';
+                    this.selectedRole = '';
+                    this.searchUser = '';
+                    this.userPage = 1;
+                    this.refreshIcons();
+                },
 
                 init() {
                     this.$watch('searchUser', () => {
@@ -739,6 +896,24 @@
                 },
 
                 isUserVisible(u) {
+                    if (this.selectedArea) {
+                        const areaId = parseInt(this.selectedArea, 10);
+                        const effAreas = Array.isArray(u.effective_area_ids) ? u.effective_area_ids : [];
+                        if (!effAreas.includes(areaId)) return false;
+                    }
+                    if (this.selectedCluster) {
+                        const clusterId = parseInt(this.selectedCluster, 10);
+                        const effClusters = Array.isArray(u.effective_cluster_ids) ? u.effective_cluster_ids : [];
+                        if (!effClusters.includes(clusterId)) return false;
+                    }
+                    if (this.selectedTap) {
+                        const tapId = parseInt(this.selectedTap, 10);
+                        const effTaps = Array.isArray(u.effective_tap_ids) ? u.effective_tap_ids : [];
+                        if (!effTaps.includes(tapId)) return false;
+                    }
+                    if (this.selectedRole) {
+                        if (String(u.role_id) !== String(this.selectedRole)) return false;
+                    }
                     if (!this.searchUser) return true;
                     const q = this.searchUser.toLowerCase();
                     return (u.name && u.name.toLowerCase().includes(q)) ||

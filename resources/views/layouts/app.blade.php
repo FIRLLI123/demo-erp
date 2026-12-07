@@ -806,6 +806,7 @@
     <!-- ============================================================ -->
     <!-- FLOATING AI ASSISTANT (NISA - VIRTUAL ERP OPERATIONS COPILOT) -->
     <!-- ============================================================ -->
+    @if(false) {{-- Sementara di-hide sesuai permintaan; ubah ke @if(true) untuk mengaktifkan kembali --}}
     <div x-data="aiAssistantWidget()" class="fixed bottom-6 right-6 z-50 flex flex-col items-end">
         
         <!-- Jendela Chat Popover AI -->
@@ -1009,6 +1010,7 @@
         </div>
 
     </div>
+    @endif
 
     <!-- Initialize Lucide Icons & Global App State -->
     <script>

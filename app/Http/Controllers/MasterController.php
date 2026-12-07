@@ -1705,10 +1705,14 @@ class MasterController extends Controller
 
     public function users(Request $request)
     {
+        $scope = TerritoryScope::for();
+        $authUserId = (int) auth()->id();
+
         $usersRaw = DB::table('users')
             ->leftJoin('roles', 'users.role_id', '=', 'roles.id')
             ->leftJoin('sales', 'users.sales_id', '=', 'sales.id')
             ->leftJoin('taps as sales_taps', 'sales.tap_id', '=', 'sales_taps.id')
+            ->leftJoin('clusters as sales_clusters', 'sales_taps.cluster_id', '=', 'sales_clusters.id')
             ->select(
                 'users.*',
                 'roles.name as role_name',
@@ -1716,12 +1720,21 @@ class MasterController extends Controller
                 'sales.code as sales_code',
                 'sales.name as sales_name',
                 'sales.phone as sales_phone',
-                'sales_taps.name as sales_tap'
+                'sales.tap_id as sales_tap_id',
+                'sales_taps.name as sales_tap',
+                'sales_taps.cluster_id as sales_cluster_id',
+                'sales_clusters.area_id as sales_area_id'
             )
             ->orderBy('users.id')
             ->get();
 
         $userIds = $usersRaw->pluck('id')->toArray();
+
+        // Lookup hierarki wilayah untuk normalisasi efektif Area/Cluster/TAP tiap user
+        $tapClusterMap = DB::table('taps')->pluck('cluster_id', 'id');
+        $clusterAreaMap = DB::table('clusters')->pluck('area_id', 'id');
+        $tapsByCluster = DB::table('taps')->select('id', 'cluster_id')->get()->groupBy('cluster_id');
+        $clustersByArea = DB::table('clusters')->select('id', 'area_id')->get()->groupBy('area_id');
 
         // Ambil mapping dari tabel tunggal user_has_areas_clusters_taps_warehouses
         $allMappings = DB::table('user_has_areas_clusters_taps_warehouses')
@@ -1729,38 +1742,134 @@ class MasterController extends Controller
             ->get()
             ->groupBy('user_id');
 
-        $users = $usersRaw->map(function ($u) use ($allMappings) {
+        $users = $usersRaw->map(function ($u) use ($allMappings, $tapClusterMap, $clusterAreaMap, $tapsByCluster, $clustersByArea) {
             $userMaps = $allMappings->get($u->id, collect([]));
             $u->mapped_area_ids = $userMaps->pluck('area_id')->filter()->unique()->values()->map('intval')->toArray();
             $u->mapped_cluster_ids = $userMaps->pluck('cluster_id')->filter()->unique()->values()->map('intval')->toArray();
             $u->mapped_tap_ids = $userMaps->pluck('tap_id')->filter()->unique()->values()->map('intval')->toArray();
-            
+
             // TAP yang mode auto all warehouses (+sales baru)
             $u->auto_tap_ids = $userMaps->where('is_all_warehouses', 1)->pluck('tap_id')->filter()->unique()->values()->map('intval')->toArray();
-            
+
             // Gudang spesifik yang dicentang manual
             $u->mapped_warehouse_ids = $userMaps->where('is_all_warehouses', 0)->pluck('warehouse_id')->filter()->unique()->values()->map('intval')->toArray();
 
-            $u->taps_count = count($u->mapped_tap_ids);
+            // Hitung cakupan wilayah efektif (gabungan mapping eksplisit + TAP sales)
+            $effTapIds = $u->mapped_tap_ids;
+            $effClusterIds = $u->mapped_cluster_ids;
+            $effAreaIds = $u->mapped_area_ids;
+
+            if ($u->sales_tap_id) {
+                $effTapIds[] = (int) $u->sales_tap_id;
+            }
+            if ($u->sales_cluster_id) {
+                $effClusterIds[] = (int) $u->sales_cluster_id;
+            }
+            if ($u->sales_area_id) {
+                $effAreaIds[] = (int) $u->sales_area_id;
+            }
+
+            // Jika ada mapping level cluster tanpa tap_id -> turunkan ke TAP-nya
+            $clusterOnlyIds = $userMaps->whereNull('tap_id')->pluck('cluster_id')->filter()->unique()->map('intval')->all();
+            foreach ($clusterOnlyIds as $cid) {
+                foreach ($tapsByCluster->get($cid, collect([])) as $t) {
+                    $effTapIds[] = (int) $t->id;
+                }
+            }
+
+            // Jika ada mapping level area tanpa cluster_id & tap_id -> turunkan ke Cluster & TAP-nya
+            $areaOnlyIds = $userMaps->whereNull('tap_id')->whereNull('cluster_id')->pluck('area_id')->filter()->unique()->map('intval')->all();
+            foreach ($areaOnlyIds as $aid) {
+                foreach ($clustersByArea->get($aid, collect([])) as $c) {
+                    $effClusterIds[] = (int) $c->id;
+                    foreach ($tapsByCluster->get($c->id, collect([])) as $t) {
+                        $effTapIds[] = (int) $t->id;
+                    }
+                }
+            }
+
+            // Naikkan parent cluster & area dari TAP efektif
+            foreach ($effTapIds as $tid) {
+                $cid = $tapClusterMap->get($tid);
+                if ($cid) {
+                    $effClusterIds[] = (int) $cid;
+                }
+            }
+            foreach ($effClusterIds as $cid) {
+                $aid = $clusterAreaMap->get($cid);
+                if ($aid) {
+                    $effAreaIds[] = (int) $aid;
+                }
+            }
+
+            $u->effective_tap_ids = array_values(array_unique(array_map('intval', $effTapIds)));
+            $u->effective_cluster_ids = array_values(array_unique(array_map('intval', $effClusterIds)));
+            $u->effective_area_ids = array_values(array_unique(array_map('intval', $effAreaIds)));
+            $u->is_full_access_user = (bool) $u->has_full_access || in_array($u->role_slug, ['it_dev', 'super_admin'], true);
+
+            $u->taps_count = count($u->effective_tap_ids);
             $u->warehouses_count = count($u->mapped_warehouse_ids);
             return $u;
         });
 
-        $roles = DB::table('roles')->orderBy('id')->get();
-        $salesList = DB::table('sales')->where('status', 'ACTIVE')->orderBy('name')->get();
+        // Batasi daftar user sesuai hak akses wilayah user yang login (termasuk active cluster di navbar)
+        if (!$scope['is_full_access']) {
+            $scopeTapIds = $scope['tap_ids'] ?? [];
+            $scopeClusterIds = $scope['cluster_ids'] ?? [];
+            $scopeAreaIds = $scope['area_ids'] ?? [];
 
-        // Buat struktur pohon wilayah: Area -> Cluster -> TAP -> Warehouses
-        $areas = DB::table('areas')->where('status', 'ACTIVE')->orderBy('name')->get();
-        $clusters = DB::table('clusters')->where('status', 'ACTIVE')->orderBy('name')->get()->groupBy('area_id');
-        $taps = DB::table('taps')->where('status', 'ACTIVE')->orderBy('name')->get()->groupBy('cluster_id');
-        $warehouses = DB::table('warehouses')
-            ->leftJoin('sales', 'warehouses.sales_id', '=', 'sales.id')
-            ->select('warehouses.*', 'sales.name as sales_person_name')
-            ->where('warehouses.status', 'ACTIVE')
-            ->orderBy('warehouses.type')
-            ->orderBy('warehouses.name')
-            ->get()
-            ->groupBy('tap_id');
+            $users = $users->filter(function ($u) use ($authUserId, $scopeTapIds, $scopeClusterIds, $scopeAreaIds) {
+                if ((int) $u->id === $authUserId) {
+                    return true;
+                }
+                if ($u->is_full_access_user) {
+                    return false;
+                }
+                if (!empty($u->effective_tap_ids)) {
+                    return count(array_intersect($u->effective_tap_ids, $scopeTapIds)) > 0;
+                }
+                if (!empty($u->effective_cluster_ids)) {
+                    return count(array_intersect($u->effective_cluster_ids, $scopeClusterIds)) > 0;
+                }
+                if (!empty($u->effective_area_ids)) {
+                    return count(array_intersect($u->effective_area_ids, $scopeAreaIds)) > 0;
+                }
+                return false;
+            })->values();
+        }
+
+        $roles = DB::table('roles')->orderBy('id')->get();
+        $salesList = TerritoryScope::applyTapScope(
+            DB::table('sales')->where('status', 'ACTIVE')->select('id', 'code', 'name', 'tap_id')->orderBy('name'),
+            'sales.tap_id'
+        )->get();
+
+        // Data filter wilayah sesuai hak akses user
+        $areas = TerritoryScope::applyAreaScope(
+            DB::table('areas')->where('status', 'ACTIVE')->select('id', 'code', 'name')->orderBy('name'),
+            'areas.id'
+        )->get();
+        $clustersList = TerritoryScope::applyClusterScope(
+            DB::table('clusters')->where('status', 'ACTIVE')->select('id', 'area_id', 'code', 'name')->orderBy('name'),
+            'clusters.id'
+        )->get();
+        $tapsList = TerritoryScope::applyTapScope(
+            DB::table('taps')->where('status', 'ACTIVE')->select('id', 'cluster_id', 'code', 'name')->orderBy('name'),
+            'taps.id'
+        )->get();
+
+        // Buat struktur pohon wilayah: Area -> Cluster -> TAP -> Warehouses (sesuai hak akses wilayah)
+        $clusters = $clustersList->groupBy('area_id');
+        $taps = $tapsList->groupBy('cluster_id');
+        $warehouses = TerritoryScope::applyWarehouseScope(
+            DB::table('warehouses')
+                ->leftJoin('sales', 'warehouses.sales_id', '=', 'sales.id')
+                ->select('warehouses.*', 'sales.name as sales_person_name')
+                ->where('warehouses.status', 'ACTIVE')
+                ->orderBy('warehouses.type')
+                ->orderBy('warehouses.name'),
+            'warehouses.id'
+        )->get()->groupBy('tap_id');
 
         $territoryTree = $areas->map(function ($area) use ($clusters, $taps, $warehouses) {
             $areaClusters = $clusters->get($area->id, collect([]))->map(function ($cluster) use ($taps, $warehouses) {
@@ -1790,7 +1899,15 @@ class MasterController extends Controller
             ];
         })->values();
 
-        return view('master.users', compact('users', 'roles', 'salesList', 'territoryTree'));
+        return view('master.users', [
+            'users' => $users,
+            'roles' => $roles,
+            'salesList' => $salesList,
+            'territoryTree' => $territoryTree,
+            'areas' => $areas,
+            'clusters' => $clustersList,
+            'taps' => $tapsList,
+        ]);
     }
 
     public function storeUser(Request $request)
@@ -1969,18 +2086,28 @@ class MasterController extends Controller
         $autoTapIds = $userMappings->where('is_all_warehouses', 1)->pluck('tap_id')->filter()->unique()->values()->map('intval')->toArray();
         $customWhIds = $userMappings->where('is_all_warehouses', 0)->pluck('warehouse_id')->filter()->unique()->values()->map('intval')->toArray();
 
-        // Buat struktur pohon wilayah: Area -> Cluster -> TAP -> Warehouses
-        $areas = DB::table('areas')->where('status', 'ACTIVE')->orderBy('name')->get();
-        $clusters = DB::table('clusters')->where('status', 'ACTIVE')->orderBy('name')->get()->groupBy('area_id');
-        $taps = DB::table('taps')->where('status', 'ACTIVE')->orderBy('name')->get()->groupBy('cluster_id');
-        $warehouses = DB::table('warehouses')
-            ->leftJoin('sales', 'warehouses.sales_id', '=', 'sales.id')
-            ->select('warehouses.*', 'sales.name as sales_person_name')
-            ->where('warehouses.status', 'ACTIVE')
-            ->orderBy('warehouses.type')
-            ->orderBy('warehouses.name')
-            ->get()
-            ->groupBy('tap_id');
+        // Buat struktur pohon wilayah sesuai hak akses wilayah user login: Area -> Cluster -> TAP -> Warehouses
+        $areas = TerritoryScope::applyAreaScope(
+            DB::table('areas')->where('status', 'ACTIVE')->orderBy('name'),
+            'areas.id'
+        )->get();
+        $clusters = TerritoryScope::applyClusterScope(
+            DB::table('clusters')->where('status', 'ACTIVE')->orderBy('name'),
+            'clusters.id'
+        )->get()->groupBy('area_id');
+        $taps = TerritoryScope::applyTapScope(
+            DB::table('taps')->where('status', 'ACTIVE')->orderBy('name'),
+            'taps.id'
+        )->get()->groupBy('cluster_id');
+        $warehouses = TerritoryScope::applyWarehouseScope(
+            DB::table('warehouses')
+                ->leftJoin('sales', 'warehouses.sales_id', '=', 'sales.id')
+                ->select('warehouses.*', 'sales.name as sales_person_name')
+                ->where('warehouses.status', 'ACTIVE')
+                ->orderBy('warehouses.type')
+                ->orderBy('warehouses.name'),
+            'warehouses.id'
+        )->get()->groupBy('tap_id');
 
         $territoryTree = $areas->map(function ($area) use ($clusters, $taps, $warehouses) {
             $areaClusters = $clusters->get($area->id, collect([]))->map(function ($cluster) use ($taps, $warehouses) {
