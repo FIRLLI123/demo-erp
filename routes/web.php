@@ -107,6 +107,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/program-items/delete/{id}', [MasterController::class, 'deleteProgramItem'])->name('program-items.delete');
             Route::post('/warehouses/update/{id}', [MasterController::class, 'updateWarehouse'])->name('warehouses.update');
             Route::post('/sales-team/update/{id}', [MasterController::class, 'updateSales'])->name('sales-team.update');
+            Route::post('/sales-team/{id}/assign-team', [MasterController::class, 'assignSpvTeam'])->name('sales-team.assign-team');
             Route::post('/sales-types/update/{id}', [MasterController::class, 'updateSalesType'])->name('sales-types.update');
             Route::post('/sales-types/delete/{id}', [MasterController::class, 'deleteSalesType'])->name('sales-types.delete');
             Route::post('/sales-levels/update/{id}', [MasterController::class, 'updateSalesLevel'])->name('sales-levels.update');

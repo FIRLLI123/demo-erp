@@ -175,41 +175,6 @@
                 </button>
             </form>
 
-            <!-- Quick Preset Buttons (Minimalis & Rapi) -->
-            <div class="mt-6 pt-5 border-t border-slate-100 text-left">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                    Coba Akun Demo:
-                </span>
-                <div class="grid grid-cols-2 gap-2">
-                    <button type="button" 
-                            @click="setPreset('it@distripos.com', 'password')"
-                            :class="email === 'it@distripos.com' ? 'border-rose-500 bg-rose-50 text-rose-700 font-bold' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 font-semibold'"
-                            class="px-2.5 py-1.5 rounded-lg border text-[11px] transition text-center cursor-pointer">
-                        ⚡ IT Dev (Semua Akses)
-                    </button>
-
-                    <button type="button" 
-                            @click="setPreset('admin1@distripos.com', 'password')"
-                            :class="email === 'admin1@distripos.com' ? 'border-rose-500 bg-rose-50 text-rose-700 font-bold' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 font-semibold'"
-                            class="px-2.5 py-1.5 rounded-lg border text-[11px] transition text-center cursor-pointer">
-                        🏢 Admin 1 (Operasional)
-                    </button>
-
-                    <button type="button" 
-                            @click="setPreset('admin2@distripos.com', 'password')"
-                            :class="email === 'admin2@distripos.com' ? 'border-rose-500 bg-rose-50 text-rose-700 font-bold' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 font-semibold'"
-                            class="px-2.5 py-1.5 rounded-lg border text-[11px] transition text-center cursor-pointer">
-                        🏢 Admin 2 (Operasional)
-                    </button>
-
-                    <button type="button" 
-                            @click="setPreset('it@distripos.com', 'password')"
-                            class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 font-semibold text-[11px] transition text-center cursor-pointer">
-                        🔑 Akun Default
-                    </button>
-                </div>
-            </div>
-
             <!-- Footer -->
             <div class="mt-5 text-center text-[11px] text-slate-400">
                 &copy; 2026 Enterprise Distribution System
@@ -222,15 +187,10 @@
     <script>
         function cleanLoginApp() {
             return {
-                email: '{{ old('email', 'it@distripos.com') }}',
-                password: 'password',
+                email: '{{ old('email', '') }}',
+                password: '',
                 showPassword: false,
-                isSubmitting: false,
-
-                setPreset(email, password) {
-                    this.email = email;
-                    this.password = password;
-                }
+                isSubmitting: false
             }
         }
 

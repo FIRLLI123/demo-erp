@@ -994,6 +994,7 @@ class MasterController extends Controller
                 ->join('taps', 'sales.tap_id', '=', 'taps.id')
                 ->join('clusters', 'taps.cluster_id', '=', 'clusters.id')
                 ->join('areas', 'clusters.area_id', '=', 'areas.id')
+                ->leftJoin('sales as spv', 'sales.supervisor_id', '=', 'spv.id')
                 ->leftJoin('warehouses', function ($join) {
                     $join->on('sales.id', '=', 'warehouses.sales_id')
                          ->where('warehouses.type', '=', 'SALES');
@@ -1006,6 +1007,8 @@ class MasterController extends Controller
                     'clusters.name as cluster_name',
                     'clusters.area_id',
                     'areas.name as area_name',
+                    'spv.name as supervisor_name',
+                    'spv.code as supervisor_code',
                     'warehouses.name as warehouse_name',
                     'warehouses.id as warehouse_id'
                 )
@@ -1020,10 +1023,24 @@ class MasterController extends Controller
             ->get()
             ->keyBy('sales_id');
 
+        // Hitung jumlah sales binaan per SPV
+        $subordinateCounts = $salesList
+            ->where('sales_level', 'SALES')
+            ->whereNotNull('supervisor_id')
+            ->groupBy('supervisor_id')
+            ->map(fn ($grp) => $grp->count());
+
         foreach ($salesList as $s) {
             $s->total_orders = $soCounts[$s->id]->total_orders ?? 0;
             $s->total_sales_amount = $soCounts[$s->id]->total_sales_amount ?? 0;
+            $s->subordinate_count = $subordinateCounts[$s->id] ?? 0;
         }
+
+        // Daftar SPV aktif sesuai cakupan wilayah user untuk dropdown & modal Kelola Tim
+        $spvList = $salesList
+            ->filter(fn ($s) => strtoupper((string) $s->sales_level) === 'SPV' && $s->status === 'ACTIVE')
+            ->sortBy('name')
+            ->values();
 
         $areas = TerritoryScope::applyAreaScope(
             DB::table('areas')->orderBy('id'),
@@ -1044,7 +1061,7 @@ class MasterController extends Controller
         $salesTypes = DB::table('sales_types')->orderBy('id')->get();
         $salesLevels = DB::table('sales_levels')->orderBy('id')->get();
 
-        return view('master.sales', compact('salesList', 'areas', 'clusters', 'taps', 'salesTypes', 'salesLevels'));
+        return view('master.sales', compact('salesList', 'spvList', 'areas', 'clusters', 'taps', 'salesTypes', 'salesLevels'));
     }
 
     public function storeSalesType(Request $request)
@@ -1166,12 +1183,25 @@ class MasterController extends Controller
             'sales_limit' => 'nullable|numeric|min:0',
             'sales_type' => 'nullable|string|max:50',
             'sales_level' => 'nullable|string|max:30',
+            'supervisor_id' => 'nullable|exists:sales,id',
             'bakulku_phone' => 'nullable|string|max:20',
             'ngrs_type' => 'nullable|string|max:30',
         ]);
 
         if (!TerritoryScope::canAccessTap((int) $request->tap_id)) {
             return redirect()->route('master.sales-team')->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk TAP tersebut.');
+        }
+
+        $salesLevel = strtoupper(trim((string) ($request->sales_level ?? 'SALES')));
+        $supervisorId = null;
+        if ($salesLevel === 'SALES' && $request->filled('supervisor_id')) {
+            $spvRow = DB::table('sales')
+                ->where('id', (int) $request->supervisor_id)
+                ->where('sales_level', 'SPV')
+                ->first();
+            if ($spvRow) {
+                $supervisorId = (int) $spvRow->id;
+            }
         }
 
         $nextId = DB::table('sales')->count() + 1;
@@ -1190,7 +1220,8 @@ class MasterController extends Controller
                 'sales_limit' => $limit,
                 'sisa_limit' => $limit,
                 'sales_type' => $request->sales_type ?? 'CANVASSER',
-                'sales_level' => $request->sales_level ?? 'SF',
+                'sales_level' => $salesLevel,
+                'supervisor_id' => $supervisorId,
                 'bakulku_phone' => $request->bakulku_phone,
                 'ngrs_type' => $request->ngrs_type ?? 'Digipos',
                 'hadir' => $request->has('hadir') ? (bool)$request->hadir : true,
@@ -1230,6 +1261,7 @@ class MasterController extends Controller
             'sales_limit' => 'nullable|numeric|min:0',
             'sales_type' => 'nullable|string|max:50',
             'sales_level' => 'nullable|string|max:30',
+            'supervisor_id' => 'nullable|exists:sales,id',
             'bakulku_phone' => 'nullable|string|max:20',
             'ngrs_type' => 'nullable|string|max:30',
             'status' => 'required|in:ACTIVE,INACTIVE',
@@ -1239,6 +1271,18 @@ class MasterController extends Controller
             return redirect()->route('master.sales-team')->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk TAP tersebut.');
         }
 
+        $salesLevel = strtoupper(trim((string) ($request->sales_level ?? 'SALES')));
+        $supervisorId = null;
+        if ($salesLevel === 'SALES' && $request->filled('supervisor_id') && (int) $request->supervisor_id !== (int) $id) {
+            $spvRow = DB::table('sales')
+                ->where('id', (int) $request->supervisor_id)
+                ->where('sales_level', 'SPV')
+                ->first();
+            if ($spvRow) {
+                $supervisorId = (int) $spvRow->id;
+            }
+        }
+
         $updateData = [
             'name' => $request->name,
             'tap_id' => $request->tap_id,
@@ -1246,7 +1290,8 @@ class MasterController extends Controller
             'email' => $request->email,
             'address' => $request->address,
             'sales_type' => $request->sales_type ?? 'CANVASSER',
-            'sales_level' => $request->sales_level ?? 'SF',
+            'sales_level' => $salesLevel,
+            'supervisor_id' => $supervisorId,
             'bakulku_phone' => $request->bakulku_phone,
             'ngrs_type' => $request->ngrs_type ?? 'Digipos',
             'hadir' => $request->has('hadir') ? (bool)$request->hadir : true,
@@ -1254,9 +1299,9 @@ class MasterController extends Controller
             'updated_at' => now(),
         ];
 
+        $current = DB::table('sales')->where('id', $id)->first();
         if ($request->filled('sales_limit')) {
             $updateData['sales_limit'] = $request->sales_limit;
-            $current = DB::table('sales')->where('id', $id)->first();
             if ($current && $current->sisa_limit > $request->sales_limit) {
                 $updateData['sisa_limit'] = $request->sales_limit;
             }
@@ -1264,7 +1309,87 @@ class MasterController extends Controller
 
         DB::table('sales')->where('id', $id)->update($updateData);
 
+        // Jika sebelumnya SPV dan diubah ke level lain, lepas relasi supervisor_id bawahannya
+        if ($current && strtoupper((string) $current->sales_level) === 'SPV' && $salesLevel !== 'SPV') {
+            DB::table('sales')->where('supervisor_id', $id)->update([
+                'supervisor_id' => null,
+                'updated_at' => now(),
+            ]);
+        }
+
         return redirect()->route('master.sales-team')->with('success', "Data Sales [{$request->name}] berhasil diperbarui.");
+    }
+
+    /**
+     * Bulk assign / unassign anggota tim SALES untuk seorang SPV
+     */
+    public function assignSpvTeam(Request $request, $id)
+    {
+        $spv = DB::table('sales')->where('id', $id)->first();
+        if (!$spv || strtoupper((string) $spv->sales_level) !== 'SPV') {
+            return redirect()->route('master.sales-team')->with('error', 'Personel yang dipilih bukan berlevel SPV.');
+        }
+
+        if (!TerritoryScope::canAccessTap((int) $spv->tap_id)) {
+            return redirect()->route('master.sales-team')->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk SPV tersebut.');
+        }
+
+        $request->validate([
+            'sales_ids' => 'nullable|array',
+            'sales_ids.*' => 'integer|exists:sales,id',
+        ]);
+
+        $selectedIds = collect($request->input('sales_ids', []))
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0 && $v !== (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        DB::beginTransaction();
+        try {
+            // Lepas sales yang sebelumnya dipegang SPV ini tetapi tidak dicentang lagi (dalam cakupan wilayah user)
+            $unassignQuery = TerritoryScope::applyTapScope(
+                DB::table('sales')
+                    ->where('sales_level', 'SALES')
+                    ->where('supervisor_id', (int) $id),
+                'sales.tap_id'
+            );
+            if (!empty($selectedIds)) {
+                $unassignQuery->whereNotIn('id', $selectedIds);
+            }
+            $unassignQuery->update([
+                'supervisor_id' => null,
+                'updated_at' => now(),
+            ]);
+
+            // Assign sales yang dicentang ke SPV ini (khusus level SALES dalam cakupan wilayah user)
+            $assignedCount = 0;
+            if (!empty($selectedIds)) {
+                TerritoryScope::applyTapScope(
+                    DB::table('sales')
+                        ->where('sales_level', 'SALES')
+                        ->whereIn('id', $selectedIds),
+                    'sales.tap_id'
+                )->update([
+                    'supervisor_id' => (int) $id,
+                    'updated_at' => now(),
+                ]);
+
+                $assignedCount = TerritoryScope::applyTapScope(
+                    DB::table('sales')
+                        ->where('sales_level', 'SALES')
+                        ->where('supervisor_id', (int) $id),
+                    'sales.tap_id'
+                )->count();
+            }
+
+            DB::commit();
+            return redirect()->route('master.sales-team')->with('success', "Tim SPV [{$spv->name}] berhasil diperbarui ({$assignedCount} sales binaan).");
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return redirect()->route('master.sales-team')->with('error', 'Gagal memperbarui tim SPV: ' . $e->getMessage());
+        }
     }
 
     /**

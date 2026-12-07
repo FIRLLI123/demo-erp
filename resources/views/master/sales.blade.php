@@ -149,9 +149,20 @@
                                     + Kelola Level
                                 </button>
                             </div>
-                            <select name="sales_level" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
+                            <select name="sales_level" x-model="createLevel" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
                                 @foreach($salesLevels as $sl)
                                     <option value="{{ $sl->level_name }}">{{ $sl->level_name }} {{ $sl->level_desc ? '('.$sl->level_desc.')' : '' }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <!-- 6b. Supervisor (SPV) - Khusus Level SALES -->
+                        <div x-show="createLevel === 'SALES'" x-cloak>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Supervisor (SPV)</label>
+                            <select name="supervisor_id" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
+                                <option value="">-- Belum Ditentukan --</option>
+                                @foreach($spvList as $spv)
+                                    <option value="{{ $spv->id }}">[{{ $spv->code }}] {{ $spv->name }} ({{ $spv->tap_name }})</option>
                                 @endforeach
                             </select>
                         </div>
@@ -262,16 +273,35 @@
                                         </div>
                                     </td>
 
-                                    <!-- 2. Tipe & Level Sales -->
+                                    <!-- 2. Tipe & Level Sales + SPV / Tim -->
                                     <td class="py-3.5 px-4">
                                         <div class="flex flex-wrap items-center gap-1.5">
                                             <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
                                                 {{ $s->sales_type }}
                                             </span>
-                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold {{ strtoupper((string)$s->sales_level) === 'SPV' ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200' }}">
                                                 {{ $s->sales_level }}
                                             </span>
                                         </div>
+                                        @if(strtoupper((string)$s->sales_level) === 'SALES')
+                                            <div class="mt-1">
+                                                @if(!empty($s->supervisor_name))
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                        <i data-lucide="user-check" class="w-3 h-3"></i>
+                                                        <span>SPV: {{ $s->supervisor_name }}</span>
+                                                    </span>
+                                                @else
+                                                    <span class="text-[10px] text-slate-400 italic">Belum ada SPV</span>
+                                                @endif
+                                            </div>
+                                        @elseif(strtoupper((string)$s->sales_level) === 'SPV')
+                                            <div class="mt-1">
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                    <i data-lucide="users" class="w-3 h-3"></i>
+                                                    <span>{{ $s->subordinate_count ?? 0 }} Sales Binaan</span>
+                                                </span>
+                                            </div>
+                                        @endif
                                     </td>
 
                                     <!-- 3. Wilayah TAP & Gudang Kanvas -->
@@ -336,14 +366,25 @@
                                         <x-master-status-toggle entity="sales" :id="$s->id" :name="$s->name" :active="$s->status === 'ACTIVE'" />
                                     </td>
 
-                                    <!-- 8. Tombol Edit -->
+                                    <!-- 8. Tombol Aksi -->
                                     <td class="py-3.5 px-4 text-center">
                                         @can('master.edit')
-                                        <button type="button" 
-                                                @click.stop="openEditModalById({{ $s->id }})" 
-                                                class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 text-slate-700 text-xs font-bold transition-all cursor-pointer">
-                                            Edit
-                                        </button>
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            @if(strtoupper((string)$s->sales_level) === 'SPV')
+                                            <button type="button"
+                                                    @click.stop="openSpvTeamModal({{ $s->id }})"
+                                                    class="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1"
+                                                    title="Pilih daftar sales di bawah SPV ini">
+                                                <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                                                <span>Tim</span>
+                                            </button>
+                                            @endif
+                                            <button type="button" 
+                                                    @click.stop="openEditModalById({{ $s->id }})" 
+                                                    class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 text-slate-700 text-xs font-bold transition-all cursor-pointer">
+                                                Edit
+                                            </button>
+                                        </div>
                                         @else
                                         <span class="text-[10px] text-slate-400">-</span>
                                         @endcan
@@ -640,6 +681,17 @@
                                 </select>
                             </div>
 
+                            <!-- Supervisor (SPV) - Khusus Level SALES -->
+                            <div x-show="editData.sales_level === 'SALES'" x-cloak>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Supervisor (SPV)</label>
+                                <select name="supervisor_id" x-model="editData.supervisor_id" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                                    <option value="">-- Belum Ditentukan --</option>
+                                    @foreach($spvList as $spv)
+                                        <option value="{{ $spv->id }}">[{{ $spv->code }}] {{ $spv->name }} ({{ $spv->tap_name }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Plafon Limit Stok (Rp)</label>
                                 <input type="number" name="sales_limit" x-model="editData.sales_limit" step="500000" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono">
@@ -688,6 +740,99 @@
                             <button type="submit" class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs cursor-pointer transition-all">
                                 Perbarui Data Sales
                             </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
+
+        <!-- ============================================================= -->
+        <!-- MODAL KELOLA TIM SPV (BULK ASSIGN SALES KE SPV)               -->
+        <!-- ============================================================= -->
+        <template x-if="spvTeamModalOpen && spvTeamTarget">
+            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-xl w-full p-6 shadow-2xl max-h-[88vh] flex flex-col" @click.outside="spvTeamModalOpen = false">
+                    <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 shrink-0">
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                                <span class="p-1.5 rounded-lg bg-indigo-100 text-indigo-700">
+                                    <i data-lucide="users" class="w-4 h-4"></i>
+                                </span>
+                                <span>Kelola Tim SPV: <span x-text="spvTeamTarget.name"></span></span>
+                            </h3>
+                            <p class="text-[11px] text-slate-500 mt-1">
+                                <span class="font-mono font-bold text-indigo-700" x-text="spvTeamTarget.code"></span>
+                                &bull; <span x-text="spvTeamTarget.tap_name"></span>
+                                &bull; <strong class="text-slate-700" x-text="spvTeamSelectedIds.length"></strong> sales dipilih
+                            </p>
+                        </div>
+                        <button type="button" @click="spvTeamModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+                    </div>
+
+                    <div class="mb-3 shrink-0">
+                        <input type="text"
+                               x-model="spvTeamSearch"
+                               placeholder="Cari nama, kode SLS, atau TAP sales..."
+                               class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                    </div>
+
+                    <form :action="'/master/sales-team/' + spvTeamTarget.id + '/assign-team'" method="POST" class="flex-1 flex flex-col min-h-0">
+                        @csrf
+                        <template x-for="sid in spvTeamSelectedIds" :key="'hid-' + sid">
+                            <input type="hidden" name="sales_ids[]" :value="sid">
+                        </template>
+                        <div class="flex-1 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-slate-50/40">
+                            <template x-for="member in spvTeamCandidates" :key="member.id">
+                                <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white cursor-pointer transition-colors">
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <input type="checkbox"
+                                               :value="member.id"
+                                               :checked="spvTeamSelectedIds.includes(member.id)"
+                                               @change="toggleSpvMember(member.id)"
+                                               class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                        <div class="min-w-0">
+                                            <div class="text-xs font-bold text-slate-900 truncate" x-text="member.name"></div>
+                                            <div class="text-[10px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                                                <span class="font-mono font-bold text-purple-700" x-text="member.code"></span>
+                                                <span>&bull;</span>
+                                                <span x-text="member.tap_name"></span>
+                                                <span>&bull;</span>
+                                                <span x-text="member.sales_type"></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="shrink-0 text-right">
+                                        <template x-if="member.supervisor_id && Number(member.supervisor_id) === Number(spvTeamTarget.id)">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">Tim Ini</span>
+                                        </template>
+                                        <template x-if="member.supervisor_id && Number(member.supervisor_id) !== Number(spvTeamTarget.id)">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200" x-text="'SPV: ' + (member.supervisor_name || '-')"></span>
+                                        </template>
+                                        <template x-if="!member.supervisor_id">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500">Belum ada SPV</span>
+                                        </template>
+                                    </div>
+                                </label>
+                            </template>
+                            <template x-if="spvTeamCandidates.length === 0">
+                                <div class="py-8 text-center text-xs text-slate-400 italic">
+                                    Tidak ada personel berlevel SALES yang cocok.
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2 pt-4 mt-4 border-t border-slate-100 shrink-0">
+                            <span class="text-[11px] text-slate-500">
+                                Centang sales yang menjadi binaan SPV ini.
+                            </span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="spvTeamModalOpen = false" class="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">
+                                    Batal
+                                </button>
+                                <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs cursor-pointer transition-all">
+                                    Simpan Tim SPV
+                                </button>
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -786,8 +931,15 @@
             return {
                 activeTab: 'sales',
                 createOpen: false,
+                createLevel: 'SALES',
                 editModalOpen: false,
                 editData: null,
+
+                // Modal Kelola Tim SPV
+                spvTeamModalOpen: false,
+                spvTeamTarget: null,
+                spvTeamSearch: '',
+                spvTeamSelectedIds: [],
 
                 selectedArea: '',
                 selectedCluster: '',
@@ -912,6 +1064,7 @@
                                       (s.area_name && s.area_name.toLowerCase().includes(q)) ||
                                       (s.sales_type && s.sales_type.toLowerCase().includes(q)) ||
                                       (s.sales_level && s.sales_level.toLowerCase().includes(q)) ||
+                                      (s.supervisor_name && s.supervisor_name.toLowerCase().includes(q)) ||
                                       (s.bakulku_phone && s.bakulku_phone.toLowerCase().includes(q)) ||
                                       (s.warehouse_name && s.warehouse_name.toLowerCase().includes(q));
                         if (!match) return false;
@@ -996,11 +1149,44 @@
                         ...s,
                         tap_id: s.tap_id ? String(s.tap_id) : '',
                         sales_type: s.sales_type || '',
-                        sales_level: s.sales_level || '',
+                        sales_level: s.sales_level || 'SALES',
+                        supervisor_id: s.supervisor_id ? String(s.supervisor_id) : '',
                         status: s.status || 'ACTIVE',
                     };
                     this.editModalOpen = true;
                     this.refreshIcons();
+                },
+
+                openSpvTeamModal(spvId) {
+                    const spv = this.allSales.find(x => String(x.id) === String(spvId));
+                    if (!spv) return;
+                    this.spvTeamTarget = spv;
+                    this.spvTeamSearch = '';
+                    this.spvTeamSelectedIds = this.allSales
+                        .filter(x => String(x.sales_level).toUpperCase() === 'SALES' && String(x.supervisor_id) === String(spv.id))
+                        .map(x => Number(x.id));
+                    this.spvTeamModalOpen = true;
+                    this.refreshIcons();
+                },
+
+                get spvTeamCandidates() {
+                    const q = (this.spvTeamSearch || '').trim().toLowerCase();
+                    return this.allSales.filter(x => {
+                        if (String(x.sales_level).toUpperCase() !== 'SALES') return false;
+                        if (!q) return true;
+                        return (x.name && x.name.toLowerCase().includes(q)) ||
+                               (x.code && x.code.toLowerCase().includes(q)) ||
+                               (x.tap_name && x.tap_name.toLowerCase().includes(q));
+                    });
+                },
+
+                toggleSpvMember(salesId) {
+                    const id = Number(salesId);
+                    if (this.spvTeamSelectedIds.includes(id)) {
+                        this.spvTeamSelectedIds = this.spvTeamSelectedIds.filter(x => x !== id);
+                    } else {
+                        this.spvTeamSelectedIds = [...this.spvTeamSelectedIds, id];
+                    }
                 },
 
                 // Handlers untuk Modal Sales Type
