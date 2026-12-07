@@ -169,6 +169,7 @@ class MobileAuthController extends Controller
                 ],
                 'sales' => $salesProfile,
                 'menus' => MobileMenuController::getActiveMenusPayload(),
+                'dashboard' => $this->buildDashboardSummary($salesProfile),
             ],
         ]);
     }
@@ -388,6 +389,184 @@ class MobileAuthController extends Controller
             'warehouse_id' => $warehouse ? (int) $warehouse->id : null,
             'warehouse_code' => $warehouse ? (string) ($warehouse->code ?? '') : '',
             'warehouse_name' => $warehouse ? (string) ($warehouse->name ?? '-') : '-',
+        ];
+    }
+
+    /**
+     * Ringkasan data real-time untuk layar Dashboard Mobile (WAHANA POS).
+     */
+    private function buildDashboardSummary(array $salesProfile): array
+    {
+        $salesId = (int) ($salesProfile['id'] ?? 0);
+        $warehouseId = $salesProfile['warehouse_id'] ? (int) $salesProfile['warehouse_id'] : null;
+        $today = now();
+        $todayStr = $today->toDateString();
+        $start7d = $today->copy()->subDays(6)->toDateString();
+        $excludedStatuses = ['VOID', 'REJECTED', 'CANCELLED'];
+
+        // 1. Penjualan hari ini (nominal & total pcs)
+        $todayOrderIds = DB::table('sales_orders')
+            ->where('sales_id', $salesId)
+            ->whereDate('order_date', $todayStr)
+            ->whereNotIn('status', $excludedStatuses)
+            ->pluck('id')
+            ->all();
+
+        $salesTodayAmount = empty($todayOrderIds)
+            ? 0
+            : (int) round((float) DB::table('sales_orders')
+                ->whereIn('id', $todayOrderIds)
+                ->sum('grand_total'));
+
+        $salesTodayQty = empty($todayOrderIds)
+            ? 0
+            : (int) DB::table('sales_order_items')
+                ->whereIn('sales_order_id', $todayOrderIds)
+                ->sum('quantity');
+
+        // 2. Grafik 7 hari (6 hari sebelumnya s/d hari ini) — agregasi di PHP agar aman di MySQL ONLY_FULL_GROUP_BY
+        $orders7d = DB::table('sales_orders')
+            ->where('sales_id', $salesId)
+            ->whereDate('order_date', '>=', $start7d)
+            ->whereDate('order_date', '<=', $todayStr)
+            ->whereNotIn('status', $excludedStatuses)
+            ->select('order_date', 'grand_total')
+            ->get();
+
+        $totalsByDate = [];
+        foreach ($orders7d as $ord) {
+            $dtKey = substr((string) ($ord->order_date ?? ''), 0, 10);
+            if ($dtKey !== '') {
+                $totalsByDate[$dtKey] = ($totalsByDate[$dtKey] ?? 0.0) + (float) ($ord->grand_total ?? 0);
+            }
+        }
+
+        $dayNamesId = [
+            1 => 'Sen',
+            2 => 'Sel',
+            3 => 'Rab',
+            4 => 'Kam',
+            5 => 'Jum',
+            6 => 'Sab',
+            7 => 'Min',
+        ];
+        $sales7d = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = $today->copy()->subDays($i);
+            $dStr = $d->toDateString();
+            $sales7d[] = [
+                'date' => $dStr,
+                'label' => $dayNamesId[(int) $d->format('N')] ?? $d->format('D'),
+                'amount' => (int) round((float) ($totalsByDate[$dStr] ?? 0)),
+            ];
+        }
+
+        // 3. Stok menipis (<= 5 pcs) di gudang sales, dikelompokkan per kategori/tipe
+        $lowStockThreshold = 5;
+        $lowStock = [];
+        if ($warehouseId && Schema::hasTable('stock_balances')) {
+            $stockRows = DB::table('stock_balances')
+                ->join('products', 'stock_balances.product_id', '=', 'products.id')
+                ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+                ->where('stock_balances.warehouse_id', $warehouseId)
+                ->where('products.status', 'ACTIVE')
+                ->select(
+                    'product_categories.name as category_name',
+                    'products.type as product_type',
+                    'stock_balances.quantity'
+                )
+                ->get();
+
+            $totalsByType = [];
+            foreach ($stockRows as $row) {
+                $cat = trim((string) ($row->category_name ?? ''));
+                $typ = trim((string) ($row->product_type ?? ''));
+                $label = $cat !== '' ? $cat : ($typ !== '' ? $typ : 'Produk');
+                $totalsByType[$label] = ($totalsByType[$label] ?? 0) + (int) ($row->quantity ?? 0);
+            }
+
+            asort($totalsByType);
+            foreach ($totalsByType as $typeLabel => $totalQty) {
+                if ($totalQty <= $lowStockThreshold) {
+                    $lowStock[] = [
+                        'type' => $typeLabel,
+                        'qty' => max(0, (int) $totalQty),
+                        'min' => $lowStockThreshold,
+                    ];
+                }
+            }
+        }
+
+        // 4. Maksimal 3 transaksi penjualan terbaru hari ini milik sales ini
+        $recentOrders = DB::table('sales_orders')
+            ->where('sales_id', $salesId)
+            ->whereDate('order_date', $todayStr)
+            ->whereNotIn('status', $excludedStatuses)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(3)
+            ->get();
+
+        $recentTransactions = [];
+        foreach ($recentOrders as $order) {
+            $items = DB::table('sales_order_items')
+                ->join('products', 'sales_order_items.product_id', '=', 'products.id')
+                ->where('sales_order_items.sales_order_id', $order->id)
+                ->select('products.name', 'sales_order_items.quantity')
+                ->orderBy('sales_order_items.id')
+                ->get();
+
+            $firstItemName = $items->isNotEmpty()
+                ? (string) $items->first()->name
+                : (string) ($order->doc_number ?? 'Sales Order');
+            $firstQty = $items->isNotEmpty() ? (int) $items->first()->quantity : 1;
+            $extraCount = max(0, $items->count() - 1);
+
+            $paymentMethod = 'Tunai';
+            if (Schema::hasTable('accounts_receivable')) {
+                $ar = DB::table('accounts_receivable')
+                    ->where('sales_order_id', $order->id)
+                    ->select('status', 'paid_amount', 'total_amount')
+                    ->first();
+                if ($ar && strtoupper((string) $ar->status) === 'UNPAID' && (float) ($ar->paid_amount ?? 0) <= 0) {
+                    $paymentMethod = 'Kredit';
+                }
+            }
+
+            $ts = $order->created_at ? \Carbon\Carbon::parse($order->created_at) : $today;
+            $recentTransactions[] = [
+                'id' => (int) $order->id,
+                'doc_number' => (string) ($order->doc_number ?? ''),
+                'first_item' => $firstItemName,
+                'extra_count' => $extraCount,
+                'qty' => $firstQty,
+                'payment_method' => $paymentMethod,
+                'time' => $ts->format('H.i'),
+                'amount' => (int) round((float) ($order->grand_total ?? 0)),
+            ];
+        }
+
+        // 5. Jumlah notifikasi / aktivitas hari ini untuk lencana tab Notifikasi
+        $unreadNotifCount = 0;
+        if (Schema::hasTable('sales_activities')) {
+            $unreadNotifCount = (int) DB::table('sales_activities')
+                ->where('sales_id', $salesId)
+                ->whereDate('occurred_at', $todayStr)
+                ->count();
+        }
+
+        return [
+            'company_name' => 'PT Wahana Putra Yudha',
+            'sales_name' => (string) ($salesProfile['name'] ?? '-'),
+            'sales_code' => (string) ($salesProfile['code'] ?? '-'),
+            'cluster_name' => (string) ($salesProfile['cluster_name'] ?? '-'),
+            'sales_today_amount' => $salesTodayAmount,
+            'sales_today_qty' => $salesTodayQty,
+            'sales_7d' => $sales7d,
+            'daily_target_amount' => 1500000,
+            'low_stock' => $lowStock,
+            'recent_transactions' => $recentTransactions,
+            'unread_notif_count' => $unreadNotifCount,
         ];
     }
 }

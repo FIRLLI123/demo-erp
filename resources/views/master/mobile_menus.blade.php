@@ -17,6 +17,24 @@
             }
             return null;
         };
+        $resolveTileMeta = function ($type, $val) use ($presetIcons) {
+            $t = strtoupper(trim((string) $type));
+            $k = strtolower(trim((string) $val));
+            if ($t === 'PRESET' && isset($presetIcons[$k])) {
+                return [
+                    'start' => $presetIcons[$k]['tile_start'] ?? '#8A1538',
+                    'end' => $presetIcons[$k]['tile_end'] ?? '#E0527A',
+                    'tile_svg' => $presetIcons[$k]['tile_svg'] ?? null,
+                    'path' => $presetIcons[$k]['path'] ?? $presetIcons['package']['path'],
+                ];
+            }
+            return [
+                'start' => '#8A1538',
+                'end' => '#E0527A',
+                'tile_svg' => null,
+                'path' => $t === 'SVG_PATH' ? trim((string) $val) : ($presetIcons['package']['path'] ?? ''),
+            ];
+        };
     @endphp
 
     <div x-data="{
@@ -173,22 +191,25 @@
             <div class="xl:col-span-2 space-y-4">
                 @forelse($headers as $hdr)
                     @php
-                        $hdrSvg = $resolveBladeSvg($hdr->icon_type, $hdr->icon_value);
+                        $hdrTile = $resolveTileMeta($hdr->icon_type, $hdr->icon_value);
                         $activeDetailCount = collect($hdr->details)->where('is_active', true)->count();
                     @endphp
                     <div class="bg-white rounded-2xl border {{ $hdr->is_active ? 'border-slate-200/90' : 'border-dashed border-slate-300 opacity-75' }} shadow-sm overflow-hidden">
                         <!-- Baris Header -->
                         <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/50 {{ count($hdr->details) > 0 ? 'border-b border-slate-100' : '' }}">
                             <div class="flex items-start gap-3.5">
-                                <div class="w-12 h-12 rounded-2xl bg-[#ECEFF6] shadow-inner border border-white flex items-center justify-center shrink-0 relative">
+                                <div class="w-11 h-11 rounded-[13px] flex items-center justify-center shrink-0 relative shadow-md"
+                                     style="background: linear-gradient(135deg, {{ $hdrTile['start'] }}, {{ $hdrTile['end'] }});">
                                     @if(strtoupper($hdr->icon_type) === 'IMAGE_URL')
-                                        <img src="{{ $hdr->icon_value }}" alt="{{ $hdr->title }}" class="w-6 h-6 object-contain">
+                                        <img src="{{ $hdr->icon_value }}" alt="{{ $hdr->title }}" class="w-7 h-7 object-contain">
+                                    @elseif(!empty($hdrTile['tile_svg']))
+                                        <svg viewBox="0 0 48 48" class="w-7 h-7">{!! $hdrTile['tile_svg'] !!}</svg>
                                     @else
-                                        <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="#A0243C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="{{ $hdrSvg }}"></path>
+                                        <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="{{ $hdrTile['path'] }}"></path>
                                         </svg>
                                     @endif
-                                    <span class="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
+                                    <span class="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
                                         {{ $hdr->sort_order }}
                                     </span>
                                 </div>
@@ -270,19 +291,22 @@
                                 <div class="space-y-2">
                                     @foreach($hdr->details as $dtl)
                                         @php
-                                            $dtlSvg = $resolveBladeSvg($dtl->icon_type, $dtl->icon_value);
+                                            $dtlTile = $resolveTileMeta($dtl->icon_type, $dtl->icon_value);
                                         @endphp
                                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border {{ $dtl->is_active ? 'border-slate-100 bg-slate-50/70' : 'border-dashed border-slate-200 bg-slate-50/30 opacity-65' }}">
                                             <div class="flex items-center gap-3">
                                                 <span class="w-6 h-6 rounded-lg bg-slate-200/80 text-slate-700 text-[10px] font-bold flex items-center justify-center shrink-0">
                                                     {{ $dtl->sort_order }}
                                                 </span>
-                                                <div class="w-9 h-9 rounded-xl bg-[#ECEFF6] flex items-center justify-center shrink-0">
+                                                <div class="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 shadow-sm"
+                                                     style="background: linear-gradient(135deg, {{ $dtlTile['start'] }}, {{ $dtlTile['end'] }});">
                                                     @if(strtoupper($dtl->icon_type) === 'IMAGE_URL')
                                                         <img src="{{ $dtl->icon_value }}" alt="{{ $dtl->title }}" class="w-5 h-5 object-contain">
+                                                    @elseif(!empty($dtlTile['tile_svg']))
+                                                        <svg viewBox="0 0 48 48" class="w-5 h-5">{!! $dtlTile['tile_svg'] !!}</svg>
                                                     @else
-                                                        <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="#A0243C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                            <path d="{{ $dtlSvg }}"></path>
+                                                        <svg viewBox="0 0 24 24" class="w-4.5 h-4.5" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                                            <path d="{{ $dtlTile['path'] }}"></path>
                                                         </svg>
                                                     @endif
                                                 </div>
@@ -347,45 +371,48 @@
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sticky top-24">
                     <h4 class="text-sm font-extrabold text-slate-900 mb-3">Preview Beranda</h4>
 
-                    <!-- Mockup Layar Beranda #ECEFF6 -->
-                    <div class="rounded-3xl p-4 bg-[#ECEFF6] border border-slate-200/80 shadow-inner">
-                        <p class="text-xs font-semibold text-[#23252E] mb-3 px-1">Menu</p>
+                    <!-- Mockup Layar Beranda #F3F5FA (Grid 4 Kolom Ubin Gradien PRD) -->
+                    <div class="rounded-3xl p-4 bg-[#F3F5FA] border border-slate-200/80 shadow-inner">
+                        <p class="text-sm font-bold text-[#252938] mb-3 px-0.5">Menu</p>
 
                         @if($activeHeaders->isEmpty())
                             <div class="py-8 text-center text-xs text-slate-400">
                                 Semua menu di-hide
                             </div>
                         @else
-                            @foreach($activeHeaders->chunk(3) as $rowChunk)
-                                <div class="flex justify-center gap-3 mb-3 last:mb-0">
-                                    @foreach($rowChunk as $item)
-                                        @php
-                                            $previewSvg = $resolveBladeSvg($item->icon_type, $item->icon_value);
-                                            $subCount = collect($item->details)->where('is_active', true)->count();
-                                        @endphp
-                                        <div class="w-[30%] aspect-square rounded-2xl bg-[#ECEFF6] shadow-[4px_4px_9px_#C8D0DF,-4px_-4px_9px_#FFFFFF] flex flex-col items-center justify-center p-2 relative {{ !$item->is_enabled ? 'opacity-55' : '' }}">
-                                            @if($item->badge_text)
-                                                <span class="absolute top-1.5 right-1.5 px-1.5 py-0.2 rounded-full bg-[#A0243C] text-white text-[8px] font-bold">
-                                                    {{ $item->badge_text }}
-                                                </span>
-                                            @elseif($subCount > 0)
-                                                <span class="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#14A0243C] text-[#A0243C] text-[8px] font-extrabold flex items-center justify-center" title="{{ $subCount }} Sub-menu">
-                                                    {{ $subCount }}
-                                                </span>
-                                            @endif
+                            <div class="grid grid-cols-4 gap-2">
+                                @foreach($activeHeaders as $item)
+                                    @php
+                                        $previewTile = $resolveTileMeta($item->icon_type, $item->icon_value);
+                                        $subCount = collect($item->details)->where('is_active', true)->count();
+                                    @endphp
+                                    <div class="min-h-[86px] rounded-[14px] bg-white shadow-[0_2px_6px_rgba(37,41,56,0.10)] flex flex-col items-center justify-start pt-2.5 pb-1.5 px-1 relative {{ !$item->is_enabled ? 'opacity-55' : '' }}">
+                                        @if($item->badge_text)
+                                            <span class="absolute -top-1 right-0.5 px-1.5 py-0.2 rounded-full bg-[#D92B45] text-white text-[7px] font-bold">
+                                                {{ $item->badge_text }}
+                                            </span>
+                                        @elseif($subCount > 0)
+                                            <span class="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#FDE7ED] text-[#8A1538] text-[8px] font-extrabold flex items-center justify-center" title="{{ $subCount }} Sub-menu">
+                                                {{ $subCount }}
+                                            </span>
+                                        @endif
 
+                                        <div class="w-10 h-10 rounded-[12px] flex items-center justify-center shadow-[0_3px_6px_rgba(37,41,56,0.22)] shrink-0"
+                                             style="background: linear-gradient(135deg, {{ $previewTile['start'] }}, {{ $previewTile['end'] }});">
                                             @if(strtoupper($item->icon_type) === 'IMAGE_URL')
                                                 <img src="{{ $item->icon_value }}" alt="{{ $item->title }}" class="w-6 h-6 object-contain">
+                                            @elseif(!empty($previewTile['tile_svg']))
+                                                <svg viewBox="0 0 48 48" class="w-6 h-6">{!! $previewTile['tile_svg'] !!}</svg>
                                             @else
-                                                <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="#A0243C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                    <path d="{{ $previewSvg }}"></path>
+                                                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                                    <path d="{{ $previewTile['path'] }}"></path>
                                                 </svg>
                                             @endif
-                                            <span class="text-[10px] font-medium text-[#23252E] mt-1.5 truncate max-w-full">{{ $item->title }}</span>
                                         </div>
-                                    @endforeach
-                                </div>
-                            @endforeach
+                                        <span class="text-[10px] leading-tight font-medium text-[#252938] mt-1.5 text-center line-clamp-2 w-full">{{ $item->title }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
                         @endif
                     </div>
                 </div>
@@ -467,19 +494,28 @@
                             </div>
                         </div>
 
-                        <!-- Mode 1: Grid Preset -->
+                        <!-- Mode 1: Grid Preset Ubin Gradien -->
                         <div x-show="form.icon_type === 'PRESET'">
                             <input type="hidden" :name="form.icon_type === 'PRESET' ? 'icon_value' : ''" :value="form.icon_value">
-                            <div class="grid grid-cols-5 sm:grid-cols-10 gap-2">
+                            <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
                                 <template x-for="(info, key) in presets" :key="key">
                                     <button type="button"
                                             @click="form.icon_value = key"
                                             :title="info.label + ' (' + key + ')'"
-                                            :class="form.icon_value === key ? 'ring-2 ring-rose-600 bg-rose-50 border-rose-300' : 'bg-white border-slate-200 hover:bg-slate-100'"
-                                            class="p-2.5 rounded-xl border flex flex-col items-center justify-center transition cursor-pointer">
-                                        <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="#A0243C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                            <path :d="info.path"></path>
-                                        </svg>
+                                            :class="form.icon_value === key ? 'ring-2 ring-[#8A1538] bg-[#FDE7ED] border-[#8A1538]' : 'bg-white border-slate-200 hover:bg-slate-50'"
+                                            class="p-2 rounded-xl border flex flex-col items-center justify-center gap-1 transition cursor-pointer">
+                                        <div class="w-9 h-9 rounded-[10px] flex items-center justify-center shadow-sm"
+                                             :style="'background: linear-gradient(135deg, ' + (info.tile_start || '#8A1538') + ', ' + (info.tile_end || '#E0527A') + ');'">
+                                            <template x-if="info.tile_svg">
+                                                <svg viewBox="0 0 48 48" class="w-6 h-6" x-html="info.tile_svg"></svg>
+                                            </template>
+                                            <template x-if="!info.tile_svg">
+                                                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                                    <path :d="info.path"></path>
+                                                </svg>
+                                            </template>
+                                        </div>
+                                        <span class="text-[9px] font-semibold text-slate-600 truncate max-w-full" x-text="key"></span>
                                     </button>
                                 </template>
                             </div>
