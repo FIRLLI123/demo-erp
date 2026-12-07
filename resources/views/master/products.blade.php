@@ -86,7 +86,7 @@
                     class="px-4 py-2.5 text-xs font-extrabold border-b-2 rounded-t-xl transition-all flex items-center gap-2 cursor-pointer">
                 <i data-lucide="package" class="w-4 h-4"></i>
                 <span>Daftar Produk</span>
-                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-200/80 text-slate-700">{{ count($products) }}</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-200/80 text-slate-700">{{ number_format($totalProductsCount) }}</span>
             </button>
 
             <button type="button"
@@ -112,8 +112,17 @@
         <!-- TAB 1: DAFTAR PRODUK                           -->
         <!-- ============================================== -->
         <div x-show="activeTab === 'products'">
-            <!-- Filter Bar -->
-            <div class="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 mb-5 shadow-2xs">
+            <!-- Filter Bar (Server-Side: Search tekan Enter / klik Cari) -->
+            @php
+                $hasActiveProductFilter = $filterType !== '' || $filterCluster !== '' || $filterConsignment !== 'ALL' || $filterTracking !== 'ALL' || $search !== '';
+            @endphp
+            <form method="GET"
+                  action="{{ route('master.products') }}"
+                  x-ref="productFilterForm"
+                  @submit="isLoadingProducts = true"
+                  data-no-loading
+                  class="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 mb-5 shadow-2xs">
+                <input type="hidden" name="per_page" value="{{ $perPage }}">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2.5 flex-1">
                         <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mr-1">
@@ -126,13 +135,12 @@
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-indigo-600">
                                 <i data-lucide="tag" class="w-3.5 h-3.5"></i>
                             </div>
-                            <select x-model="filterType"
-                                    @change="productPage = 1; refreshIcons()"
-                                    :class="filterType ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800'"
-                                    class="min-w-[165px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none">
+                            <select name="type"
+                                    @change="submitProductFilter()"
+                                    class="min-w-[155px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none {{ $filterType !== '' ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800' }}">
                                 <option value="">-- Semua Tipe --</option>
                                 @foreach($productTypes as $pt)
-                                    <option value="{{ $pt->code }}">{{ $pt->name }} ({{ $pt->code }})</option>
+                                    <option value="{{ $pt->code }}" {{ $filterType === $pt->code ? 'selected' : '' }}>{{ $pt->name }} ({{ $pt->code }})</option>
                                 @endforeach
                             </select>
                             <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
@@ -145,13 +153,12 @@
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-600">
                                 <i data-lucide="handshake" class="w-3.5 h-3.5"></i>
                             </div>
-                            <select x-model="filterConsignment"
-                                    @change="productPage = 1; refreshIcons()"
-                                    :class="filterConsignment !== 'ALL' ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800'"
-                                    class="min-w-[165px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none">
-                                <option value="ALL">-- Konsinyasi: Semua --</option>
-                                <option value="1">Konsinyasi (Ya)</option>
-                                <option value="0">Non-Konsinyasi</option>
+                            <select name="consignment"
+                                    @change="submitProductFilter()"
+                                    class="min-w-[155px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none {{ $filterConsignment !== 'ALL' ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800' }}">
+                                <option value="ALL" {{ $filterConsignment === 'ALL' ? 'selected' : '' }}>-- Konsinyasi: Semua --</option>
+                                <option value="1" {{ $filterConsignment === '1' ? 'selected' : '' }}>Konsinyasi (Ya)</option>
+                                <option value="0" {{ $filterConsignment === '0' ? 'selected' : '' }}>Non-Konsinyasi</option>
                             </select>
                             <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
                                 <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
@@ -159,18 +166,17 @@
                         </div>
 
                         @if($iccidEnabled)
-                            <!-- Tracking Method (Hanya muncul jika ERP_ENABLE_ICCID=true) -->
+                            <!-- Tracking Method -->
                             <div class="relative inline-flex items-center">
                                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-purple-600">
                                     <i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i>
                                 </div>
-                                <select x-model="filterTracking"
-                                        @change="productPage = 1; refreshIcons()"
-                                        :class="filterTracking !== 'ALL' ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800'"
-                                        class="min-w-[165px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none">
-                                    <option value="ALL">-- Semua Tracking --</option>
-                                    <option value="QUANTITY">Quantity Based</option>
-                                    <option value="ICCID">ICCID Based</option>
+                                <select name="tracking"
+                                        @change="submitProductFilter()"
+                                        class="min-w-[155px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none {{ $filterTracking !== 'ALL' ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800' }}">
+                                    <option value="ALL" {{ $filterTracking === 'ALL' ? 'selected' : '' }}>-- Semua Tracking --</option>
+                                    <option value="QUANTITY" {{ $filterTracking === 'QUANTITY' ? 'selected' : '' }}>Quantity Based</option>
+                                    <option value="ICCID" {{ $filterTracking === 'ICCID' ? 'selected' : '' }}>ICCID Based</option>
                                 </select>
                                 <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
                                     <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
@@ -179,18 +185,17 @@
                         @endif
 
                         <!-- Filter Cluster -->
-                        <div class="relative">
+                        <div class="relative inline-flex items-center">
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                                 <i data-lucide="network" class="w-3.5 h-3.5"></i>
                             </div>
-                            <select x-model="filterCluster"
-                                    @change="productPage = 1"
-                                    :class="filterCluster ? 'border-rose-300 bg-rose-50/70 text-rose-800' : 'border-slate-200 bg-white text-slate-700'"
-                                    class="min-w-[165px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none">
+                            <select name="cluster_id"
+                                    @change="submitProductFilter()"
+                                    class="min-w-[155px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none {{ $filterCluster !== '' ? 'border-rose-300 bg-rose-50/70 text-rose-800' : 'border-slate-200 bg-white text-slate-700' }}">
                                 <option value="">-- Semua Cluster --</option>
-                                <option value="GLOBAL">Global (Semua Cluster)</option>
+                                <option value="GLOBAL" {{ $filterCluster === 'GLOBAL' ? 'selected' : '' }}>Global (Semua Cluster)</option>
                                 @foreach($clusters as $cl)
-                                    <option value="{{ $cl->id }}">{{ $cl->name }}</option>
+                                    <option value="{{ $cl->id }}" {{ (string) $filterCluster === (string) $cl->id ? 'selected' : '' }}>{{ $cl->name }}</option>
                                 @endforeach
                             </select>
                             <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
@@ -198,32 +203,56 @@
                             </div>
                         </div>
 
-                        <!-- Search -->
-                        <x-search-input model="searchProduct" placeholder="Cari SKU, nama, kode Telkomsel, denom..." width="w-full sm:w-64" accent="rose" />
+                        <!-- Search (Tunggu tekan Enter atau klik tombol Cari) -->
+                        <div class="relative flex items-center gap-1.5 w-full sm:w-auto">
+                            <div class="relative flex-1 sm:w-64">
+                                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                                    <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                                </div>
+                                <input type="text"
+                                       name="search"
+                                       value="{{ $search }}"
+                                       placeholder="Cari SKU / nama lalu tekan Enter..."
+                                       class="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500">
+                            </div>
+                            <button type="submit"
+                                    class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer shrink-0">
+                                <i data-lucide="search" class="w-3.5 h-3.5 text-emerald-400"></i>
+                                <span>Cari</span>
+                            </button>
+                        </div>
 
                         <!-- Reset -->
-                        <button type="button"
-                                x-show="filterType || filterCluster || filterConsignment !== 'ALL' || filterTracking !== 'ALL' || searchProduct"
-                                x-cloak
-                                @click="resetProductFilter()"
-                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-600 text-xs font-bold transition-all cursor-pointer">
-                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                            <span>Reset</span>
-                        </button>
+                        @if($hasActiveProductFilter)
+                            <a href="{{ route('master.products', ['per_page' => $perPage]) }}"
+                               @click="isLoadingProducts = true"
+                               class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-600 text-xs font-bold transition-all cursor-pointer">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                <span>Reset</span>
+                            </a>
+                        @endif
                     </div>
 
                     <div class="flex items-center gap-2 text-xs font-medium text-slate-500 shrink-0">
-                        <span>Menampilkan:</span>
+                        <span>Total:</span>
                         <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-800 shadow-2xs">
-                            <strong class="text-rose-600" x-text="filteredProducts.length"></strong>
-                            <span class="text-slate-400 font-normal"> / <span x-text="allProducts.length"></span> data</span>
+                            <strong class="text-rose-600">{{ number_format($products->total()) }}</strong>
+                            <span class="text-slate-400 font-normal"> / {{ number_format($totalProductsCount) }} produk</span>
                         </span>
                     </div>
                 </div>
-            </div>
+            </form>
 
-            <!-- Table Products -->
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <!-- Table Products (Server-Side + Loading Overlay) -->
+            <div class="relative bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <!-- Loading Overlay saat pindah halaman / cari / filter -->
+                <div x-show="isLoadingProducts"
+                     x-cloak
+                     x-transition.opacity
+                     class="absolute inset-0 z-20 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2">
+                    <div class="w-9 h-9 rounded-full border-3 border-rose-200 border-t-[#8A1538] animate-spin"></div>
+                    <span class="text-xs font-extrabold text-slate-700">Memuat data produk...</span>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
@@ -241,8 +270,8 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
-                            @foreach($products as $prod)
-                                <tr x-show="paginatedProductIds.includes({{ $prod->id }})" class="hover:bg-slate-50/70 transition-colors">
+                            @forelse($products as $prod)
+                                <tr class="hover:bg-slate-50/70 transition-colors">
                                     <td class="py-3.5 px-4">
                                         <span class="font-extrabold text-slate-900 block text-xs">{{ $prod->name }}</span>
                                         <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
@@ -307,7 +336,7 @@
                                     <td class="py-3.5 px-4 text-center">
                                         @can('master.edit')
                                         <button type="button"
-                                                @click="openProductModal({{ json_encode($prod) }})"
+                                                @click.stop="openProductModal(@js($prod))"
                                                 class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-bold transition-all cursor-pointer">
                                             Edit
                                         </button>
@@ -316,45 +345,89 @@
                                         @endcan
                                     </td>
                                 </tr>
-                            @endforeach
-                            <tr x-show="filteredProducts.length === 0" x-cloak>
-                                <td colspan="{{ $iccidEnabled ? 8 : 7 }}" class="py-8 text-center text-slate-400">
-                                    Tidak ada data produk yang sesuai filter/pencarian.
-                                </td>
-                            </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="{{ $iccidEnabled ? 8 : 7 }}" class="py-10 text-center text-slate-400">
+                                        Tidak ada data produk yang sesuai filter/pencarian.
+                                    </td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
 
-                <!-- Pagination Bar Produk -->
+                <!-- Pagination Bar Produk (Server-Side) -->
+                @php
+                    $curPage = $products->currentPage();
+                    $lastPage = $products->lastPage();
+                    $pageWindowStart = max(1, $curPage - 2);
+                    $pageWindowEnd = min($lastPage, $curPage + 2);
+                @endphp
                 <div class="p-4 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
                         <div>
-                            Menampilkan <strong class="text-slate-800" x-text="productPaginationStart"></strong> - <strong class="text-slate-800" x-text="productPaginationEnd"></strong> dari <strong class="text-slate-800" x-text="filteredProducts.length"></strong> data Produk
+                            Menampilkan <strong class="text-slate-800">{{ $products->firstItem() ?? 0 }}</strong> - <strong class="text-slate-800">{{ $products->lastItem() ?? 0 }}</strong> dari <strong class="text-slate-800">{{ number_format($products->total()) }}</strong> data Produk
                         </div>
                         <span class="text-slate-300">|</span>
                         <label class="flex items-center gap-1.5 text-xs">
                             <span>Baris:</span>
-                            <select x-model="productPerPage" @change="productPage = 1; refreshIcons()" class="border border-slate-200 rounded-lg px-2 py-1 bg-white text-xs font-semibold text-slate-700 cursor-pointer">
-                                <option value="10">10</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="ALL">Semua</option>
+                            <select @change="changePerPage($event.target.value)" class="border border-slate-200 rounded-lg px-2 py-1 bg-white text-xs font-semibold text-slate-700 cursor-pointer">
+                                @foreach([10, 15, 25, 50, 100] as $ppOpt)
+                                    <option value="{{ $ppOpt }}" {{ $perPage === $ppOpt ? 'selected' : '' }}>{{ $ppOpt }}</option>
+                                @endforeach
                             </select>
                         </label>
                     </div>
 
-                    <div class="flex items-center gap-1" x-show="totalProductPages > 1">
-                        <button type="button" @click="productPage = Math.max(1, productPage - 1); refreshIcons()" :disabled="productPage === 1" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 text-xs font-bold flex items-center gap-1 cursor-pointer">
-                            <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> Prev
-                        </button>
-                        <template x-for="(p, idx) in displayedProductPages" :key="idx">
-                            <button type="button" @click="if (p !== '...') { productPage = p; refreshIcons(); }" :disabled="p === '...'" :class="productPage === p ? 'bg-rose-600 text-white font-extrabold border-rose-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'" class="min-w-[30px] h-7 px-1.5 rounded-lg border text-xs flex items-center justify-center cursor-pointer" x-text="p"></button>
-                        </template>
-                        <button type="button" @click="productPage = Math.min(totalProductPages, productPage + 1); refreshIcons()" :disabled="productPage === totalProductPages" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 text-xs font-bold flex items-center gap-1 cursor-pointer">
-                            Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
-                        </button>
-                    </div>
+                    @if($lastPage > 1)
+                        <div class="flex flex-wrap items-center gap-1">
+                            @if($products->onFirstPage())
+                                <span class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 opacity-50 text-xs font-bold flex items-center gap-1">
+                                    <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> Prev
+                                </span>
+                            @else
+                                <a href="{{ $products->previousPageUrl() }}"
+                                   @click="isLoadingProducts = true"
+                                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-bold flex items-center gap-1">
+                                    <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> Prev
+                                </a>
+                            @endif
+
+                            @if($pageWindowStart > 1)
+                                <a href="{{ $products->url(1) }}" @click="isLoadingProducts = true" class="min-w-[30px] h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold flex items-center justify-center">1</a>
+                                @if($pageWindowStart > 2)
+                                    <span class="px-1 text-slate-400">...</span>
+                                @endif
+                            @endif
+
+                            @for($p = $pageWindowStart; $p <= $pageWindowEnd; $p++)
+                                @if($p === $curPage)
+                                    <span class="min-w-[30px] h-7 px-1.5 rounded-lg border border-rose-600 bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center">{{ $p }}</span>
+                                @else
+                                    <a href="{{ $products->url($p) }}" @click="isLoadingProducts = true" class="min-w-[30px] h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold flex items-center justify-center">{{ $p }}</a>
+                                @endif
+                            @endfor
+
+                            @if($pageWindowEnd < $lastPage)
+                                @if($pageWindowEnd < $lastPage - 1)
+                                    <span class="px-1 text-slate-400">...</span>
+                                @endif
+                                <a href="{{ $products->url($lastPage) }}" @click="isLoadingProducts = true" class="min-w-[30px] h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold flex items-center justify-center">{{ $lastPage }}</a>
+                            @endif
+
+                            @if($products->hasMorePages())
+                                <a href="{{ $products->nextPageUrl() }}"
+                                   @click="isLoadingProducts = true"
+                                   class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-bold flex items-center gap-1">
+                                    Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                                </a>
+                            @else
+                                <span class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 opacity-50 text-xs font-bold flex items-center gap-1">
+                                    Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                                </span>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -746,7 +819,7 @@
                             <label class="block text-xs font-bold text-slate-700 mb-1">Produk <span class="text-rose-500">*</span></label>
                             <select name="product_id" x-model="priceForm.product_id" @change="autoFillDefaultPrice()" required class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                                 <option value="">-- Pilih Produk --</option>
-                                @foreach($products as $prod)
+                                @foreach($priceModalProducts as $prod)
                                     <option value="{{ $prod->id }}">[{{ $prod->sku }}] {{ $prod->name }}</option>
                                 @endforeach
                             </select>
@@ -822,19 +895,10 @@
         function productMasterApp() {
             return {
                 activeTab: 'products',
-                allProducts: @json($products),
+                isLoadingProducts: false,
                 allPrices: @json($productPrices),
                 allClusters: @json($clusters),
                 allTaps: @json($taps),
-
-                // Filter Tab 1: Products
-                filterType: '',
-                filterCluster: '',
-                filterConsignment: 'ALL',
-                filterTracking: 'ALL',
-                searchProduct: '',
-                productPage: 1,
-                productPerPage: '10',
 
                 // Filter Tab 2: Types
                 searchType: '',
@@ -867,83 +931,21 @@
                     if (params.has('tab') && ['products', 'types', 'prices'].includes(params.get('tab'))) {
                         this.activeTab = params.get('tab');
                     }
-                    this.$watch('searchProduct', () => { this.productPage = 1; this.refreshIcons(); });
                     this.$watch('activeTab', () => this.refreshIcons());
                     this.refreshIcons();
                 },
 
-                // Tab 1 Filtering & Pagination
-                isProductVisible(p) {
-                    if (this.filterType && p.category_code !== this.filterType && p.type !== this.filterType) return false;
-                    if (this.filterCluster) {
-                        if (this.filterCluster === 'GLOBAL') {
-                            if (p.cluster_id !== null && p.cluster_id !== '' && p.cluster_id !== undefined) return false;
-                        } else if (String(p.cluster_id || '') !== String(this.filterCluster)) {
-                            return false;
-                        }
-                    }
-                    if (this.filterConsignment !== 'ALL' && Number(Boolean(p.is_consignment)) !== Number(this.filterConsignment)) return false;
-                    if (this.filterTracking !== 'ALL' && p.tracking_method !== this.filterTracking) return false;
-                    if (this.searchProduct) {
-                        const q = this.searchProduct.toLowerCase();
-                        const match = (p.name && p.name.toLowerCase().includes(q)) ||
-                                      (p.sku && p.sku.toLowerCase().includes(q)) ||
-                                      (p.item_code_telkomsel && p.item_code_telkomsel.toLowerCase().includes(q)) ||
-                                      (p.denom && p.denom.toLowerCase().includes(q)) ||
-                                      (p.cluster_name && p.cluster_name.toLowerCase().includes(q)) ||
-                                      (p.category_name && p.category_name.toLowerCase().includes(q));
-                        if (!match) return false;
-                    }
-                    return true;
+                submitProductFilter() {
+                    this.isLoadingProducts = true;
+                    this.$refs.productFilterForm.submit();
                 },
 
-                get filteredProducts() {
-                    return this.allProducts.filter(p => this.isProductVisible(p));
-                },
-
-                get totalProductPages() {
-                    if (this.productPerPage === 'ALL') return 1;
-                    const perPage = parseInt(this.productPerPage, 10) || 10;
-                    return Math.max(1, Math.ceil(this.filteredProducts.length / perPage));
-                },
-
-                get paginatedProductIds() {
-                    if (this.productPerPage === 'ALL') return this.filteredProducts.map(p => p.id);
-                    const perPage = parseInt(this.productPerPage, 10) || 10;
-                    const start = (this.productPage - 1) * perPage;
-                    return this.filteredProducts.slice(start, start + perPage).map(p => p.id);
-                },
-
-                get productPaginationStart() {
-                    if (this.filteredProducts.length === 0) return 0;
-                    if (this.productPerPage === 'ALL') return 1;
-                    const perPage = parseInt(this.productPerPage, 10) || 10;
-                    return (this.productPage - 1) * perPage + 1;
-                },
-
-                get productPaginationEnd() {
-                    if (this.productPerPage === 'ALL') return this.filteredProducts.length;
-                    const perPage = parseInt(this.productPerPage, 10) || 10;
-                    return Math.min(this.productPage * perPage, this.filteredProducts.length);
-                },
-
-                get displayedProductPages() {
-                    const current = this.productPage;
-                    const total = this.totalProductPages;
-                    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-                    if (current <= 4) return [1, 2, 3, 4, 5, '...', total];
-                    if (current >= total - 3) return [1, '...', total - 4, total - 3, total - 2, total - 1, total];
-                    return [1, '...', current - 1, current, current + 1, '...', total];
-                },
-
-                resetProductFilter() {
-                    this.filterType = '';
-                    this.filterCluster = '';
-                    this.filterConsignment = 'ALL';
-                    this.filterTracking = 'ALL';
-                    this.searchProduct = '';
-                    this.productPage = 1;
-                    this.refreshIcons();
+                changePerPage(val) {
+                    this.isLoadingProducts = true;
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('per_page', val);
+                    url.searchParams.delete('page');
+                    window.location.href = url.toString();
                 },
 
                 // Tab 2 Filtering

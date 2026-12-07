@@ -147,14 +147,36 @@ class MasterController extends Controller
             ->with('success', 'Data gudang ' . $request->name . ' berhasil diperbarui!');
     }
 
-    public function products()
+    public function products(Request $request)
     {
         $iccidEnabled = (bool) config('erp.enable_iccid', false);
         $scope = TerritoryScope::for();
         $hasClusterCol = \Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id');
 
+        $filterType = trim((string) $request->query('type', ''));
+        $filterCluster = trim((string) $request->query('cluster_id', ''));
+        $filterConsignment = (string) $request->query('consignment', 'ALL');
+        $filterTracking = (string) $request->query('tracking', 'ALL');
+        $search = trim((string) $request->query('search', ''));
+        $perPageRaw = (int) $request->query('per_page', 15);
+        $perPage = in_array($perPageRaw, [10, 15, 25, 50, 100], true) ? $perPageRaw : 15;
+
+        $baseProductScope = function ($q) use ($hasClusterCol, $scope) {
+            if ($hasClusterCol && !$scope['is_full_access']) {
+                $q->where(function ($sub) use ($scope) {
+                    $sub->whereNull('products.cluster_id');
+                    if (!empty($scope['cluster_ids'])) {
+                        $sub->orWhereIn('products.cluster_id', $scope['cluster_ids']);
+                    }
+                });
+            }
+        };
+
+        $totalProductsCount = DB::table('products')->where($baseProductScope)->count();
+
         $productQuery = DB::table('products')
-            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id');
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->where($baseProductScope);
 
         if ($hasClusterCol) {
             $productQuery->leftJoin('clusters', 'products.cluster_id', '=', 'clusters.id')
@@ -164,15 +186,6 @@ class MasterController extends Controller
                     'product_categories.code as category_code',
                     'clusters.name as cluster_name'
                 );
-
-            if (!$scope['is_full_access']) {
-                $productQuery->where(function ($q) use ($scope) {
-                    $q->whereNull('products.cluster_id');
-                    if (!empty($scope['cluster_ids'])) {
-                        $q->orWhereIn('products.cluster_id', $scope['cluster_ids']);
-                    }
-                });
-            }
         } else {
             $productQuery->select(
                 'products.*',
@@ -182,7 +195,55 @@ class MasterController extends Controller
             );
         }
 
-        $products = $productQuery->orderBy('products.id', 'desc')->get();
+        if ($filterType !== '') {
+            $productQuery->where(function ($q) use ($filterType) {
+                $q->where('product_categories.code', $filterType)
+                    ->orWhere('products.type', $filterType);
+            });
+        }
+
+        if ($hasClusterCol && $filterCluster !== '') {
+            if ($filterCluster === 'GLOBAL') {
+                $productQuery->whereNull('products.cluster_id');
+            } else {
+                $productQuery->where('products.cluster_id', (int) $filterCluster);
+            }
+        }
+
+        if ($filterConsignment === '1' || $filterConsignment === '0') {
+            $productQuery->where('products.is_consignment', (int) $filterConsignment);
+        }
+
+        if ($iccidEnabled && in_array($filterTracking, ['QUANTITY', 'ICCID'], true)) {
+            $productQuery->where('products.tracking_method', $filterTracking);
+        }
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $productQuery->where(function ($q) use ($like, $hasClusterCol) {
+                $q->where('products.name', 'like', $like)
+                    ->orWhere('products.sku', 'like', $like)
+                    ->orWhere('products.item_code_telkomsel', 'like', $like)
+                    ->orWhere('products.denom', 'like', $like)
+                    ->orWhere('product_categories.name', 'like', $like);
+                if ($hasClusterCol) {
+                    $q->orWhere('clusters.name', 'like', $like);
+                }
+            });
+        }
+
+        $products = $productQuery
+            ->orderBy('products.id', 'desc')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        // Daftar ringan produk aktif untuk dropdown modal Harga Wilayah (Tab 3)
+        $priceModalProducts = DB::table('products')
+            ->where('products.status', 'ACTIVE')
+            ->where($baseProductScope)
+            ->select('products.id', 'products.sku', 'products.name')
+            ->orderBy('products.name')
+            ->get();
 
         $productTypes = DB::table('product_categories')
             ->leftJoin('products', 'product_categories.id', '=', 'products.category_id')
@@ -269,12 +330,20 @@ class MasterController extends Controller
 
         return view('master.products', compact(
             'products',
+            'totalProductsCount',
+            'priceModalProducts',
             'productTypes',
             'productPrices',
             'areas',
             'clusters',
             'taps',
-            'iccidEnabled'
+            'iccidEnabled',
+            'filterType',
+            'filterCluster',
+            'filterConsignment',
+            'filterTracking',
+            'search',
+            'perPage'
         ));
     }
 
