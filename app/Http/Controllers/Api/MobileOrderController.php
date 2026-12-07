@@ -812,17 +812,21 @@ class MobileOrderController extends Controller
         $credit = CustomerCreditService::getCreditSummary((int) $customer->id);
         $todayStr = Carbon::today()->toDateString();
 
-        // Ambil stok aktif (> 0) khusus dari gudang milik sales yang login
+        // Ambil master tipe produk aktif dari /master/products (product_categories)
+        $masterCategories = Schema::hasTable('product_categories')
+            ? DB::table('product_categories')
+                ->where('status', 'ACTIVE')
+                ->orderBy('id')
+                ->get()
+            : collect();
+
+        // Ambil semua stok (> 0) dari gudang milik sales yang login (termasuk yang expired agar tampil di tab Expired)
         $stockRows = DB::table('stock_balances')
             ->join('products', 'stock_balances.product_id', '=', 'products.id')
             ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
             ->where('stock_balances.warehouse_id', $warehouse->id)
             ->where('stock_balances.quantity', '>', 0)
             ->where('products.status', 'ACTIVE')
-            ->where(function ($q) use ($todayStr) {
-                $q->whereNull('products.expired_date')
-                  ->orWhere('products.expired_date', '>=', $todayStr);
-            })
             ->select(
                 'products.id',
                 'products.sku',
@@ -831,6 +835,7 @@ class MobileOrderController extends Controller
                 'products.type as raw_type',
                 'products.category_id',
                 'products.uom',
+                'products.expired_date',
                 'products.selling_price as default_selling_price',
                 'product_categories.code as category_code',
                 'product_categories.name as category_name',
@@ -843,8 +848,23 @@ class MobileOrderController extends Controller
             ? DB::table('product_prices')->where('status', 'ACTIVE')->get()
             : collect();
 
+        $productTypesMap = [];
+        foreach ($masterCategories as $idx => $catRow) {
+            $tInfo = $this->resolveDynamicProductType(
+                (int) $catRow->id,
+                (string) ($catRow->code ?? ''),
+                (string) ($catRow->name ?? ''),
+                ''
+            );
+            $productTypesMap[$tInfo['key']] = [
+                'key' => $tInfo['key'],
+                'label' => $tInfo['label'],
+                'order' => $idx + 1,
+            ];
+        }
+
         $normalPriceByProduct = [];
-        $productsPayload = $stockRows->map(function ($p) use ($allActivePrices, $territory, &$normalPriceByProduct) {
+        $productsPayload = $stockRows->map(function ($p) use ($allActivePrices, $territory, $todayStr, &$normalPriceByProduct, &$productTypesMap) {
             $pid = (int) $p->id;
             $normalPrice = $this->resolveMasterUnitPrice(
                 $pid,
@@ -854,11 +874,22 @@ class MobileOrderController extends Controller
             );
             $normalPriceByProduct[$pid] = $normalPrice;
 
-            $typeInfo = $this->normalizeProductType(
-                (string) ($p->raw_type ?? ''),
+            $typeInfo = $this->resolveDynamicProductType(
+                $p->category_id !== null ? (int) $p->category_id : null,
                 (string) ($p->category_code ?? ''),
-                (string) ($p->category_name ?? '')
+                (string) ($p->category_name ?? ''),
+                (string) ($p->raw_type ?? '')
             );
+
+            if (!isset($productTypesMap[$typeInfo['key']])) {
+                $productTypesMap[$typeInfo['key']] = [
+                    'key' => $typeInfo['key'],
+                    'label' => $typeInfo['label'],
+                    'order' => count($productTypesMap) + 100,
+                ];
+            }
+
+            $isExpired = !empty($p->expired_date) && $p->expired_date < $todayStr;
 
             return [
                 'id' => $pid,
@@ -868,14 +899,22 @@ class MobileOrderController extends Controller
                 'uom' => (string) ($p->uom ?: 'PCS'),
                 'type_key' => $typeInfo['key'],
                 'type_label' => $typeInfo['label'],
-                'type_order' => $typeInfo['order'],
+                'type_order' => $productTypesMap[$typeInfo['key']]['order'] ?? $typeInfo['order'],
                 'available_qty' => (int) $p->available_qty,
                 'normal_price' => (int) round($normalPrice),
+                'is_expired' => $isExpired,
+                'expired_date' => $p->expired_date ? (string) $p->expired_date : null,
             ];
         })->sortBy([
+            ['is_expired', 'asc'],
             ['type_order', 'asc'],
             ['name', 'asc'],
         ])->values()->all();
+
+        $productTypesPayload = collect($productTypesMap)
+            ->sortBy('order')
+            ->values()
+            ->all();
 
         // Ambil Program Event aktif yang sesuai wilayah sales & berlaku hari ini
         $programsPayload = $this->getApplicableProgramsPayload($territory, $todayStr, $normalPriceByProduct);
@@ -901,6 +940,7 @@ class MobileOrderController extends Controller
                     'is_eligible' => (bool) ($credit['is_eligible'] ?? false),
                     'reason' => (string) ($credit['reason'] ?? ''),
                 ],
+                'product_types' => $productTypesPayload,
                 'products' => $productsPayload,
                 'programs' => $programsPayload,
             ],
@@ -1106,10 +1146,11 @@ class MobileOrderController extends Controller
                 $grandTotal += $lineSubtotal;
                 $totalQtyAll += $qty;
 
-                $typeInfo = $this->normalizeProductType(
-                    (string) ($prod->type ?? ''),
+                $typeInfo = $this->resolveDynamicProductType(
+                    $prod->category_id !== null ? (int) $prod->category_id : null,
                     (string) ($prod->category_code ?? ''),
-                    (string) ($prod->category_name ?? '')
+                    (string) ($prod->category_name ?? ''),
+                    (string) ($prod->type ?? '')
                 );
 
                 $preparedItems[] = [
@@ -1564,6 +1605,30 @@ class MobileOrderController extends Controller
                     });
                 }
             });
+    }
+
+    private function resolveDynamicProductType(?int $categoryId, string $catCode, string $catName, string $rawType): array
+    {
+        $cleanName = trim($catName);
+        $cleanCode = strtoupper(trim($catCode));
+        if ($categoryId !== null && $categoryId > 0 && ($cleanName !== '' || $cleanCode !== '')) {
+            $key = $cleanCode !== ''
+                ? (preg_replace('/[^A-Za-z0-9_-]+/', '_', $cleanCode) ?: ('CAT_' . $categoryId))
+                : ('CAT_' . $categoryId);
+            return [
+                'key' => $key,
+                'label' => $cleanName !== '' ? $cleanName : $cleanCode,
+                'order' => $categoryId,
+            ];
+        }
+
+        $fallbackLabel = trim($rawType) !== '' ? trim($rawType) : 'Lainnya';
+        $fallbackKey = strtoupper(preg_replace('/[^A-Za-z0-9]+/', '_', $fallbackLabel)) ?: 'OTHER';
+        return [
+            'key' => $fallbackKey,
+            'label' => $fallbackLabel,
+            'order' => 900,
+        ];
     }
 
     private function normalizeProductType(string $rawType, string $catCode, string $catName): array
