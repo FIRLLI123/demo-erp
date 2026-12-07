@@ -14,8 +14,24 @@
                 </h2>
             </div>
 
-            @can('master.create')
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <a x-show="activeTab === 'items'" x-cloak
+                   :href="'{{ route('master.programs.template') }}' + (selectedProgramId ? '?program_id=' + selectedProgramId : '')"
+                   class="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+                    <span>Download Template (2 Sheet)</span>
+                </a>
+
+                @can('master.create')
+                <button type="button"
+                        x-show="activeTab === 'items'" x-cloak
+                        @click="openUploadModal()"
+                        :disabled="!selectedProgramId"
+                        class="px-3.5 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
+                    <i data-lucide="file-up" class="w-4 h-4 text-emerald-200"></i>
+                    <span>Upload Excel Item</span>
+                </button>
+
                 <button type="button"
                         x-show="activeTab === 'programs'"
                         @click="openProgramModal()"
@@ -32,8 +48,8 @@
                     <i data-lucide="plus" class="w-4 h-4 text-emerald-400"></i>
                     <span>Tambah Item Program</span>
                 </button>
+                @endcan
             </div>
-            @endcan
         </div>
 
         <!-- Flash Messages -->
@@ -511,6 +527,149 @@
                 </div>
             </div>
         </template>
+
+        <!-- MODAL UPLOAD EXCEL ITEM PROGRAM (2 SHEET TEMPLATE) -->
+        <template x-if="showUploadModal">
+            <div @click.self="showUploadModal = false" class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+                    <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-sm">Upload Massal Item & Harga Program Event</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                Gunakan template 2 sheet: <strong>Sheet 1</strong> untuk format upload & <strong>Sheet 2</strong> referensi Master Item sesuai cluster Anda.
+                            </p>
+                        </div>
+                        <button type="button" @click="showUploadModal = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+                    </div>
+
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <input type="file"
+                                   accept=".xlsx,.xls,.csv"
+                                   @change="onUploadFileSelected($event)"
+                                   class="text-xs file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-800 cursor-pointer">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <a :href="'{{ route('master.programs.template') }}' + (selectedProgramId ? '?program_id=' + selectedProgramId : '')"
+                               class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5">
+                                <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-600"></i>
+                                <span>Unduh Template</span>
+                            </a>
+                            <button type="button"
+                                    @click="previewUpload()"
+                                    :disabled="!uploadFile || isPreviewingUpload"
+                                    class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer">
+                                <span x-text="isPreviewingUpload ? 'Memeriksa...' : 'Preview & Validasi'"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <template x-if="uploadError">
+                        <div class="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold" x-text="uploadError"></div>
+                    </template>
+
+                    <template x-if="uploadPreview">
+                        <div class="space-y-4">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                    <span class="text-[10px] font-bold text-slate-400 uppercase">Total Baris</span>
+                                    <p class="text-lg font-extrabold text-slate-900" x-text="uploadPreview.total_rows"></p>
+                                </div>
+                                <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                                    <span class="text-[10px] font-bold text-emerald-600 uppercase">Valid (Baru)</span>
+                                    <p class="text-lg font-extrabold text-emerald-800" x-text="uploadPreview.will_insert"></p>
+                                </div>
+                                <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                                    <span class="text-[10px] font-bold text-amber-600 uppercase">Valid (Update)</span>
+                                    <p class="text-lg font-extrabold text-amber-800" x-text="uploadPreview.will_update"></p>
+                                </div>
+                                <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                                    <span class="text-[10px] font-bold text-rose-600 uppercase">Ditolak / Error</span>
+                                    <p class="text-lg font-extrabold text-rose-800" x-text="uploadPreview.invalid_count"></p>
+                                </div>
+                            </div>
+
+                            <template x-if="uploadPreview.invalid_rows.length > 0">
+                                <div class="rounded-xl border border-rose-200 overflow-hidden">
+                                    <div class="px-3.5 py-2 bg-rose-50 text-rose-800 text-xs font-extrabold">
+                                        Baris Tidak Valid (Tidak Akan Disimpan)
+                                    </div>
+                                    <div class="max-h-40 overflow-y-auto">
+                                        <table class="w-full text-left text-[11px]">
+                                            <thead class="bg-slate-50 text-slate-600 font-bold border-b border-rose-100">
+                                                <tr>
+                                                    <th class="py-2 px-3">Baris</th>
+                                                    <th class="py-2 px-3">SKU</th>
+                                                    <th class="py-2 px-3">Alasan Error</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-rose-100">
+                                                <template x-for="inv in uploadPreview.invalid_rows" :key="inv.row">
+                                                    <tr>
+                                                        <td class="py-1.5 px-3 font-mono font-bold" x-text="'#' + inv.row"></td>
+                                                        <td class="py-1.5 px-3 font-mono" x-text="inv.sku || '-'"></td>
+                                                        <td class="py-1.5 px-3 text-rose-700 font-semibold" x-text="inv.reason"></td>
+                                                    </tr>
+                                                </template>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <template x-if="uploadPreview.valid_rows.length > 0">
+                                <div class="rounded-xl border border-emerald-200 overflow-hidden">
+                                    <div class="px-3.5 py-2 bg-emerald-50 text-emerald-800 text-xs font-extrabold">
+                                        Data Siap Disimpan (<span x-text="uploadPreview.valid_count"></span> item)
+                                    </div>
+                                    <div class="max-h-56 overflow-y-auto">
+                                        <table class="w-full text-left text-[11px]">
+                                            <thead class="bg-slate-50 text-slate-600 font-bold border-b border-emerald-100">
+                                                <tr>
+                                                    <th class="py-2 px-3">SKU & Produk</th>
+                                                    <th class="py-2 px-3">Mode</th>
+                                                    <th class="py-2 px-3 text-right">Nilai Harga</th>
+                                                    <th class="py-2 px-3 text-center">Min Qty</th>
+                                                    <th class="py-2 px-3 text-center">Aksi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-slate-100">
+                                                <template x-for="vr in uploadPreview.valid_rows" :key="vr.row">
+                                                    <tr>
+                                                        <td class="py-1.5 px-3">
+                                                            <span class="font-mono font-bold text-slate-800" x-text="vr.sku"></span>
+                                                            <span class="block text-slate-500" x-text="vr.product_name"></span>
+                                                        </td>
+                                                        <td class="py-1.5 px-3 font-mono text-[10px]" x-text="vr.price_mode"></td>
+                                                        <td class="py-1.5 px-3 text-right font-mono font-bold" x-text="'Rp ' + Number(vr.price_value).toLocaleString('id-ID')"></td>
+                                                        <td class="py-1.5 px-3 text-center font-mono" x-text="vr.min_qty"></td>
+                                                        <td class="py-1.5 px-3 text-center">
+                                                            <span class="px-2 py-0.5 rounded-full text-[9px] font-bold"
+                                                                  :class="vr.action === 'UPDATE' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'"
+                                                                  x-text="vr.action"></span>
+                                                        </td>
+                                                    </tr>
+                                                </template>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                                <button type="button" @click="showUploadModal = false" class="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">Batal</button>
+                                <button type="button"
+                                        @click="confirmUpload()"
+                                        :disabled="uploadPreview.valid_count === 0 || isConfirmingUpload"
+                                        class="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white font-bold rounded-xl text-xs cursor-pointer">
+                                    <span x-text="isConfirmingUpload ? 'Menyimpan...' : 'Simpan ' + uploadPreview.valid_count + ' Item Valid'"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
     </div>
 
     @push('scripts')
@@ -544,6 +703,14 @@
                 isItemEdit: false,
                 itemFormAction: '',
                 itemForm: {},
+
+                // Modal Upload Excel Item Program
+                showUploadModal: false,
+                uploadFile: null,
+                isPreviewingUpload: false,
+                isConfirmingUpload: false,
+                uploadPreview: null,
+                uploadError: '',
 
                 init() {
                     const params = new URLSearchParams(window.location.search);
@@ -654,6 +821,83 @@
                         };
                     }
                     this.showItemModal = true;
+                },
+
+                openUploadModal() {
+                    if (!this.selectedProgramId) return;
+                    this.uploadFile = null;
+                    this.uploadPreview = null;
+                    this.uploadError = '';
+                    this.isPreviewingUpload = false;
+                    this.isConfirmingUpload = false;
+                    this.showUploadModal = true;
+                    this.refreshIcons();
+                },
+
+                onUploadFileSelected(e) {
+                    this.uploadFile = e.target.files[0] || null;
+                    this.uploadPreview = null;
+                    this.uploadError = '';
+                },
+
+                async previewUpload() {
+                    if (!this.uploadFile || !this.selectedProgramId) return;
+                    this.isPreviewingUpload = true;
+                    this.uploadError = '';
+                    this.uploadPreview = null;
+                    try {
+                        const fd = new FormData();
+                        fd.append('program_id', this.selectedProgramId);
+                        fd.append('file', this.uploadFile);
+                        const res = await fetch('{{ route('master.program-items.preview-upload') }}', {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                                'Accept': 'application/json',
+                            },
+                            body: fd,
+                        });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            this.uploadError = data.message || 'Gagal memvalidasi file upload.';
+                        } else {
+                            this.uploadPreview = data;
+                        }
+                    } catch (err) {
+                        this.uploadError = 'Terjadi kesalahan jaringan saat membaca file.';
+                    } finally {
+                        this.isPreviewingUpload = false;
+                    }
+                },
+
+                async confirmUpload() {
+                    if (!this.uploadPreview || !this.uploadPreview.valid_rows?.length) return;
+                    this.isConfirmingUpload = true;
+                    this.uploadError = '';
+                    try {
+                        const res = await fetch('{{ route('master.program-items.confirm-upload') }}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                                'Accept': 'application/json',
+                            },
+                            body: JSON.stringify({
+                                program_id: this.selectedProgramId,
+                                rows: this.uploadPreview.valid_rows,
+                            }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            this.uploadError = data.message || 'Gagal menyimpan data upload.';
+                        } else {
+                            window.location.href = data.redirect_url || window.location.href;
+                        }
+                    } catch (err) {
+                        this.uploadError = 'Terjadi kesalahan jaringan saat menyimpan data.';
+                    } finally {
+                        this.isConfirmingUpload = false;
+                    }
                 },
 
                 refreshIcons() {

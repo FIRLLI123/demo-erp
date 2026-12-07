@@ -150,16 +150,39 @@ class MasterController extends Controller
     public function products()
     {
         $iccidEnabled = (bool) config('erp.enable_iccid', false);
+        $scope = TerritoryScope::for();
+        $hasClusterCol = \Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id');
 
-        $products = DB::table('products')
-            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
-            ->select(
+        $productQuery = DB::table('products')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id');
+
+        if ($hasClusterCol) {
+            $productQuery->leftJoin('clusters', 'products.cluster_id', '=', 'clusters.id')
+                ->select(
+                    'products.*',
+                    'product_categories.name as category_name',
+                    'product_categories.code as category_code',
+                    'clusters.name as cluster_name'
+                );
+
+            if (!$scope['is_full_access']) {
+                $productQuery->where(function ($q) use ($scope) {
+                    $q->whereNull('products.cluster_id');
+                    if (!empty($scope['cluster_ids'])) {
+                        $q->orWhereIn('products.cluster_id', $scope['cluster_ids']);
+                    }
+                });
+            }
+        } else {
+            $productQuery->select(
                 'products.*',
                 'product_categories.name as category_name',
-                'product_categories.code as category_code'
-            )
-            ->orderBy('products.id', 'desc')
-            ->get();
+                'product_categories.code as category_code',
+                DB::raw('NULL as cluster_name')
+            );
+        }
+
+        $products = $productQuery->orderBy('products.id', 'desc')->get();
 
         $productTypes = DB::table('product_categories')
             ->leftJoin('products', 'product_categories.id', '=', 'products.category_id')
@@ -178,8 +201,6 @@ class MasterController extends Controller
             )
             ->orderBy('product_categories.name')
             ->get();
-
-        $scope = TerritoryScope::for();
 
         $priceQuery = DB::table('product_prices')
             ->join('products', 'product_prices.product_id', '=', 'products.id')
@@ -266,6 +287,7 @@ class MasterController extends Controller
             'item_code_telkomsel' => 'nullable|string|max:100',
             'name' => 'required|string|max:180',
             'category_id' => 'nullable|exists:product_categories,id',
+            'cluster_id' => 'nullable|exists:clusters,id',
             'type' => 'nullable|string|max:50',
             'denom' => 'nullable|string|max:60',
             'description' => 'nullable|string|max:1000',
@@ -294,7 +316,11 @@ class MasterController extends Controller
             ? ($request->input('tracking_method', 'QUANTITY') ?: 'QUANTITY')
             : 'QUANTITY';
 
-        DB::table('products')->insert([
+        if ($request->filled('cluster_id') && !TerritoryScope::canAccessCluster((int) $request->cluster_id)) {
+            return redirect()->route('master.products')->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk Cluster tersebut.');
+        }
+
+        $insertData = [
             'category_id' => $request->category_id,
             'sku' => strtoupper(trim($request->sku)),
             'item_code_telkomsel' => $request->item_code_telkomsel,
@@ -317,7 +343,11 @@ class MasterController extends Controller
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id')) {
+            $insertData['cluster_id'] = $request->filled('cluster_id') ? (int) $request->cluster_id : null;
+        }
+        DB::table('products')->insert($insertData);
 
         return redirect()->route('master.products')->with('success', "Produk [{$request->sku}] {$request->name} berhasil ditambahkan.");
     }
@@ -331,6 +361,7 @@ class MasterController extends Controller
             'item_code_telkomsel' => 'nullable|string|max:100',
             'name' => 'required|string|max:180',
             'category_id' => 'nullable|exists:product_categories,id',
+            'cluster_id' => 'nullable|exists:clusters,id',
             'type' => 'nullable|string|max:50',
             'denom' => 'nullable|string|max:60',
             'description' => 'nullable|string|max:1000',
@@ -377,10 +408,18 @@ class MasterController extends Controller
             'updated_at' => now(),
         ];
 
+        if ($request->filled('cluster_id') && !TerritoryScope::canAccessCluster((int) $request->cluster_id)) {
+            return redirect()->route('master.products')->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk Cluster tersebut.');
+        }
+
         // Kunci ICCID jika feature flag OFF
         $updateData['tracking_method'] = $iccidEnabled
             ? ($request->input('tracking_method', 'QUANTITY') ?: 'QUANTITY')
             : 'QUANTITY';
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id')) {
+            $updateData['cluster_id'] = $request->filled('cluster_id') ? (int) $request->cluster_id : null;
+        }
 
         DB::table('products')->where('id', $id)->update($updateData);
 
@@ -657,7 +696,16 @@ class MasterController extends Controller
             $item->price_diff = $item->final_price - $normalPrice;
         }
 
-        $products = DB::table('products')->where('status', 'ACTIVE')->orderBy('name')->get();
+        $productQuery = DB::table('products')->where('products.status', 'ACTIVE');
+        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id') && !$scope['is_full_access']) {
+            $productQuery->where(function ($q) use ($scope) {
+                $q->whereNull('products.cluster_id');
+                if (!empty($scope['cluster_ids'])) {
+                    $q->orWhereIn('products.cluster_id', $scope['cluster_ids']);
+                }
+            });
+        }
+        $products = $productQuery->orderBy('products.name')->get();
         $areas = TerritoryScope::applyAreaScope(
             DB::table('areas')->where('status', 'ACTIVE')->orderBy('name'),
             'areas.id'
@@ -2966,5 +3014,339 @@ class MasterController extends Controller
         }
 
         return [];
+    }
+
+    /**
+     * Download Template Excel (2 Sheet) untuk Upload Item & Harga Program Event:
+     * - Sheet 1 ("Format Upload"): format isian SKU, Mode Harga, Nilai Harga, Min Qty, Catatan
+     * - Sheet 2 ("Master Item Cluster"): daftar master produk aktif sesuai hak akses cluster user
+     */
+    public function downloadProgramItemsTemplate(Request $request)
+    {
+        $scope = TerritoryScope::for();
+        $programId = $request->query('program_id');
+        $program = $programId ? DB::table('programs')->where('id', (int) $programId)->first() : null;
+        $hasClusterCol = \Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id');
+
+        $productQuery = DB::table('products')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->where('products.status', 'ACTIVE');
+
+        if ($hasClusterCol) {
+            $productQuery->leftJoin('clusters', 'products.cluster_id', '=', 'clusters.id')
+                ->select(
+                    'products.sku',
+                    'products.name',
+                    'products.type',
+                    'products.selling_price',
+                    'products.uom',
+                    'product_categories.name as category_name',
+                    'clusters.name as cluster_name'
+                );
+
+            if (!$scope['is_full_access']) {
+                $productQuery->where(function ($q) use ($scope) {
+                    $q->whereNull('products.cluster_id');
+                    if (!empty($scope['cluster_ids'])) {
+                        $q->orWhereIn('products.cluster_id', $scope['cluster_ids']);
+                    }
+                });
+            }
+
+            if ($program && !empty($program->cluster_id)) {
+                $productQuery->where(function ($q) use ($program) {
+                    $q->whereNull('products.cluster_id')
+                        ->orWhere('products.cluster_id', $program->cluster_id);
+                });
+            }
+        } else {
+            $productQuery->select(
+                'products.sku',
+                'products.name',
+                'products.type',
+                'products.selling_price',
+                'products.uom',
+                'product_categories.name as category_name',
+                DB::raw('NULL as cluster_name')
+            );
+        }
+
+        $masterProducts = $productQuery->orderBy('products.name')->get();
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+
+        // ===== SHEET 1: FORMAT UPLOAD =====
+        $sheet1 = $spreadsheet->getActiveSheet();
+        $sheet1->setTitle('Format Upload');
+
+        $headers1 = ['SKU_PRODUK', 'MODE_HARGA', 'NILAI_HARGA', 'MIN_QTY', 'CATATAN'];
+        foreach ($headers1 as $idx => $label) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet1->setCellValue($col . '1', $label);
+            $sheet1->getStyle($col . '1')->applyFromArray([
+                'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
+                'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '8A1538']],
+                'alignment' => [
+                    'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                    'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+                ],
+            ]);
+            $sheet1->getColumnDimension($col)->setAutoSize(true);
+        }
+        $sheet1->getRowDimension(1)->setRowHeight(26);
+
+        $sampleProduct = $masterProducts->first();
+        $sampleSku = $sampleProduct ? $sampleProduct->sku : 'SA-CONTOH-01';
+        $samplePrice = $sampleProduct ? max(0, (int) round((float) $sampleProduct->selling_price - 1000)) : 25000;
+        $sheet1->setCellValue('A2', $sampleSku);
+        $sheet1->setCellValue('B2', 'FIXED');
+        $sheet1->setCellValue('C2', $samplePrice);
+        $sheet1->setCellValue('D2', 1);
+        $sheet1->setCellValue('E2', 'Contoh baris (hapus atau ganti dengan SKU dari Sheet 2)');
+        $sheet1->getStyle('A2:E2')->getFill()
+            ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+            ->getStartColor()->setRGB('FFF7ED');
+
+        // ===== SHEET 2: MASTER ITEM BERDASARKAN CLUSTER USER =====
+        $sheet2 = $spreadsheet->createSheet();
+        $sheet2->setTitle('Master Item Cluster');
+
+        $headers2 = ['SKU_PRODUK', 'NAMA_PRODUK', 'KATEGORI', 'CLUSTER', 'HARGA_NORMAL', 'UOM'];
+        foreach ($headers2 as $idx => $label) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet2->setCellValue($col . '1', $label);
+            $sheet2->getStyle($col . '1')->applyFromArray([
+                'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
+                'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '1E293B']],
+                'alignment' => [
+                    'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                    'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+                ],
+            ]);
+            $sheet2->getColumnDimension($col)->setAutoSize(true);
+        }
+        $sheet2->getRowDimension(1)->setRowHeight(26);
+
+        $rowNum = 2;
+        foreach ($masterProducts as $mp) {
+            $sheet2->setCellValue('A' . $rowNum, $mp->sku);
+            $sheet2->setCellValue('B' . $rowNum, $mp->name);
+            $sheet2->setCellValue('C' . $rowNum, $mp->category_name ?: $mp->type);
+            $sheet2->setCellValue('D' . $rowNum, $mp->cluster_name ?: 'Global (Semua Cluster)');
+            $sheet2->setCellValue('E' . $rowNum, (float) $mp->selling_price);
+            $sheet2->setCellValue('F' . $rowNum, $mp->uom);
+            $rowNum++;
+        }
+
+        $spreadsheet->setActiveSheetIndex(0);
+        $fileName = 'Template_Item_Program_' . ($program ? preg_replace('/[^A-Za-z0-9_-]/', '_', $program->code) . '_' : '') . date('Ymd') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /**
+     * Preview & Validasi Upload Excel Item Program Event (membaca Sheet 1).
+     */
+    public function previewProgramItemsUpload(Request $request)
+    {
+        $request->validate([
+            'program_id' => 'required|exists:programs,id',
+            'file' => 'required|file|mimes:xlsx,xls,csv,txt|max:5120',
+        ]);
+
+        $programId = (int) $request->input('program_id');
+        $program = DB::table('programs')->where('id', $programId)->first();
+        if (!$program) {
+            return response()->json(['success' => false, 'message' => 'Program tidak ditemukan.'], 404);
+        }
+
+        $scope = TerritoryScope::for();
+        $hasClusterCol = \Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id');
+
+        $productQuery = DB::table('products')->where('status', 'ACTIVE');
+        if ($hasClusterCol && !$scope['is_full_access']) {
+            $productQuery->where(function ($q) use ($scope) {
+                $q->whereNull('cluster_id');
+                if (!empty($scope['cluster_ids'])) {
+                    $q->orWhereIn('cluster_id', $scope['cluster_ids']);
+                }
+            });
+        }
+        $allowedProducts = $productQuery->get()->keyBy(fn ($p) => strtoupper(trim((string) $p->sku)));
+
+        $existingItems = DB::table('program_items')
+            ->where('program_id', $programId)
+            ->pluck('id', 'product_id')
+            ->all();
+
+        $file = $request->file('file');
+        $ext = strtolower($file->getClientOriginalExtension());
+        $rawRows = [];
+
+        try {
+            if (in_array($ext, ['xlsx', 'xls'], true)) {
+                $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($file->getRealPath());
+                $reader->setReadDataOnly(true);
+                $spreadsheet = $reader->load($file->getRealPath());
+                $sheet = $spreadsheet->getSheet(0);
+                foreach ($sheet->toArray(null, true, true, false) as $row) {
+                    $rawRows[] = array_map(fn ($v) => trim((string) ($v ?? '')), is_array($row) ? $row : []);
+                }
+            } else {
+                $rawRows = $this->parseSpreadsheetFile($file->getRealPath(), $ext);
+            }
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal membaca file Excel: ' . $e->getMessage(),
+            ], 422);
+        }
+
+        $validRows = [];
+        $invalidRows = [];
+        $seenSkus = [];
+        $willInsert = 0;
+        $willUpdate = 0;
+
+        foreach ($rawRows as $idx => $cols) {
+            $rowNumber = $idx + 1;
+            $sku = strtoupper(trim((string) ($cols[0] ?? '')));
+            if ($rowNumber === 1 && in_array($sku, ['SKU_PRODUK', 'SKU', 'KODE_PRODUK'], true)) {
+                continue;
+            }
+            if ($sku === '' && trim((string) ($cols[2] ?? '')) === '') {
+                continue;
+            }
+
+            $modeRaw = strtoupper(trim((string) ($cols[1] ?? 'FIXED')));
+            if ($modeRaw === '') $modeRaw = 'FIXED';
+            $priceRaw = preg_replace('/[^0-9.]/', '', (string) ($cols[2] ?? ''));
+            $minQtyRaw = trim((string) ($cols[3] ?? '1'));
+            $notes = trim((string) ($cols[4] ?? ''));
+
+            $errors = [];
+            if ($sku === '') {
+                $errors[] = 'SKU kosong';
+            } elseif (!isset($allowedProducts[$sku])) {
+                $errors[] = 'SKU tidak ditemukan atau di luar cluster Anda';
+            }
+            if (!in_array($modeRaw, ['FIXED', 'DISCOUNT_NOMINAL', 'MARKUP_NOMINAL'], true)) {
+                $errors[] = "Mode harga '{$modeRaw}' tidak valid (pakai FIXED / DISCOUNT_NOMINAL / MARKUP_NOMINAL)";
+            }
+            if ($priceRaw === '' || !is_numeric($priceRaw) || (float) $priceRaw < 0) {
+                $errors[] = 'Nilai harga harus angka >= 0';
+            }
+            $minQty = ($minQtyRaw === '' ? 1 : (int) $minQtyRaw);
+            if ($minQty < 1) {
+                $errors[] = 'Min Qty minimal 1';
+            }
+            if ($sku !== '' && isset($seenSkus[$sku])) {
+                $errors[] = 'SKU duplikat di dalam file upload';
+            }
+
+            if (!empty($errors)) {
+                $invalidRows[] = [
+                    'row' => $rowNumber,
+                    'sku' => $sku,
+                    'price_mode' => $modeRaw,
+                    'price_value' => $priceRaw,
+                    'min_qty' => $minQtyRaw,
+                    'reason' => implode('; ', $errors),
+                ];
+                continue;
+            }
+
+            $seenSkus[$sku] = true;
+            $prod = $allowedProducts[$sku];
+            $isUpdate = isset($existingItems[$prod->id]);
+            if ($isUpdate) $willUpdate++; else $willInsert++;
+
+            $validRows[] = [
+                'row' => $rowNumber,
+                'product_id' => (int) $prod->id,
+                'sku' => $prod->sku,
+                'product_name' => $prod->name,
+                'normal_price' => (float) $prod->selling_price,
+                'price_mode' => $modeRaw,
+                'price_value' => (float) $priceRaw,
+                'min_qty' => $minQty,
+                'notes' => mb_substr($notes, 0, 255),
+                'action' => $isUpdate ? 'UPDATE' : 'INSERT',
+            ];
+        }
+
+        return response()->json([
+            'success' => true,
+            'program_id' => $programId,
+            'program_name' => $program->name,
+            'total_rows' => count($validRows) + count($invalidRows),
+            'valid_count' => count($validRows),
+            'invalid_count' => count($invalidRows),
+            'will_insert' => $willInsert,
+            'will_update' => $willUpdate,
+            'valid_rows' => $validRows,
+            'invalid_rows' => $invalidRows,
+        ]);
+    }
+
+    /**
+     * Konfirmasi Simpan Massal Item Program Event (Upsert).
+     */
+    public function confirmProgramItemsUpload(Request $request)
+    {
+        $request->validate([
+            'program_id' => 'required|exists:programs,id',
+            'rows' => 'required|array|min:1',
+            'rows.*.product_id' => 'required|exists:products,id',
+            'rows.*.price_mode' => 'required|in:FIXED,DISCOUNT_NOMINAL,MARKUP_NOMINAL',
+            'rows.*.price_value' => 'required|numeric|min:0',
+            'rows.*.min_qty' => 'nullable|integer|min:1',
+            'rows.*.notes' => 'nullable|string|max:255',
+        ]);
+
+        $programId = (int) $request->input('program_id');
+        $rows = $request->input('rows', []);
+        $inserted = 0;
+        $updated = 0;
+
+        DB::transaction(function () use ($programId, $rows, &$inserted, &$updated) {
+            foreach ($rows as $r) {
+                $productId = (int) $r['product_id'];
+                $existing = DB::table('program_items')
+                    ->where('program_id', $programId)
+                    ->where('product_id', $productId)
+                    ->first();
+
+                $payload = [
+                    'price_mode' => $r['price_mode'],
+                    'price_value' => (float) $r['price_value'],
+                    'min_qty' => max(1, (int) ($r['min_qty'] ?? 1)),
+                    'notes' => $r['notes'] ?? null,
+                    'updated_at' => now(),
+                ];
+
+                if ($existing) {
+                    DB::table('program_items')->where('id', $existing->id)->update($payload);
+                    $updated++;
+                } else {
+                    $payload['program_id'] = $programId;
+                    $payload['product_id'] = $productId;
+                    $payload['created_at'] = now();
+                    DB::table('program_items')->insert($payload);
+                    $inserted++;
+                }
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "Berhasil menyimpan {$inserted} item baru & memperbarui {$updated} item pada program event.",
+            'redirect_url' => route('master.programs', ['tab' => 'items', 'program_id' => $programId]),
+        ]);
     }
 }

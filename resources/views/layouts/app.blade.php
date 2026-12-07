@@ -727,13 +727,69 @@
                         </button>
                     </div>
 
-                    <!-- Logout Button -->
-                    <form method="POST" action="{{ route('logout') }}" class="hidden sm:block" data-no-loading>
-                        @csrf
-                        <button type="submit" title="Keluar dari Sistem (Logout)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 flex items-center justify-center text-slate-600 transition-colors cursor-pointer">
-                            <i data-lucide="log-out" class="w-4 h-4"></i>
+                    <!-- Profile Dropdown (Pojok Kanan Atas, Samping Lonceng) -->
+                    @php
+                        $navUser = auth()->user();
+                        $navInitials = collect(explode(' ', trim($navUser->name ?? 'US')))
+                            ->filter()
+                            ->take(2)
+                            ->map(fn ($w) => strtoupper(mb_substr($w, 0, 1)))
+                            ->implode('');
+                        $navRoleName = $navUser && $navUser->role_id
+                            ? (\Illuminate\Support\Facades\DB::table('roles')->where('id', $navUser->role_id)->value('name') ?? 'Staff')
+                            : 'Staff';
+                    @endphp
+                    <div class="relative" x-data="{ profileOpen: false }" @keydown.escape.window="profileOpen = false">
+                        <button type="button"
+                                @click="profileOpen = !profileOpen"
+                                title="Profil Akun & Pengaturan"
+                                class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8A1538] to-[#650D2B] hover:opacity-95 text-white flex items-center justify-center font-extrabold text-xs shadow-sm ring-2 ring-rose-100 transition-all cursor-pointer">
+                            {{ $navInitials ?: 'US' }}
                         </button>
-                    </form>
+
+                        <div x-show="profileOpen"
+                             x-cloak
+                             @click.outside="profileOpen = false"
+                             x-transition:enter="transition ease-out duration-150"
+                             x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                             x-transition:leave="transition ease-in duration-100"
+                             x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                             x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                             class="absolute right-0 mt-2.5 w-60 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-2 z-50 overflow-hidden">
+                            <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70">
+                                <p class="text-xs font-extrabold text-slate-900 truncate">{{ $navUser->name ?? 'Pengguna' }}</p>
+                                <p class="text-[11px] text-slate-500 truncate">{{ $navUser->email ?? '' }}</p>
+                                <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-[#8A1538] border border-rose-200/70">
+                                    {{ $navRoleName }}
+                                </span>
+                            </div>
+
+                            <div class="py-1">
+                                <a href="{{ route('profile.show') }}"
+                                   class="flex items-center gap-2.5 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-[#8A1538] transition">
+                                    <i data-lucide="user-circle-2" class="w-4 h-4 text-slate-400"></i>
+                                    <span>Lihat Profil</span>
+                                </a>
+                                <a href="{{ route('profile.show') }}#ganti-password"
+                                   class="flex items-center gap-2.5 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-[#8A1538] transition">
+                                    <i data-lucide="key-round" class="w-4 h-4 text-slate-400"></i>
+                                    <span>Ganti Password</span>
+                                </a>
+                            </div>
+
+                            <div class="border-t border-slate-100 pt-1">
+                                <form method="POST" action="{{ route('logout') }}" data-no-loading>
+                                    @csrf
+                                    <button type="submit"
+                                            class="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 transition cursor-pointer text-left">
+                                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                                        <span>Keluar (Logout)</span>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </header>
 

@@ -178,12 +178,32 @@
                             </div>
                         @endif
 
+                        <!-- Filter Cluster -->
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                                <i data-lucide="network" class="w-3.5 h-3.5"></i>
+                            </div>
+                            <select x-model="filterCluster"
+                                    @change="productPage = 1"
+                                    :class="filterCluster ? 'border-rose-300 bg-rose-50/70 text-rose-800' : 'border-slate-200 bg-white text-slate-700'"
+                                    class="min-w-[165px] text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none cursor-pointer appearance-none">
+                                <option value="">-- Semua Cluster --</option>
+                                <option value="GLOBAL">Global (Semua Cluster)</option>
+                                @foreach($clusters as $cl)
+                                    <option value="{{ $cl->id }}">{{ $cl->name }}</option>
+                                @endforeach
+                            </select>
+                            <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </div>
+                        </div>
+
                         <!-- Search -->
                         <x-search-input model="searchProduct" placeholder="Cari SKU, nama, kode Telkomsel, denom..." width="w-full sm:w-64" accent="rose" />
 
                         <!-- Reset -->
                         <button type="button"
-                                x-show="filterType || filterConsignment !== 'ALL' || filterTracking !== 'ALL' || searchProduct"
+                                x-show="filterType || filterCluster || filterConsignment !== 'ALL' || filterTracking !== 'ALL' || searchProduct"
                                 x-cloak
                                 @click="resetProductFilter()"
                                 class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-600 text-xs font-bold transition-all cursor-pointer">
@@ -209,6 +229,7 @@
                         <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                             <tr>
                                 <th class="py-3 px-4">SKU & Produk</th>
+                                <th class="py-3 px-4">Cluster</th>
                                 <th class="py-3 px-4">Tipe & Denom</th>
                                 @if($iccidEnabled)
                                     <th class="py-3 px-4 text-center">Tracking</th>
@@ -231,6 +252,18 @@
                                             @endif
                                             <span class="text-[10px] text-slate-400">UOM: {{ $prod->uom }}</span>
                                         </div>
+                                    </td>
+                                    <td class="py-3.5 px-4">
+                                        @if(!empty($prod->cluster_name))
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-50 text-[#8A1538] border border-rose-200">
+                                                <i data-lucide="network" class="w-3 h-3"></i>
+                                                {{ $prod->cluster_name }}
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+                                                Global
+                                            </span>
+                                        @endif
                                     </td>
                                     <td class="py-3.5 px-4">
                                         <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -285,7 +318,7 @@
                                 </tr>
                             @endforeach
                             <tr x-show="filteredProducts.length === 0" x-cloak>
-                                <td colspan="{{ $iccidEnabled ? 7 : 6 }}" class="py-8 text-center text-slate-400">
+                                <td colspan="{{ $iccidEnabled ? 8 : 7 }}" class="py-8 text-center text-slate-400">
                                     Tidak ada data produk yang sesuai filter/pencarian.
                                 </td>
                             </tr>
@@ -542,9 +575,18 @@
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div class="sm:col-span-2">
+                            <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Produk <span class="text-rose-500">*</span></label>
                                 <input type="text" name="name" x-model="productForm.name" required placeholder="Perdana Telkomsel 5GB Reguler" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Wilayah Cluster</label>
+                                <select name="cluster_id" x-model="productForm.cluster_id" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                                    <option value="">🌐 Global (Semua Cluster)</option>
+                                    @foreach($clusters as $cl)
+                                        <option value="{{ $cl->id }}">{{ $cl->name }}</option>
+                                    @endforeach
+                                </select>
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Denom / Nominal</label>
@@ -787,6 +829,7 @@
 
                 // Filter Tab 1: Products
                 filterType: '',
+                filterCluster: '',
                 filterConsignment: 'ALL',
                 filterTracking: 'ALL',
                 searchProduct: '',
@@ -832,6 +875,13 @@
                 // Tab 1 Filtering & Pagination
                 isProductVisible(p) {
                     if (this.filterType && p.category_code !== this.filterType && p.type !== this.filterType) return false;
+                    if (this.filterCluster) {
+                        if (this.filterCluster === 'GLOBAL') {
+                            if (p.cluster_id !== null && p.cluster_id !== '' && p.cluster_id !== undefined) return false;
+                        } else if (String(p.cluster_id || '') !== String(this.filterCluster)) {
+                            return false;
+                        }
+                    }
                     if (this.filterConsignment !== 'ALL' && Number(Boolean(p.is_consignment)) !== Number(this.filterConsignment)) return false;
                     if (this.filterTracking !== 'ALL' && p.tracking_method !== this.filterTracking) return false;
                     if (this.searchProduct) {
@@ -840,6 +890,7 @@
                                       (p.sku && p.sku.toLowerCase().includes(q)) ||
                                       (p.item_code_telkomsel && p.item_code_telkomsel.toLowerCase().includes(q)) ||
                                       (p.denom && p.denom.toLowerCase().includes(q)) ||
+                                      (p.cluster_name && p.cluster_name.toLowerCase().includes(q)) ||
                                       (p.category_name && p.category_name.toLowerCase().includes(q));
                         if (!match) return false;
                     }
@@ -887,6 +938,7 @@
 
                 resetProductFilter() {
                     this.filterType = '';
+                    this.filterCluster = '';
                     this.filterConsignment = 'ALL';
                     this.filterTracking = 'ALL';
                     this.searchProduct = '';
@@ -954,6 +1006,7 @@
                             item_code_telkomsel: item.item_code_telkomsel || '',
                             name: item.name || '',
                             category_id: item.category_id ? String(item.category_id) : '',
+                            cluster_id: item.cluster_id ? String(item.cluster_id) : '',
                             denom: item.denom || '',
                             description: item.description || '',
                             tracking_method: item.tracking_method || 'QUANTITY',
@@ -974,7 +1027,7 @@
                         this.isProductEdit = false;
                         this.productFormAction = '{{ route('master.products.store') }}';
                         this.productForm = {
-                            sku: '', item_code_telkomsel: '', name: '', category_id: '', denom: '',
+                            sku: '', item_code_telkomsel: '', name: '', category_id: '', cluster_id: '', denom: '',
                             description: '', tracking_method: 'QUANTITY', cost_price: 0, selling_price: 0,
                             special_price: 0, uom: 'PCS', min_stock: 0, tax_alias: '',
                             activation_date: '', expired_date: '', is_consignment: false,

@@ -18,6 +18,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UiShowcaseController;
 use App\Http\Controllers\ClusterCutoffController;
 use App\Http\Controllers\MobileMenuController;
+use App\Http\Controllers\ProfileController;
 
 // ============================================================
 // 1. PUBLIC AUTHENTICATION ROUTES (GUEST ONLY)
@@ -31,8 +32,10 @@ Route::middleware(['guest'])->group(function () {
 // 2. PROTECTED ENTERPRISE ERP ROUTES (WAJIB LOGIN / AUTH)
 // ============================================================
 Route::middleware(['auth'])->group(function () {
-    // Sesi & Switch Area / Cluster
+    // Sesi, Profil & Switch Area / Cluster
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::post('/profile/change-password', [ProfileController::class, 'changePassword'])->name('profile.change-password');
     Route::post('/switch-tap', [AuthController::class, 'switchTap'])->name('switch-tap');
     Route::post('/switch-cluster', [AuthController::class, 'switchCluster'])->name('switch-cluster');
 
@@ -60,6 +63,7 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/approval-rules', [MasterController::class, 'approvalRules'])->name('approval-rules');
             Route::get('/cluster-cutoffs', [ClusterCutoffController::class, 'index'])->name('cluster-cutoffs.index');
             Route::get('/mobile-menus', [MobileMenuController::class, 'index'])->name('mobile-menus.index');
+            Route::get('/programs/template', [MasterController::class, 'downloadProgramItemsTemplate'])->name('programs.template');
         });
 
         Route::get('/users', [MasterController::class, 'users'])->middleware('perm:master.view|roles.manage')->name('users');
@@ -73,6 +77,8 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/product-prices', [MasterController::class, 'storeProductPrice'])->name('product-prices.store');
             Route::post('/programs', [MasterController::class, 'storeProgram'])->name('programs.store');
             Route::post('/program-items', [MasterController::class, 'storeProgramItem'])->name('program-items.store');
+            Route::post('/program-items/preview-upload', [MasterController::class, 'previewProgramItemsUpload'])->name('program-items.preview-upload');
+            Route::post('/program-items/confirm-upload', [MasterController::class, 'confirmProgramItemsUpload'])->name('program-items.confirm-upload');
             Route::post('/warehouses', [MasterController::class, 'storeWarehouse'])->name('warehouses.store');
             Route::post('/sales-team', [MasterController::class, 'storeSales'])->name('sales-team.store');
             Route::post('/sales-types', [MasterController::class, 'storeSalesType'])->name('sales-types.store');

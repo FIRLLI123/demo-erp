@@ -340,7 +340,7 @@
                                     <td class="py-3.5 px-4 text-center">
                                         @can('master.edit')
                                         <button type="button" 
-                                                @click="openEditModal({{ json_encode($s) }})" 
+                                                @click.stop="openEditModalById({{ $s->id }})" 
                                                 class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 text-slate-700 text-xs font-bold transition-all cursor-pointer">
                                             Edit
                                         </button>
@@ -469,7 +469,7 @@
                                         @can('master.edit')
                                         <div class="flex items-center justify-center gap-1">
                                             <button type="button" 
-                                                    @click="openTypeModal({{ json_encode($st) }})" 
+                                                    @click.stop="openTypeModal(@js($st))" 
                                                     class="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-purple-50 hover:text-purple-600 text-slate-600 transition-colors cursor-pointer"
                                                     title="Edit Tipe">
                                                 <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
@@ -548,7 +548,7 @@
                                         @can('master.edit')
                                         <div class="flex items-center justify-center gap-1">
                                             <button type="button" 
-                                                    @click="openLevelModal({{ json_encode($sl) }})" 
+                                                    @click.stop="openLevelModal(@js($sl))" 
                                                     class="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-purple-50 hover:text-purple-600 text-slate-600 transition-colors cursor-pointer"
                                                     title="Edit Level">
                                                 <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
@@ -578,8 +578,8 @@
         <!-- MODAL EDIT SALES                                              -->
         <!-- ============================================================= -->
         <template x-if="editModalOpen && editData">
-            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-                <div class="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] flex flex-col" @click.outside="editModalOpen = false">
+            <div @click.self="editModalOpen = false" class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] flex flex-col">
                     <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 shrink-0">
                         <div class="flex items-center gap-2">
                             <div class="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
@@ -985,8 +985,20 @@
                     return [1, '...', current - 1, current, current + 1, '...', total];
                 },
 
+                openEditModalById(id) {
+                    const found = this.allSales.find(x => String(x.id) === String(id));
+                    if (!found) return;
+                    this.openEditModal(found);
+                },
+
                 openEditModal(s) {
-                    this.editData = { ...s };
+                    this.editData = {
+                        ...s,
+                        tap_id: s.tap_id ? String(s.tap_id) : '',
+                        sales_type: s.sales_type || '',
+                        sales_level: s.sales_level || '',
+                        status: s.status || 'ACTIVE',
+                    };
                     this.editModalOpen = true;
                     this.refreshIcons();
                 },
