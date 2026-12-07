@@ -123,7 +123,7 @@
 
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Nomor KTP Pemilik</label>
-                            <input type="tesxt" name="customer_ktp" placeholder="" class="w-full text-xs font-mono bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
+                            <input type="text" name="customer_ktp" placeholder="" class="w-full text-xs font-mono bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
                         </div>
 
                         <div>
@@ -133,7 +133,7 @@
 
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Alamat Sesuai NPWP</label>
-                            <input type="text" name="alamat_npwp" placeholder=" class="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
+                            <input type="text" name="alamat_npwp" placeholder="" class="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
                         </div>
                     </div>
                 </div>
@@ -489,7 +489,7 @@
             :show-type="true"
             type-mode="customer"
             :show-search="true"
-            search-placeholder=""
+            search-placeholder="Cari nama, kode, DigiPOS, RS, PIC... (Enter)"
             :areas="$areas"
             :clusters="$clusters"
             :taps="$taps"
@@ -499,7 +499,13 @@
         <!-- ============================================== -->
         <!-- TABEL MASTER TOKO                              -->
         <!-- ============================================== -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="relative bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <!-- Loading Overlay saat pindah page / filter / search -->
+            <div x-show="isLoadingCustomers" x-cloak
+                 class="absolute inset-0 z-20 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2.5">
+                <div class="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
+                <span class="text-xs font-bold text-slate-700">Memuat data toko &amp; outlet...</span>
+            </div>
             <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                 <span class="text-xs font-extrabold text-slate-800">Daftar Toko & Outlet Pelanggan</span>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] bg-slate-200 text-slate-700 font-mono font-bold">{{ number_format($customers->total()) }} Toko</span>
@@ -663,8 +669,9 @@
                     <span class="text-slate-300">|</span>
                     <label class="flex items-center gap-1.5 text-xs">
                         <span>Baris:</span>
-                        <select x-model="perPage" @change="$nextTick(() => $refs.filterForm.submit())" class="border border-slate-200 rounded-lg px-2 py-1 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer">
+                        <select x-model="perPage" @change="submitFilterForm()" class="border border-slate-200 rounded-lg px-2 py-1 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer">
                             <option value="10">10</option>
+                            <option value="15">15</option>
                             <option value="25">25</option>
                             <option value="50">50</option>
                             <option value="100">100</option>
@@ -694,7 +701,7 @@
                                 <span>Prev</span>
                             </span>
                         @else
-                            <a href="{{ $customers->previousPageUrl() }}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-bold transition-all flex items-center gap-1">
+                            <a href="{{ $customers->previousPageUrl() }}" @click="isLoadingCustomers = true" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-bold transition-all flex items-center gap-1">
                                 <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
                                 <span>Prev</span>
                             </a>
@@ -706,12 +713,12 @@
                             @elseif($p === $current)
                                 <span class="min-w-[30px] h-7 px-1.5 rounded-lg border border-amber-600 bg-amber-600 text-white font-extrabold text-xs flex items-center justify-center shadow-xs">{{ $p }}</span>
                             @else
-                                <a href="{{ $customers->url($p) }}" class="min-w-[30px] h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 font-semibold text-xs flex items-center justify-center transition-all">{{ $p }}</a>
+                                <a href="{{ $customers->url($p) }}" @click="isLoadingCustomers = true" class="min-w-[30px] h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 font-semibold text-xs flex items-center justify-center transition-all">{{ $p }}</a>
                             @endif
                         @endforeach
 
                         @if($customers->hasMorePages())
-                            <a href="{{ $customers->nextPageUrl() }}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-bold transition-all flex items-center gap-1">
+                            <a href="{{ $customers->nextPageUrl() }}" @click="isLoadingCustomers = true" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-bold transition-all flex items-center gap-1">
                                 <span>Next</span>
                                 <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
                             </a>
@@ -991,6 +998,7 @@
                 },
 
                 // Cascading Filter & Pagination Server-Side (Sinkron dengan x-filter-territory)
+                isLoadingCustomers: false,
                 allClusters: @json($clusters),
                 allTaps: @json($taps),
                 selectedArea: '{{ request('area_id', '') }}',
@@ -999,6 +1007,15 @@
                 selectedType: '{{ request('type', 'ALL') ?: 'ALL' }}',
                 searchQuery: @json(request('search', '')),
                 perPage: '{{ $perPage }}',
+
+                onServerSubmit() {
+                    this.isLoadingCustomers = true;
+                },
+
+                submitFilterForm() {
+                    this.isLoadingCustomers = true;
+                    this.$nextTick(() => this.$refs.filterForm.submit());
+                },
 
                 get clusterOptions() {
                     if (!this.selectedArea) return this.allClusters;
@@ -1019,24 +1036,24 @@
                 onAreaChange() {
                     this.selectedCluster = '';
                     this.selectedTap = '';
-                    this.$nextTick(() => this.$refs.filterForm.submit());
+                    this.submitFilterForm();
                 },
 
                 onClusterChange() {
                     this.selectedTap = '';
-                    this.$nextTick(() => this.$refs.filterForm.submit());
+                    this.submitFilterForm();
                 },
 
                 onTapChange() {
-                    this.$nextTick(() => this.$refs.filterForm.submit());
+                    this.submitFilterForm();
                 },
 
                 onTypeChange() {
-                    this.$nextTick(() => this.$refs.filterForm.submit());
+                    this.submitFilterForm();
                 },
 
                 onSearchClear() {
-                    this.$nextTick(() => this.$refs.filterForm.submit());
+                    this.submitFilterForm();
                 },
 
                 hasActiveFilter() {
@@ -1044,6 +1061,7 @@
                 },
 
                 resetFilter() {
+                    this.isLoadingCustomers = true;
                     window.location.href = '{{ route('master.customers') }}' + '?per_page=' + encodeURIComponent(this.perPage);
                 },
 

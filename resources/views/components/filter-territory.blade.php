@@ -22,7 +22,7 @@
 
 <div class="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 mb-5 shadow-2xs transition-all">
     @if($serverSide)
-        <form method="GET" action="{{ $action }}" x-ref="filterForm">
+        <form method="GET" action="{{ $action }}" x-ref="filterForm" @submit="if (typeof onServerSubmit === 'function') onServerSubmit()">
             <input type="hidden" name="per_page" :value="perPage">
     @endif
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -154,6 +154,13 @@
                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                     </button>
                 </div>
+                @if($serverSide)
+                    <button type="submit"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95">
+                        <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                        <span>Cari</span>
+                    </button>
+                @endif
             @endif
 
             <!-- Tombol Reset Filter -->

@@ -1324,7 +1324,7 @@ class MasterController extends Controller
             });
         }
 
-        $perPage = in_array((int) $request->input('per_page'), [10, 25, 50, 100]) ? (int) $request->input('per_page') : 10;
+        $perPage = in_array((int) $request->input('per_page'), [10, 15, 25, 50, 100]) ? (int) $request->input('per_page') : 10;
         $customers = $query->orderBy('customers.id')->paginate($perPage)->withQueryString();
 
         $customerIds = $customers->pluck('id')->all();
@@ -1363,26 +1363,26 @@ class MasterController extends Controller
         }
 
         $areas = TerritoryScope::applyAreaScope(
-            DB::table('areas')->where('status', 'ACTIVE')->orderBy('name'),
+            DB::table('areas')->where('status', 'ACTIVE')->select('id', 'code', 'name')->orderBy('name'),
             'areas.id'
         )->get();
         $clusters = TerritoryScope::applyClusterScope(
-            DB::table('clusters')->where('status', 'ACTIVE')->orderBy('name'),
+            DB::table('clusters')->where('status', 'ACTIVE')->select('id', 'area_id', 'code', 'name')->orderBy('name'),
             'clusters.id'
         )->get();
         $taps = TerritoryScope::applyTapScope(
-            DB::table('taps')->where('status', 'ACTIVE')->orderBy('name'),
+            DB::table('taps')->where('status', 'ACTIVE')->select('id', 'cluster_id', 'code', 'name')->orderBy('name'),
             'taps.id'
         )->get();
         $salesList = TerritoryScope::applyTapScope(
-            DB::table('sales')->where('status', 'ACTIVE')->orderBy('name'),
+            DB::table('sales')->where('status', 'ACTIVE')->select('id', 'code', 'name')->orderBy('name'),
             'sales.tap_id'
         )->get();
 
         // Data Master Wilayah Indonesia (Tabel master_provinsi, master_kota_kab, master_kecamatan)
-        $masterProvinsi = DB::table('master_provinsi')->orderBy('name')->get();
-        $masterKotaKab = DB::table('master_kota_kab')->orderBy('name')->get();
-        $masterKecamatan = DB::table('master_kecamatan')->orderBy('name')->get();
+        $masterProvinsi = DB::table('master_provinsi')->select('id', 'name')->orderBy('name')->get();
+        $masterKotaKab = DB::table('master_kota_kab')->select('id', 'provinsi_id', 'name')->orderBy('name')->get();
+        $masterKecamatan = DB::table('master_kecamatan')->select('id', 'kota_kab_id', 'name')->orderBy('name')->get();
 
         return view('master.customers', compact(
             'customers', 'areas', 'clusters', 'taps', 'salesList', 'perPage',
