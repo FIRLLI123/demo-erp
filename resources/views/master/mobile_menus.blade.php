@@ -41,6 +41,7 @@
         modalOpen: false,
         modalMode: 'create_header',
         formAction: '',
+        previewLevel: 'ALL',
         presets: @js($presetIcons),
         form: {
             header_id: '',
@@ -56,7 +57,8 @@
             sort_order: 1,
             is_active: true,
             is_enabled: true,
-            disabled_message: ''
+            disabled_message: '',
+            allowed_sales_levels: []
         },
         openCreateHeader() {
             this.modalMode = 'create_header';
@@ -75,7 +77,8 @@
                 sort_order: {{ count($headers) + 1 }},
                 is_active: true,
                 is_enabled: true,
-                disabled_message: ''
+                disabled_message: '',
+                allowed_sales_levels: []
             };
             this.modalOpen = true;
         },
@@ -96,7 +99,8 @@
                 sort_order: h.sort_order || 1,
                 is_active: Boolean(h.is_active),
                 is_enabled: Boolean(h.is_enabled),
-                disabled_message: h.disabled_message || ''
+                disabled_message: h.disabled_message || '',
+                allowed_sales_levels: Array.isArray(h.allowed_levels) ? [...h.allowed_levels] : []
             };
             this.modalOpen = true;
         },
@@ -117,7 +121,8 @@
                 sort_order: nextOrder,
                 is_active: true,
                 is_enabled: true,
-                disabled_message: ''
+                disabled_message: '',
+                allowed_sales_levels: Array.isArray(h.allowed_levels) ? [...h.allowed_levels] : []
             };
             this.modalOpen = true;
         },
@@ -138,9 +143,30 @@
                 sort_order: d.sort_order || 1,
                 is_active: Boolean(d.is_active),
                 is_enabled: Boolean(d.is_enabled),
-                disabled_message: d.disabled_message || ''
+                disabled_message: d.disabled_message || '',
+                allowed_sales_levels: Array.isArray(d.allowed_levels) ? [...d.allowed_levels] : []
             };
             this.modalOpen = true;
+        },
+        toggleAllowedLevel(lvl) {
+            const key = String(lvl).toUpperCase();
+            if (this.form.allowed_sales_levels.includes(key)) {
+                this.form.allowed_sales_levels = this.form.allowed_sales_levels.filter(x => x !== key);
+            } else {
+                this.form.allowed_sales_levels = [...this.form.allowed_sales_levels, key];
+            }
+        },
+        isHeaderVisibleForPreview(allowedLevels, activeDetailsLevels) {
+            if (this.previewLevel === 'ALL') return true;
+            const lvl = this.previewLevel;
+            if (Array.isArray(allowedLevels) && allowedLevels.length > 0 && !allowedLevels.includes(lvl)) {
+                return false;
+            }
+            if (Array.isArray(activeDetailsLevels) && activeDetailsLevels.length > 0) {
+                const anyDetailMatch = activeDetailsLevels.some(dLvls => !Array.isArray(dLvls) || dLvls.length === 0 || dLvls.includes(lvl));
+                if (!anyDetailMatch) return false;
+            }
+            return true;
         },
         previewSvgPath() {
             if (this.form.icon_type === 'SVG_PATH') return this.form.icon_value || '';
@@ -241,6 +267,14 @@
                                         @else
                                             <span class="font-semibold text-slate-600">{{ $hdr->action_type }}{{ $hdr->target_key ? " ({$hdr->target_key})" : '' }}</span>
                                         @endif
+                                        <span>•</span>
+                                        @if(empty($hdr->allowed_levels))
+                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Semua Level</span>
+                                        @else
+                                            @foreach($hdr->allowed_levels as $al)
+                                                <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ $al }}</span>
+                                            @endforeach
+                                        @endif
                                     </div>
                                 </div>
                             </div>
@@ -324,9 +358,18 @@
                                                             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800">TERKUNCI</span>
                                                         @endif
                                                     </div>
-                                                    <p class="text-[11px] text-slate-500">
-                                                        {{ $dtl->subtitle ? $dtl->subtitle . ' • ' : '' }}<span class="font-mono text-[10px] text-slate-400">{{ $dtl->action_type }}{{ $dtl->target_key ? ":{$dtl->target_key}" : '' }}</span>
-                                                    </p>
+                                                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                                        <p class="text-[11px] text-slate-500">
+                                                            {{ $dtl->subtitle ? $dtl->subtitle . ' • ' : '' }}<span class="font-mono text-[10px] text-slate-400">{{ $dtl->action_type }}{{ $dtl->target_key ? ":{$dtl->target_key}" : '' }}</span>
+                                                        </p>
+                                                        @if(empty($dtl->allowed_levels))
+                                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Semua Level</span>
+                                                        @else
+                                                            @foreach($dtl->allowed_levels as $al)
+                                                                <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ $al }}</span>
+                                                            @endforeach
+                                                        @endif
+                                                    </div>
                                                 </div>
                                             </div>
 
@@ -369,7 +412,16 @@
             <!-- Kolom Kanan (1/3): Live Preview Tampilan Beranda Mobile -->
             <div>
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sticky top-24">
-                    <h4 class="text-sm font-extrabold text-slate-900 mb-3">Preview Beranda</h4>
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <h4 class="text-sm font-extrabold text-slate-900">Preview Beranda</h4>
+                        <select x-model="previewLevel"
+                                class="text-[11px] font-bold bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer">
+                            <option value="ALL">Semua Level</option>
+                            @foreach($salesLevels as $sl)
+                                <option value="{{ strtoupper($sl->level_name) }}">Level: {{ strtoupper($sl->level_name) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
                     <!-- Mockup Layar Beranda #F3F5FA (Grid 4 Kolom Ubin Gradien PRD) -->
                     <div class="rounded-3xl p-4 bg-[#F3F5FA] border border-slate-200/80 shadow-inner">
@@ -384,9 +436,12 @@
                                 @foreach($activeHeaders as $item)
                                     @php
                                         $previewTile = $resolveTileMeta($item->icon_type, $item->icon_value);
-                                        $subCount = collect($item->details)->where('is_active', true)->count();
+                                        $activeDetailsCol = collect($item->details)->where('is_active', true)->values();
+                                        $subCount = $activeDetailsCol->count();
+                                        $activeDetailsLevels = $activeDetailsCol->map(fn ($d) => $d->allowed_levels ?? [])->values()->all();
                                     @endphp
-                                    <div class="min-h-[86px] rounded-[14px] bg-white shadow-[0_2px_6px_rgba(37,41,56,0.10)] flex flex-col items-center justify-start pt-2.5 pb-1.5 px-1 relative {{ !$item->is_enabled ? 'opacity-55' : '' }}">
+                                    <div x-show="isHeaderVisibleForPreview(@js($item->allowed_levels ?? []), @js($activeDetailsLevels))"
+                                         class="min-h-[86px] rounded-[14px] bg-white shadow-[0_2px_6px_rgba(37,41,56,0.10)] flex flex-col items-center justify-start pt-2.5 pb-1.5 px-1 relative {{ !$item->is_enabled ? 'opacity-55' : '' }}">
                                         @if($item->badge_text)
                                             <span class="absolute -top-1 right-0.5 px-1.5 py-0.2 rounded-full bg-[#D92B45] text-white text-[7px] font-bold">
                                                 {{ $item->badge_text }}
@@ -566,6 +621,41 @@
                                 <option value="order_fisik"></option>
                                 <option value="order_deposit"></option>
                             </datalist>
+                        </div>
+                    </div>
+
+                    <!-- Hak Akses Level Sales (Multi-Pilih) -->
+                    <div class="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200/70 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <label class="text-xs font-extrabold text-slate-800 block">Hak Akses Level Sales</label>
+                                <p class="text-[11px] text-slate-500">Kosongkan / pilih "Semua Level" agar tampil di seluruh level, atau centang level tertentu saja.</p>
+                            </div>
+                            <button type="button"
+                                    @click="form.allowed_sales_levels = []"
+                                    :class="form.allowed_sales_levels.length === 0 ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
+                                    class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition cursor-pointer shrink-0">
+                                Semua Level
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2">
+                            @foreach($salesLevels as $sl)
+                                @php $lvlCode = strtoupper($sl->level_name); @endphp
+                                <label :class="form.allowed_sales_levels.includes('{{ $lvlCode }}') ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'"
+                                       class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition select-none">
+                                    <input type="checkbox"
+                                           name="allowed_sales_levels[]"
+                                           value="{{ $lvlCode }}"
+                                           :checked="form.allowed_sales_levels.includes('{{ $lvlCode }}')"
+                                           @change="toggleAllowedLevel('{{ $lvlCode }}')"
+                                           class="sr-only">
+                                    <span class="font-mono">{{ $lvlCode }}</span>
+                                    @if($sl->level_desc && strtoupper($sl->level_desc) !== $lvlCode)
+                                        <span class="text-[10px] opacity-80 font-medium">({{ $sl->level_desc }})</span>
+                                    @endif
+                                </label>
+                            @endforeach
                         </div>
                     </div>
 

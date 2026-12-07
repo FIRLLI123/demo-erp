@@ -160,13 +160,61 @@ class MobileMenuController extends Controller
     }
 
     /**
-     * Payload JSON menu aktif (Header + Detail aktif) untuk dikonsumsi API Mobile Flutter.
+     * Normalisasi kolom JSON `allowed_sales_levels` menjadi array huruf besar unik.
+     * Array kosong berarti terbuka untuk semua level sales.
      */
-    public static function getActiveMenusPayload(): array
+    public static function parseAllowedLevels($raw): array
+    {
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($raw)) {
+            return [];
+        }
+        return collect($raw)
+            ->map(fn ($v) => strtoupper(trim((string) $v)))
+            ->filter(fn ($v) => $v !== '')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private function encodeAllowedLevels(Request $request): ?string
+    {
+        $levels = static::parseAllowedLevels($request->input('allowed_sales_levels', []));
+        if (empty($levels)) {
+            return null;
+        }
+        return json_encode($levels, JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Payload JSON menu aktif (Header + Detail aktif) untuk dikonsumsi API Mobile Flutter.
+     * Jika $salesLevel diberikan (misal SALES, SPV, BM, GM), menu header/detail yang tidak
+     * mencakup level tersebut otomatis disembunyikan.
+     */
+    public static function getActiveMenusPayload(?string $salesLevel = null): array
     {
         if (!Schema::hasTable('mobile_menu_headers')) {
             return [];
         }
+
+        $normalizedLevel = $salesLevel !== null ? strtoupper(trim($salesLevel)) : null;
+        if ($normalizedLevel === '' || $normalizedLevel === '-') {
+            $normalizedLevel = null;
+        }
+
+        $isAllowedForLevel = function ($rawAllowed) use ($normalizedLevel): bool {
+            if ($normalizedLevel === null) {
+                return true;
+            }
+            $allowed = static::parseAllowedLevels($rawAllowed);
+            if (empty($allowed)) {
+                return true;
+            }
+            return in_array($normalizedLevel, $allowed, true);
+        };
 
         $presets = static::presetIcons();
 
@@ -205,11 +253,20 @@ class MobileMenuController extends Controller
 
         $payload = [];
         foreach ($headers as $hdr) {
+            if (!$isAllowedForLevel($hdr->allowed_sales_levels ?? null)) {
+                continue;
+            }
+
             $iconType = strtoupper(trim((string) $hdr->icon_type));
             $iconValue = trim((string) $hdr->icon_value);
 
+            $rawDetails = $detailsGrouped->get($hdr->id, collect());
             $detailItems = [];
-            foreach ($detailsGrouped->get($hdr->id, collect()) as $dtl) {
+            foreach ($rawDetails as $dtl) {
+                if (!$isAllowedForLevel($dtl->allowed_sales_levels ?? null)) {
+                    continue;
+                }
+
                 $dIconType = strtoupper(trim((string) $dtl->icon_type));
                 $dIconValue = trim((string) $dtl->icon_value);
 
@@ -229,6 +286,11 @@ class MobileMenuController extends Controller
                     'is_enabled' => (bool) $dtl->is_enabled,
                     'disabled_message' => $dtl->disabled_message ? (string) $dtl->disabled_message : null,
                 ];
+            }
+
+            // Jika header punya sub-menu aktif tapi tidak ada satu pun yang cocok dengan level user, sembunyikan header
+            if ($rawDetails->isNotEmpty() && empty($detailItems)) {
+                continue;
             }
 
             $payload[] = [
@@ -270,12 +332,19 @@ class MobileMenuController extends Controller
             ->groupBy('header_id');
 
         $presetIcons = static::presetIcons();
+        $salesLevels = Schema::hasTable('sales_levels')
+            ? DB::table('sales_levels')->where('status', 'ACTIVE')->orderBy('id')->get()
+            : collect();
 
         foreach ($headers as $hdr) {
-            $hdr->details = $detailsByHeader->get($hdr->id, collect())->values();
+            $hdr->allowed_levels = static::parseAllowedLevels($hdr->allowed_sales_levels ?? null);
+            $hdr->details = $detailsByHeader->get($hdr->id, collect())->map(function ($dtl) {
+                $dtl->allowed_levels = static::parseAllowedLevels($dtl->allowed_sales_levels ?? null);
+                return $dtl;
+            })->values();
         }
 
-        return view('master.mobile_menus', compact('headers', 'presetIcons'));
+        return view('master.mobile_menus', compact('headers', 'presetIcons', 'salesLevels'));
     }
 
     public function storeHeader(Request $request)
@@ -291,6 +360,8 @@ class MobileMenuController extends Controller
             'badge_text' => 'nullable|string|max:25',
             'sort_order' => 'required|integer|min:1|max:999',
             'disabled_message' => 'nullable|string|max:255',
+            'allowed_sales_levels' => 'nullable|array',
+            'allowed_sales_levels.*' => 'string|max:30',
         ]);
 
         DB::table('mobile_menu_headers')->insert([
@@ -306,6 +377,7 @@ class MobileMenuController extends Controller
             'is_active' => $request->boolean('is_active'),
             'is_enabled' => $request->boolean('is_enabled'),
             'disabled_message' => $validated['disabled_message'] ? trim($validated['disabled_message']) : null,
+            'allowed_sales_levels' => $this->encodeAllowedLevels($request),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -327,6 +399,8 @@ class MobileMenuController extends Controller
             'badge_text' => 'nullable|string|max:25',
             'sort_order' => 'required|integer|min:1|max:999',
             'disabled_message' => 'nullable|string|max:255',
+            'allowed_sales_levels' => 'nullable|array',
+            'allowed_sales_levels.*' => 'string|max:30',
         ]);
 
         DB::table('mobile_menu_headers')->where('id', $id)->update([
@@ -342,6 +416,7 @@ class MobileMenuController extends Controller
             'is_active' => $request->boolean('is_active'),
             'is_enabled' => $request->boolean('is_enabled'),
             'disabled_message' => $validated['disabled_message'] ? trim($validated['disabled_message']) : null,
+            'allowed_sales_levels' => $this->encodeAllowedLevels($request),
             'updated_at' => now(),
         ]);
 
@@ -393,6 +468,8 @@ class MobileMenuController extends Controller
             'badge_text' => 'nullable|string|max:25',
             'sort_order' => 'required|integer|min:1|max:999',
             'disabled_message' => 'nullable|string|max:255',
+            'allowed_sales_levels' => 'nullable|array',
+            'allowed_sales_levels.*' => 'string|max:30',
         ]);
 
         DB::table('mobile_menu_details')->insert([
@@ -409,6 +486,7 @@ class MobileMenuController extends Controller
             'is_active' => $request->boolean('is_active'),
             'is_enabled' => $request->boolean('is_enabled'),
             'disabled_message' => $validated['disabled_message'] ? trim($validated['disabled_message']) : null,
+            'allowed_sales_levels' => $this->encodeAllowedLevels($request),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -431,6 +509,8 @@ class MobileMenuController extends Controller
             'badge_text' => 'nullable|string|max:25',
             'sort_order' => 'required|integer|min:1|max:999',
             'disabled_message' => 'nullable|string|max:255',
+            'allowed_sales_levels' => 'nullable|array',
+            'allowed_sales_levels.*' => 'string|max:30',
         ]);
 
         DB::table('mobile_menu_details')->where('id', $id)->update([
@@ -447,6 +527,7 @@ class MobileMenuController extends Controller
             'is_active' => $request->boolean('is_active'),
             'is_enabled' => $request->boolean('is_enabled'),
             'disabled_message' => $validated['disabled_message'] ? trim($validated['disabled_message']) : null,
+            'allowed_sales_levels' => $this->encodeAllowedLevels($request),
             'updated_at' => now(),
         ]);
 

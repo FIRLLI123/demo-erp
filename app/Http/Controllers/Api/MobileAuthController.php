@@ -136,7 +136,7 @@ class MobileAuthController extends Controller
                     'sales_id' => (int) $user->sales_id,
                 ],
                 'sales' => $salesProfile,
-                'menus' => MobileMenuController::getActiveMenusPayload(),
+                'menus' => MobileMenuController::getActiveMenusPayload($salesProfile['sales_level'] ?? null),
             ],
         ]);
     }
@@ -168,7 +168,7 @@ class MobileAuthController extends Controller
                     'sales_id' => (int) $user->sales_id,
                 ],
                 'sales' => $salesProfile,
-                'menus' => MobileMenuController::getActiveMenusPayload(),
+                'menus' => MobileMenuController::getActiveMenusPayload($salesProfile['sales_level'] ?? null),
                 'dashboard' => $this->buildDashboardSummary($salesProfile),
             ],
         ]);
@@ -273,14 +273,26 @@ class MobileAuthController extends Controller
 
     /**
      * GET /api/mobile/menus
-     * Mengembalikan daftar menu dinamis Beranda (Header + Detail aktif).
+     * Mengembalikan daftar menu dinamis Beranda (Header + Detail aktif) sesuai sales_level user.
      */
-    public function menus(): JsonResponse
+    public function menus(Request $request): JsonResponse
     {
+        $user = $request->attributes->get('mobile_user');
+        if (!$user || empty($user->sales_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun ini tidak terdaftar sebagai Sales (sales_id kosong).',
+            ], 403);
+        }
+
+        $salesLevel = DB::table('sales')
+            ->where('id', $user->sales_id)
+            ->value('sales_level');
+
         return response()->json([
             'success' => true,
             'data' => [
-                'menus' => MobileMenuController::getActiveMenusPayload(),
+                'menus' => MobileMenuController::getActiveMenusPayload($salesLevel ? (string) $salesLevel : null),
             ],
         ]);
     }
