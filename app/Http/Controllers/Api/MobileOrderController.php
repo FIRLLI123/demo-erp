@@ -1950,7 +1950,7 @@ class MobileOrderController extends Controller
 
         $receiptMeta = [
             'company_name' => 'PT WAHANA PUTRA YUDHA',
-            'company_subtitle' => 'Authorized Telco Distribution',
+            'company_subtitle' => 'Telkomsel Authorized Partner',
             'branch_label' => $tapName !== '-' ? ('TAP ' . $tapName) : 'Kantor Cabang Operasional',
             'company_address' => 'Bukti Penyerahan Barang & Faktur Resmi',
             'footer_note' => "Barang telah diterima dalam kondisi baik & sesuai.\nSimpan struk ini sebagai bukti transaksi sah.",
