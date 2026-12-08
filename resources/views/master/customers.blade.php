@@ -257,8 +257,8 @@
         <!-- MODAL EDIT CUSTOMER                            -->
         <!-- ============================================== -->
         <template x-if="editModalOpen && editData">
-            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-                <div class="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto" @click.outside="editModalOpen = false">
+            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="editModalOpen = false">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto" @click.stop>
                     <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 sticky top-0 bg-white z-10">
                         <div>
                             <h3 class="font-bold text-slate-900 text-sm">Edit Data Toko [<span x-text="editData.code"></span>]</h3>
@@ -568,7 +568,7 @@
                                         </span>
                                         @if(($c->total_rs_count ?? 0) > 1)
                                             <button type="button" 
-                                                    @click="openRsModal({{ json_encode($c) }})"
+                                                    @click.stop="openRsModalById({{ $c->id }})"
                                                     class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-all cursor-pointer"
                                                     title="Toko ini memiliki {{ $c->total_rs_count }} chip RS. Klik untuk kelola multi chip.">
                                                 <i data-lucide="layers" class="w-3 h-3"></i>
@@ -576,7 +576,7 @@
                                             </button>
                                         @else
                                             <button type="button" 
-                                                    @click="openRsModal({{ json_encode($c) }})"
+                                                    @click.stop="openRsModalById({{ $c->id }})"
                                                     class="text-slate-400 hover:text-indigo-600 p-0.5 transition cursor-pointer"
                                                     title="Tambah / Kelola Nomor RS Toko">
                                                 <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
@@ -637,8 +637,8 @@
                                 <td class="py-3.5 px-4 text-center">
                                     @can('master.edit')
                                     <button type="button" 
-                                            @click="openEditModal({{ json_encode($c) }})" 
-                                            class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all">
+                                            @click.stop="openEditModalById({{ $c->id }})" 
+                                            class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all cursor-pointer">
                                         Edit
                                     </button>
                                     @else
@@ -737,8 +737,8 @@
         <!-- MODAL KELOLA MULTI NOMOR RS CUSTOMER           -->
         <!-- ============================================== -->
         <template x-if="rsModalOpen && rsCustomer">
-            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-                <div class="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto" @click.outside="rsModalOpen = false">
+            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="rsModalOpen = false">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto" @click.stop>
                     <!-- Modal Header -->
                     <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-100">
                         <div class="flex items-center gap-3">
@@ -999,6 +999,7 @@
 
                 // Cascading Filter & Pagination Server-Side (Sinkron dengan x-filter-territory)
                 isLoadingCustomers: false,
+                pageCustomers: @json($customers->items()),
                 allClusters: @json($clusters),
                 allTaps: @json($taps),
                 selectedArea: '{{ request('area_id', '') }}',
@@ -1078,11 +1079,31 @@
                     notes: ''
                 },
 
+                openEditModalById(id) {
+                    const found = this.pageCustomers.find(x => String(x.id) === String(id));
+                    if (!found) return;
+                    this.openEditModal(found);
+                },
+
+                openRsModalById(id) {
+                    const found = this.pageCustomers.find(x => String(x.id) === String(id));
+                    if (!found) return;
+                    this.openRsModal(found);
+                },
+
                 openEditModal(customer) {
                     this.editData = Object.assign({}, customer);
+                    this.editData.tap_id = customer.tap_id ? String(customer.tap_id) : '';
+                    this.editData.sales_id = customer.sales_id ? String(customer.sales_id) : '';
+                    this.editData.hari_pjp = customer.hari_pjp || '';
+                    this.editData.provinsi_name = customer.provinsi_name || '';
+                    this.editData.kota_name = customer.kota_name || '';
+                    this.editData.kecamatan_name = customer.kecamatan_name || '';
+                    this.editData.status = customer.status || 'ACTIVE';
                     this.editData.is_digipos = customer.is_digipos === 1 || customer.is_digipos === '1' || customer.is_digipos === true;
                     this.editData.is_consignment = customer.is_consignment === 1 || customer.is_consignment === '1' || customer.is_consignment === true;
                     this.editModalOpen = true;
+                    this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
                 },
 
                 async openRsModal(customer) {

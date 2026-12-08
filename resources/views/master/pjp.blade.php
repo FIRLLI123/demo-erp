@@ -228,7 +228,7 @@
                                 <td class="py-3 px-4 text-center">
                                     @can('master.edit')
                                     <div class="flex items-center justify-center gap-1">
-                                        <button type="button" @click="openEditModal({{ json_encode($pjp) }})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">
+                                        <button type="button" @click.stop="openEditModalById({{ $pjp->id }})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer">
                                             Edit
                                         </button>
                                         <form method="POST" action="{{ route('master.pjp.delete', $pjp->id) }}" onsubmit="return confirm('Hapus jadwal ini?');" class="inline">
@@ -266,8 +266,8 @@
 
         <!-- Modal Edit Jadwal -->
         <template x-if="editModalOpen && editData">
-            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-                <div class="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-2xl" @click.outside="editModalOpen = false">
+            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="editModalOpen = false">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-2xl" @click.stop>
                     <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
                         <div class="flex items-center gap-2">
                             <i data-lucide="edit-3" class="w-4 h-4 text-amber-500"></i>
@@ -327,8 +327,8 @@
 
         <!-- Modal Upload Excel dengan Preview 2-Stage -->
         <template x-if="openUploadModal">
-            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-                <div class="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto" @click.outside="openUploadModal = false">
+            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="openUploadModal = false">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto" @click.stop>
                     
                     <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
                         <div>
@@ -461,6 +461,7 @@
                 createOpen: false,
                 editModalOpen: false,
                 editData: null,
+                pagePjps: @json($pjps->items()),
                 
                 openUploadModal: false,
                 uploadStage: 'select', // 'select' | 'preview'
@@ -469,9 +470,22 @@
                 errorMessage: '',
                 previewData: null,
 
+                openEditModalById(id) {
+                    const found = this.pagePjps.find(x => String(x.id) === String(id));
+                    if (!found) return;
+                    this.openEditModal(found);
+                },
+
                 openEditModal(data) {
-                    this.editData = Object.assign({}, data);
+                    this.editData = {
+                        ...data,
+                        sales_id: data.sales_id ? String(data.sales_id) : '',
+                        customer_id: data.customer_id ? String(data.customer_id) : '',
+                        day: data.day || '',
+                        notes: data.notes || '',
+                    };
                     this.editModalOpen = true;
+                    this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
                 },
 
                 resetUploadState() {
