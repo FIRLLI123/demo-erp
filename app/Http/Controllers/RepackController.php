@@ -15,8 +15,9 @@ class RepackController extends Controller
         // 1. Ambil transaksi Repack Out (RO) terfilter wilayah user
         $roQuery = DB::table('repacks')
             ->join('warehouses', 'repacks.warehouse_id', '=', 'warehouses.id')
+            ->leftJoin('taps', 'warehouses.tap_id', '=', 'taps.id')
             ->where('repacks.doc_type', 'RPKOUT')
-            ->select('repacks.*', 'warehouses.name as warehouse_name', 'warehouses.type as warehouse_type')
+            ->select('repacks.*', 'warehouses.name as warehouse_name', 'warehouses.type as warehouse_type', 'taps.cluster_id as warehouse_cluster_id')
             ->orderBy('repacks.id', 'desc');
         TerritoryScope::applyWarehouseScope($roQuery, 'repacks.warehouse_id');
         $roListRaw = $roQuery->get();
@@ -84,44 +85,77 @@ class RepackController extends Controller
         })->values();
 
         // 6. Master data pendukung terfilter wilayah user
-        $whQuery = DB::table('warehouses')->where('status', 'ACTIVE')->orderBy('type')->orderBy('name');
-        TerritoryScope::applyWarehouseScope($whQuery, 'id');
+        $scope = TerritoryScope::for();
+        $whQuery = DB::table('warehouses')
+            ->leftJoin('taps', 'warehouses.tap_id', '=', 'taps.id')
+            ->where('warehouses.status', 'ACTIVE')
+            ->select('warehouses.*', 'taps.cluster_id')
+            ->orderBy('warehouses.type')
+            ->orderBy('warehouses.name');
+        TerritoryScope::applyWarehouseScope($whQuery, 'warehouses.id');
         $warehouses = $whQuery->get();
 
-        // Produk Bahan 1 (Semua Produk Aktif: SA, Voucher, Modem, Blank Card, dll.)
-        $rawPhysicalQuery = DB::table('products')
-            ->where('status', 'ACTIVE');
-        if ($iccidEnabled) {
-            $rawPhysicalQuery->where('tracking_method', 'ICCID');
+        // Saldo stok > 0 terfilter wilayah (untuk memastikan dropdown bahan hanya menampilkan item berstok di gudang terpilih)
+        $balQuery = DB::table('stock_balances')
+            ->where('quantity', '>', 0)
+            ->select('warehouse_id', 'product_id', 'quantity');
+        TerritoryScope::applyWarehouseScope($balQuery, 'warehouse_id');
+        $stockBalances = $balQuery->get();
+
+        $inStockProductIds = $stockBalances->pluck('product_id')->unique()->values()->all();
+
+        // Produk Bahan 1 (hanya produk aktif yang punya stok > 0 di gudang wilayah user)
+        $rawPhysicalProducts = collect();
+        if (!empty($inStockProductIds)) {
+            $rawPhysicalQuery = DB::table('products')
+                ->where('status', 'ACTIVE')
+                ->whereIn('id', $inStockProductIds)
+                ->select('id', 'sku', 'name', 'type', 'tracking_method', 'cost_price', 'cluster_id');
+            if ($iccidEnabled) {
+                $rawPhysicalQuery->where('tracking_method', 'ICCID');
+            }
+            $rawPhysicalProducts = $rawPhysicalQuery
+                ->orderBy('type')
+                ->orderBy('name')
+                ->get();
         }
-        $rawPhysicalProducts = $rawPhysicalQuery
-            ->orderBy('type')
-            ->orderBy('name')
-            ->get();
 
-        // Produk Bahan 2 (Bulk Saldo / Pulsa Kuota)
-        $bulkProducts = DB::table('products')
-            ->where('status', 'ACTIVE')
-            ->where('tracking_method', 'QUANTITY')
-            ->where(function ($q) {
-                $q->where('sku', 'like', 'BULK%')
-                  ->orWhere('name', 'like', '%BULK%')
-                  ->orWhere('name', 'like', '%Saldo%')
-                  ->orWhere('name', 'like', '%NGRS%');
-            })
-            ->get();
+        // Produk Bahan 2 (Bulk Saldo / Pulsa Kuota yang punya stok > 0 di gudang wilayah user)
+        $bulkProducts = collect();
+        if (!empty($inStockProductIds)) {
+            $bulkProducts = DB::table('products')
+                ->where('status', 'ACTIVE')
+                ->whereIn('id', $inStockProductIds)
+                ->where('tracking_method', 'QUANTITY')
+                ->where(function ($q) {
+                    $q->where('sku', 'like', 'BULK%')
+                      ->orWhere('name', 'like', '%BULK%')
+                      ->orWhere('name', 'like', '%Saldo%')
+                      ->orWhere('name', 'like', '%NGRS%');
+                })
+                ->select('id', 'sku', 'name', 'type', 'tracking_method', 'cost_price', 'cluster_id')
+                ->orderBy('name')
+                ->get();
+        }
 
-        // Produk Hasil Repack (Produk jadi SA / Voucher kuota)
-        $outputProducts = DB::table('products')
+        // Produk Hasil Repack (Produk jadi SA / Voucher kuota, difilter cluster wilayah user)
+        $outputQuery = DB::table('products')
             ->where('status', 'ACTIVE')
             ->where('sku', 'not like', 'RAW%')
             ->where('sku', 'not like', 'BULK%')
-            ->get();
-
-        // Saldo stok terfilter wilayah & unit ICCID available jika aktif
-        $balQuery = DB::table('stock_balances');
-        TerritoryScope::applyWarehouseScope($balQuery, 'warehouse_id');
-        $stockBalances = $balQuery->get();
+            ->select('id', 'sku', 'name', 'type', 'cluster_id')
+            ->orderBy('type')
+            ->orderBy('name');
+        if (!$scope['is_full_access']) {
+            $allowedClusterIds = $scope['cluster_ids'] ?? [];
+            $outputQuery->where(function ($q) use ($allowedClusterIds) {
+                $q->whereNull('cluster_id');
+                if (!empty($allowedClusterIds)) {
+                    $q->orWhereIn('cluster_id', $allowedClusterIds);
+                }
+            });
+        }
+        $outputProducts = $outputQuery->get();
 
         $availableIccids = collect();
         if ($iccidEnabled) {

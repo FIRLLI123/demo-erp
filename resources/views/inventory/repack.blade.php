@@ -143,14 +143,13 @@
                                     <select name="comp1_product_id" 
                                             x-model="comp1Id" 
                                             @change="onComp1Change()"
+                                            :disabled="!roWarehouseId"
                                             required 
-                                            class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none">
-                                        <option value="">-- Pilih Produk Bahan --</option>
-                                        @foreach($rawPhysicalProducts as $rp)
-                                            <option value="{{ $rp->id }}" data-cost="{{ $rp->cost_price }}" data-sku="{{ $rp->sku }}">
-                                                [{{ $rp->type }}] {{ $rp->name }}
-                                            </option>
-                                        @endforeach
+                                            class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400">
+                                        <option value="" x-text="roWarehouseId ? (comp1Options.length > 0 ? '-- Pilih Produk Bahan (Tersedia di Gudang) --' : '-- Tidak ada stok produk di gudang ini --') : '-- Pilih Lokasi Gudang Bahan dahulu --'"></option>
+                                        <template x-for="rp in comp1Options" :key="rp.id">
+                                            <option :value="String(rp.id)" x-text="'[' + rp.sku + '] ' + rp.name + ' (Stok: ' + rp.available_qty.toLocaleString('id-ID') + ')'"></option>
+                                        </template>
                                     </select>
                                 </div>
 
@@ -266,14 +265,13 @@
                                     <select name="comp2_product_id" 
                                             x-model="comp2Id" 
                                             @change="onComp2Change()"
+                                            :disabled="!roWarehouseId"
                                             required 
-                                            class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none">
-                                        <option value="">-- Pilih Produk NGRS Bulk --</option>
-                                        @foreach($bulkProducts as $bp)
-                                            <option value="{{ $bp->id }}" data-cost="{{ $bp->cost_price }}" data-sku="{{ $bp->sku }}">
-                                                [{{ $bp->type }}] {{ $bp->name }}
-                                            </option>
-                                        @endforeach
+                                            class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400">
+                                        <option value="" x-text="roWarehouseId ? (comp2Options.length > 0 ? '-- Pilih Produk NGRS Bulk (Tersedia di Gudang) --' : '-- Tidak ada stok Bulk/Saldo di gudang ini --') : '-- Pilih Lokasi Gudang Bahan dahulu --'"></option>
+                                        <template x-for="bp in comp2Options" :key="bp.id">
+                                            <option :value="String(bp.id)" x-text="'[' + bp.sku + '] ' + bp.name + ' (Stok: ' + bp.available_qty.toLocaleString('id-ID') + ')'"></option>
+                                        </template>
                                     </select>
                                 </div>
 
@@ -577,14 +575,13 @@
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Produk Hasil Repack</label>
                             <select name="output_product_id" 
+                                    x-model="riOutputProductId"
                                     required 
                                     class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
                                 <option value="">-- Pilih Produk Baru Jadi --</option>
-                                @foreach($outputProducts as $op)
-                                    <option value="{{ $op->id }}">
-                                        [{{ $op->type }}] {{ $op->name }}
-                                    </option>
-                                @endforeach
+                                <template x-for="op in outputProductOptions" :key="op.id">
+                                    <option :value="String(op.id)" x-text="'[' + op.sku + '] ' + op.name"></option>
+                                </template>
                             </select>
                         </div>
 
@@ -867,10 +864,48 @@
                 // RI Form States
                 selectedRoDocNumber: '',
                 currentRoObj: null,
+                riOutputProductId: '',
 
+                rawPhysicalProducts: @json($rawPhysicalProducts),
+                bulkProducts: @json($bulkProducts),
+                outputProducts: @json($outputProducts),
                 stockBalances: @json($stockBalances),
                 availableIccids: @json($availableIccids),
                 openRoList: @json($openRoList),
+
+                get comp1Options() {
+                    if (!this.roWarehouseId) return [];
+                    const qtyByProduct = {};
+                    for (const b of this.stockBalances) {
+                        if (String(b.warehouse_id) === String(this.roWarehouseId) && Number(b.quantity) > 0) {
+                            qtyByProduct[String(b.product_id)] = Number(b.quantity);
+                        }
+                    }
+                    return this.rawPhysicalProducts
+                        .filter(p => qtyByProduct[String(p.id)] > 0)
+                        .map(p => ({ ...p, available_qty: qtyByProduct[String(p.id)] }));
+                },
+
+                get comp2Options() {
+                    if (!this.roWarehouseId) return [];
+                    const qtyByProduct = {};
+                    for (const b of this.stockBalances) {
+                        if (String(b.warehouse_id) === String(this.roWarehouseId) && Number(b.quantity) > 0) {
+                            qtyByProduct[String(b.product_id)] = Number(b.quantity);
+                        }
+                    }
+                    return this.bulkProducts
+                        .filter(p => qtyByProduct[String(p.id)] > 0)
+                        .map(p => ({ ...p, available_qty: qtyByProduct[String(p.id)] }));
+                },
+
+                get outputProductOptions() {
+                    if (!this.currentRoObj || !this.currentRoObj.warehouse_cluster_id) {
+                        return this.outputProducts;
+                    }
+                    const cid = String(this.currentRoObj.warehouse_cluster_id);
+                    return this.outputProducts.filter(p => !p.cluster_id || String(p.cluster_id) === cid);
+                },
 
                 get comp1Qty() {
                     if (!this.iccidEnabled) {
@@ -922,26 +957,22 @@
                 },
 
                 onRoWarehouseChange() {
+                    this.comp1Id = '';
+                    this.comp1Cost = 0;
                     this.comp1SelectedIccids = [];
+                    this.comp2Id = '';
+                    this.comp2Cost = 0;
                 },
 
                 onComp1Change() {
-                    const select = document.querySelector('select[name="comp1_product_id"]');
-                    if (select && select.selectedOptions[0]) {
-                        this.comp1Cost = parseFloat(select.selectedOptions[0].getAttribute('data-cost')) || 0;
-                    } else {
-                        this.comp1Cost = 0;
-                    }
+                    const found = this.comp1Options.find(p => String(p.id) === String(this.comp1Id));
+                    this.comp1Cost = found ? (parseFloat(found.cost_price) || 0) : 0;
                     this.comp1SelectedIccids = [];
                 },
 
                 onComp2Change() {
-                    const select = document.querySelector('select[name="comp2_product_id"]');
-                    if (select && select.selectedOptions[0]) {
-                        this.comp2Cost = parseFloat(select.selectedOptions[0].getAttribute('data-cost')) || 0;
-                    } else {
-                        this.comp2Cost = 0;
-                    }
+                    const found = this.comp2Options.find(p => String(p.id) === String(this.comp2Id));
+                    this.comp2Cost = found ? (parseFloat(found.cost_price) || 0) : 0;
                 },
 
                 getComp1Stock() {
@@ -968,6 +999,7 @@
 
                 onSelectedRoDocChange() {
                     this.currentRoObj = this.openRoList.find(r => r.doc_number === this.selectedRoDocNumber) || null;
+                    this.riOutputProductId = '';
                 },
 
                 getRoOutputQty() {
