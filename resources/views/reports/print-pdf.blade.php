@@ -448,6 +448,59 @@
                     </div>
                 @endforelse
             </div>
+        @elseif($reportType === 'SALES_SUMMARY' && ($format ?? 'summary') === 'detailed')
+            <!-- FORMAT DETAIL SUMMARY PENJUALAN PER ITEM -->
+            <div class="mb-6 space-y-4">
+                @forelse($records as $idx => $rec)
+                    <div class="border border-slate-300 rounded-xl overflow-hidden break-inside-avoid">
+                        <div class="bg-slate-100 px-3 py-2 border-b border-slate-300 flex items-center justify-between text-[11px]">
+                            <div>
+                                <span class="font-extrabold text-slate-900">{{ $idx + 1 }}. {{ $rec->product_name }}</span>
+                                <span class="ml-2 font-mono text-[10px] text-slate-600">[{{ $rec->sku }}] &bull; {{ $rec->type_label }}</span>
+                            </div>
+                            <div class="font-mono font-bold text-slate-800">
+                                Qty: {{ number_format($rec->total_qty) }} | Jual: Rp {{ number_format($rec->total_sales, 0, ',', '.') }} | HPP: Rp {{ number_format($rec->total_cost, 0, ',', '.') }} | Margin: Rp {{ number_format($rec->total_margin, 0, ',', '.') }}
+                            </div>
+                        </div>
+                        <table class="w-full text-left text-[10px] border-collapse">
+                            <thead class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
+                                <tr>
+                                    <th class="py-1.5 px-2 border-r border-slate-200">Tanggal</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200">No. SO</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200">Outlet</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200">Sales</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200">TAP</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200 text-right">Qty</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200 text-right">Harga Jual</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200 text-right">Total Jual</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200 text-right">Modal (HPP)</th>
+                                    <th class="py-1.5 px-2 text-right">Margin</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200">
+                                @foreach($rec->details as $d)
+                                    <tr>
+                                        <td class="py-1 px-2 border-r border-slate-200 font-mono">{{ date('d-m-Y', strtotime($d->order_date)) }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200 font-mono font-bold">{{ $d->so_number }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200">{{ $d->customer_name }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200">{{ $d->sales_name }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200">{{ $d->tap_name }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200 text-right font-mono font-bold">{{ number_format($d->quantity) }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200 text-right font-mono">{{ number_format($d->unit_price, 0, ',', '.') }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200 text-right font-mono font-bold">{{ number_format($d->subtotal, 0, ',', '.') }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200 text-right font-mono">{{ number_format($d->cost_total, 0, ',', '.') }}</td>
+                                        <td class="py-1 px-2 text-right font-mono font-bold">{{ number_format($d->margin, 0, ',', '.') }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @empty
+                    <div class="py-8 text-center text-slate-400 border border-slate-300 rounded-xl bg-slate-50">
+                        Tidak ada data summary penjualan untuk periode ini.
+                    </div>
+                @endforelse
+            </div>
         @else
             <!-- Tabel Data Laporan (Mode Standar / Rekap Ringkas) -->
             <div class="mb-6 overflow-x-auto">
@@ -484,7 +537,20 @@
         <div class="mb-8 p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between text-xs gap-3">
             <span class="font-bold text-slate-700">Total Dokumen: {{ number_format($summary['total_records']) }} Transaksi</span>
 
-            @if($reportType === 'SALES')
+            @if($reportType === 'SALES_SUMMARY')
+                <span class="font-bold text-slate-800 font-mono">
+                    Total Qty: {{ number_format($summary['total_qty'] ?? 0) }} pcs
+                </span>
+                <span class="font-extrabold text-slate-900 font-mono">
+                    Total Penjualan: Rp {{ number_format($summary['total_amount'] ?? 0, 0, ',', '.') }}
+                </span>
+                <span class="font-bold text-slate-700 font-mono">
+                    Total HPP: Rp {{ number_format($summary['total_cost'] ?? 0, 0, ',', '.') }}
+                </span>
+                <span class="font-extrabold text-emerald-800 font-mono">
+                    Total Margin: Rp {{ number_format($summary['total_margin'] ?? 0, 0, ',', '.') }} ({{ number_format($summary['margin_pct'] ?? 0, 1) }}%)
+                </span>
+            @elseif($reportType === 'SALES')
                 @if(isset($summary['total_qty']))
                     <span class="font-bold text-slate-800 font-mono">
                         Total Fisik: {{ number_format($summary['total_qty']) }} pcs

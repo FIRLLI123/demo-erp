@@ -90,7 +90,7 @@ class ReportController extends Controller
 
         $data = $this->getReportData($reportType, $startDate, $endDate, $tapId, $warehouseId, $format, $areaId, $clusterId);
 
-        $formatSuffix = (in_array($reportType, ['PO_GR', 'SM', 'REPACK', 'SALES', 'AR', 'CASH_BANK']) && $format === 'detailed') ? 'Detail_Item' : 'Rekap_Ringkas';
+        $formatSuffix = (in_array($reportType, ['PO_GR', 'SM', 'REPACK', 'SALES', 'SALES_SUMMARY', 'AR', 'CASH_BANK']) && $format === 'detailed') ? 'Detail_Item' : 'Rekap_Ringkas';
         $fileName = "Laporan_{$reportType}_{$formatSuffix}_PT_Wahana_Putra_Yudha_" . date('Ymd_His') . ".xlsx";
 
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
@@ -305,6 +305,8 @@ class ReportController extends Controller
                 return $this->getRepackData($start, $end, $whId, $format, $areaId, $clusterId, $tapId, request()->input('doc_type', 'ALL'));
             case 'SALES':
                 return $this->getSalesData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
+            case 'SALES_SUMMARY':
+                return $this->getSalesSummaryData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
             case 'AR':
                 return $this->getArData($start, $end, $tapId, $format);
             case 'CASH_BANK':
@@ -314,6 +316,262 @@ class ReportController extends Controller
             default:
                 return $this->getSalesData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
         }
+    }
+
+    private function getSalesSummaryData($start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '')
+    {
+        $excludedStatuses = ['VOID', 'CANCELLED', 'REJECTED'];
+
+        $query = DB::table('sales_order_items')
+            ->join('sales_orders', 'sales_order_items.sales_order_id', '=', 'sales_orders.id')
+            ->join('products', 'sales_order_items.product_id', '=', 'products.id')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
+            ->join('sales', 'sales_orders.sales_id', '=', 'sales.id')
+            ->join('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
+            ->join('taps', 'sales_orders.tap_id', '=', 'taps.id')
+            ->join('clusters', 'taps.cluster_id', '=', 'clusters.id')
+            ->whereBetween('sales_orders.order_date', [$start, $end])
+            ->whereNotIn('sales_orders.status', $excludedStatuses)
+            ->select(
+                'sales_order_items.id as item_row_id',
+                'sales_order_items.sales_order_id',
+                'sales_order_items.product_id',
+                'sales_order_items.quantity',
+                'sales_order_items.unit_price',
+                'sales_order_items.subtotal',
+                'products.sku',
+                'products.name as product_name',
+                'products.type as raw_type',
+                'products.uom',
+                'products.cost_price as product_cost_price',
+                'product_categories.name as category_name',
+                'sales_orders.doc_number as so_number',
+                'sales_orders.order_date',
+                'sales_orders.status as so_status',
+                'customers.name as customer_name',
+                'customers.code as customer_code',
+                'sales.name as sales_name',
+                'taps.name as tap_name',
+                'warehouses.name as warehouse_name'
+            );
+
+        // Terapkan hak akses wilayah user
+        TerritoryScope::applyWarehouseScope($query, 'sales_orders.warehouse_id');
+
+        if (!empty($areaId) && $areaId !== 'ALL') {
+            $query->where('clusters.area_id', $areaId);
+        }
+        if (!empty($clusterId) && $clusterId !== 'ALL') {
+            $query->where('taps.cluster_id', $clusterId);
+        }
+        if (!empty($tapId) && $tapId !== 'ALL') {
+            $query->where('sales_orders.tap_id', $tapId);
+        }
+        if (!empty($whId) && $whId !== 'ALL') {
+            $query->where('sales_orders.warehouse_id', $whId);
+        }
+
+        $rawItems = $query
+            ->orderByDesc('sales_orders.order_date')
+            ->orderByDesc('sales_orders.id')
+            ->get();
+
+        // Kelompokkan per produk (Header) + simpan detail transaksi tiap produk
+        $grouped = [];
+        $allSoIds = [];
+
+        foreach ($rawItems as $it) {
+            $pid = (int) $it->product_id;
+            $qty = (int) $it->quantity;
+            $unitPrice = (float) $it->unit_price;
+            $subtotal = (float) ($it->subtotal ?? ($qty * $unitPrice));
+            $unitCost = (float) ($it->product_cost_price ?? 0);
+            $costTotal = $qty * $unitCost;
+            $margin = $subtotal - $costTotal;
+            $typeLabel = trim((string) ($it->category_name ?: $it->raw_type ?: '-'));
+
+            $allSoIds[(int) $it->sales_order_id] = true;
+
+            if (!isset($grouped[$pid])) {
+                $grouped[$pid] = (object) [
+                    'product_id' => $pid,
+                    'sku' => (string) ($it->sku ?? '-'),
+                    'product_name' => (string) ($it->product_name ?? '-'),
+                    'type_label' => $typeLabel,
+                    'uom' => (string) ($it->uom ?: 'PCS'),
+                    'so_ids' => [],
+                    'so_count' => 0,
+                    'total_qty' => 0,
+                    'total_sales' => 0.0,
+                    'total_cost' => 0.0,
+                    'total_margin' => 0.0,
+                    'avg_price' => 0.0,
+                    'margin_pct' => 0.0,
+                    'details' => [],
+                ];
+            }
+
+            $grouped[$pid]->so_ids[(int) $it->sales_order_id] = true;
+            $grouped[$pid]->total_qty += $qty;
+            $grouped[$pid]->total_sales += $subtotal;
+            $grouped[$pid]->total_cost += $costTotal;
+            $grouped[$pid]->total_margin += $margin;
+            $grouped[$pid]->details[] = (object) [
+                'order_date' => $it->order_date,
+                'so_number' => $it->so_number,
+                'so_status' => $it->so_status,
+                'customer_name' => $it->customer_name,
+                'customer_code' => $it->customer_code,
+                'sales_name' => $it->sales_name,
+                'tap_name' => $it->tap_name,
+                'warehouse_name' => $it->warehouse_name,
+                'quantity' => $qty,
+                'unit_price' => $unitPrice,
+                'subtotal' => $subtotal,
+                'unit_cost' => $unitCost,
+                'cost_total' => $costTotal,
+                'margin' => $margin,
+            ];
+        }
+
+        // Hitung rata-rata harga, persentase margin, dan jumlah SO unik per item
+        $records = collect(array_values($grouped))->map(function ($g) {
+            $g->so_count = count($g->so_ids);
+            unset($g->so_ids);
+            $g->avg_price = $g->total_qty > 0 ? ($g->total_sales / $g->total_qty) : 0;
+            $g->margin_pct = $g->total_sales > 0 ? (($g->total_margin / $g->total_sales) * 100) : 0;
+            return $g;
+        })->sort(function ($a, $b) {
+            // Urut default: Total Penjualan terbesar, lalu Total Qty terbanyak
+            $cmpSales = $b->total_sales <=> $a->total_sales;
+            if ($cmpSales !== 0) {
+                return $cmpSales;
+            }
+            return $b->total_qty <=> $a->total_qty;
+        })->values();
+
+        $grandQty = (int) $records->sum('total_qty');
+        $grandSales = (float) $records->sum('total_sales');
+        $grandCost = (float) $records->sum('total_cost');
+        $grandMargin = (float) $records->sum('total_margin');
+        $grandMarginPct = $grandSales > 0 ? (($grandMargin / $grandSales) * 100) : 0;
+
+        if ($format === 'detailed') {
+            $headers = [
+                'SKU',
+                'Nama Produk',
+                'Tipe',
+                'Tanggal',
+                'No. SO',
+                'Outlet',
+                'Sales',
+                'TAP',
+                'Qty (Pcs)',
+                'Harga Jual (Rp)',
+                'Total Penjualan (Rp)',
+                'Modal HPP (Rp)',
+                'Margin / Profit (Rp)',
+            ];
+
+            $rows = [];
+            foreach ($records as $rec) {
+                foreach ($rec->details as $d) {
+                    $rows[] = [
+                        $rec->sku,
+                        $rec->product_name,
+                        $rec->type_label,
+                        date('d-m-Y', strtotime($d->order_date)),
+                        $d->so_number,
+                        $d->customer_name,
+                        $d->sales_name,
+                        $d->tap_name,
+                        $d->quantity,
+                        round($d->unit_price),
+                        round($d->subtotal),
+                        round($d->cost_total),
+                        round($d->margin),
+                    ];
+                }
+            }
+
+            $excelSummary = [
+                'GRAND TOTAL',
+                $records->count() . ' SKU / ' . count($allSoIds) . ' SO',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                $grandQty,
+                '',
+                round($grandSales),
+                round($grandCost),
+                round($grandMargin),
+            ];
+            $title = 'Laporan Summary Penjualan Per Item (Detail Transaksi)';
+        } else {
+            $headers = [
+                'SKU',
+                'Nama Produk',
+                'Tipe',
+                'Jml SO',
+                'Total Qty (Pcs)',
+                'Harga Rata-Rata (Rp)',
+                'Total Penjualan (Rp)',
+                'Total Modal HPP (Rp)',
+                'Margin / Profit (Rp)',
+                'Margin (%)',
+            ];
+
+            $rows = [];
+            foreach ($records as $rec) {
+                $rows[] = [
+                    $rec->sku,
+                    $rec->product_name,
+                    $rec->type_label,
+                    $rec->so_count,
+                    $rec->total_qty,
+                    round($rec->avg_price),
+                    round($rec->total_sales),
+                    round($rec->total_cost),
+                    round($rec->total_margin),
+                    number_format($rec->margin_pct, 1) . '%',
+                ];
+            }
+
+            $excelSummary = [
+                'GRAND TOTAL',
+                $records->count() . ' SKU Terjual',
+                '',
+                count($allSoIds),
+                $grandQty,
+                '',
+                round($grandSales),
+                round($grandCost),
+                round($grandMargin),
+                number_format($grandMarginPct, 1) . '%',
+            ];
+            $title = 'Laporan Summary Penjualan Per Item (Rekap Header)';
+        }
+
+        return [
+            'title' => $title,
+            'headers' => $headers,
+            'rows' => $rows,
+            'excel_summary' => $excelSummary,
+            'records' => $records,
+            'summary' => [
+                'total_records' => $records->count(),
+                'total_so' => count($allSoIds),
+                'total_qty' => $grandQty,
+                'total_amount' => $grandSales,
+                'total_cost' => $grandCost,
+                'total_margin' => $grandMargin,
+                'margin_pct' => $grandMarginPct,
+            ],
+        ];
     }
 
     private function getSalesData($start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '')

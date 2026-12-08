@@ -25,6 +25,12 @@
                 <span>1. Penjualan (SO & GD)</span>
             </a>
 
+            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'SALES_SUMMARY'])) }}"
+               class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'SALES_SUMMARY' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                <span>Summary Penjualan</span>
+            </a>
+
             <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'PO_GR'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'PO_GR' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="truck" class="w-4 h-4"></i>
@@ -314,6 +320,62 @@
                                     </a>
                                 </div>
                             </div>
+                        @elseif($reportType === 'SALES_SUMMARY')
+                            <!-- Dropdown Export Excel Summary Penjualan (Header & Detail) -->
+                            <div class="relative inline-block text-left" x-data="{ openExcel: false }">
+                                <button type="button" @click="openExcel = !openExcel" @click.outside="openExcel = false"
+                                        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
+                                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                    <span>Download Excel</span>
+                                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 ml-0.5"></i>
+                                </button>
+                                <div x-show="openExcel" x-cloak class="absolute right-0 mt-1.5 w-60 rounded-xl bg-white shadow-xl border border-slate-200 py-1.5 z-50 text-xs">
+                                    <a href="{{ route('reports.export-excel', array_merge(request()->all(), ['type' => 'SALES_SUMMARY', 'format' => 'summary'])) }}"
+                                       class="px-3.5 py-2.5 hover:bg-emerald-50 text-slate-800 flex items-start gap-2.5 transition-colors">
+                                        <i data-lucide="file-text" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+                                        <div>
+                                            <span class="font-bold block text-slate-900">Header (Rekap Per Item)</span>
+                                            <span class="text-[10px] text-slate-500">1 baris per SKU + HPP &amp; Margin</span>
+                                        </div>
+                                    </a>
+                                    <a href="{{ route('reports.export-excel', array_merge(request()->all(), ['type' => 'SALES_SUMMARY', 'format' => 'detailed'])) }}"
+                                       class="px-3.5 py-2.5 hover:bg-emerald-50 text-slate-800 flex items-start gap-2.5 transition-colors border-t border-slate-100">
+                                        <i data-lucide="table-properties" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+                                        <div>
+                                            <span class="font-bold block text-slate-900">Detail (Per Item &times; SO)</span>
+                                            <span class="text-[10px] text-slate-500">Rincian transaksi SO tiap item</span>
+                                        </div>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <!-- Dropdown Cetak PDF Summary Penjualan (Header & Detail) -->
+                            <div class="relative inline-block text-left" x-data="{ openPdf: false }">
+                                <button type="button" @click="openPdf = !openPdf" @click.outside="openPdf = false"
+                                        class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
+                                    <i data-lucide="printer" class="w-4 h-4"></i>
+                                    <span>Cetak PDF</span>
+                                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 ml-0.5"></i>
+                                </button>
+                                <div x-show="openPdf" x-cloak class="absolute right-0 mt-1.5 w-60 rounded-xl bg-white shadow-xl border border-slate-200 py-1.5 z-50 text-xs">
+                                    <a href="{{ route('reports.print-pdf', array_merge(request()->all(), ['type' => 'SALES_SUMMARY', 'format' => 'summary'])) }}" target="_blank"
+                                       class="px-3.5 py-2.5 hover:bg-rose-50 text-slate-800 flex items-start gap-2.5 transition-colors">
+                                        <i data-lucide="file-text" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                                        <div>
+                                            <span class="font-bold block text-slate-900">PDF Header (Per Item)</span>
+                                            <span class="text-[10px] text-slate-500">Tabel rekap 1 baris per SKU</span>
+                                        </div>
+                                    </a>
+                                    <a href="{{ route('reports.print-pdf', array_merge(request()->all(), ['type' => 'SALES_SUMMARY', 'format' => 'detailed'])) }}" target="_blank"
+                                       class="px-3.5 py-2.5 hover:bg-rose-50 text-slate-800 flex items-start gap-2.5 transition-colors border-t border-slate-100">
+                                        <i data-lucide="layers" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                                        <div>
+                                            <span class="font-bold block text-slate-900">PDF Detail (Per Item &times; SO)</span>
+                                            <span class="text-[10px] text-slate-500">Header item + rincian SO</span>
+                                        </div>
+                                    </a>
+                                </div>
+                            </div>
                         @elseif($reportType === 'PO_GR')
                             <!-- Dropdown Export Excel PO-GR (Rekap & Detail Item) -->
                             <div class="relative inline-block text-left" x-data="{ openExcel: false }">
@@ -594,6 +656,32 @@
                             Rp {{ number_format($summary['total_amount'] ?? 0, 0, ',', '.') }}
                         </span>
                     </div>
+                @elseif($reportType === 'SALES_SUMMARY')
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Total Qty Terjual:</span>
+                        <span class="font-mono text-base font-extrabold text-slate-800">
+                            {{ number_format($summary['total_qty'] ?? 0) }} pcs
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Total Penjualan:</span>
+                        <span class="font-mono text-base font-extrabold text-rose-600">
+                            Rp {{ number_format($summary['total_amount'] ?? 0, 0, ',', '.') }}
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Total Modal (HPP):</span>
+                        <span class="font-mono text-base font-extrabold text-slate-700">
+                            Rp {{ number_format($summary['total_cost'] ?? 0, 0, ',', '.') }}
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Total Margin / Profit:</span>
+                        <span class="font-mono text-base font-extrabold {{ ($summary['total_margin'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
+                            Rp {{ number_format($summary['total_margin'] ?? 0, 0, ',', '.') }}
+                            <span class="text-[11px] font-bold">({{ number_format($summary['margin_pct'] ?? 0, 1) }}%)</span>
+                        </span>
+                    </div>
                 @elseif($reportType === 'PO_GR')
                     @if(isset($summary['total_po_qty']))
                         <div>
@@ -669,7 +757,133 @@
         <!-- ============================================== -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden mb-8">
             <div class="overflow-x-auto">
-                @if($reportType === 'SALES')
+                @if($reportType === 'SALES_SUMMARY')
+                    <div x-data="reportSalesSummaryTable()">
+                        <!-- Toolbar Expand / Collapse -->
+                        <div class="px-5 py-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2 text-xs">
+                            <span class="font-bold text-slate-600">Klik baris item untuk melihat rincian transaksi SO</span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" @click="expandAll()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-[11px] cursor-pointer">
+                                    Buka Semua
+                                </button>
+                                <button type="button" @click="collapseAll()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-[11px] cursor-pointer">
+                                    Tutup Semua
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-100 text-slate-700 font-bold uppercase tracking-wider border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-3 px-3 w-8 text-center"></th>
+                                        <th class="py-3 px-3 w-10 text-center">No</th>
+                                        <th class="py-3 px-4">SKU &amp; Nama Produk</th>
+                                        <th class="py-3 px-3">Tipe</th>
+                                        <th class="py-3 px-3 text-center">Jml SO</th>
+                                        <th class="py-3 px-3 text-right">Total Qty</th>
+                                        <th class="py-3 px-3 text-right">Harga Rata-Rata</th>
+                                        <th class="py-3 px-4 text-right">Total Penjualan</th>
+                                        <th class="py-3 px-4 text-right">Modal (HPP)</th>
+                                        <th class="py-3 px-4 text-right">Margin / Profit</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 font-medium">
+                                    @forelse($records as $idx => $rec)
+                                        <tr @click="toggleRow({{ $rec->product_id }})"
+                                            class="hover:bg-teal-50/40 transition-colors cursor-pointer"
+                                            :class="expanded[{{ $rec->product_id }}] ? 'bg-teal-50/50' : ''">
+                                            <td class="py-3 px-3 text-center text-slate-400">
+                                                <i data-lucide="chevron-right"
+                                                   class="w-4 h-4 transition-transform duration-150 inline-block"
+                                                   :class="expanded[{{ $rec->product_id }}] ? 'rotate-90 text-teal-600' : ''"></i>
+                                            </td>
+                                            <td class="py-3 px-3 text-center font-mono text-slate-400">{{ $idx + 1 }}</td>
+                                            <td class="py-3 px-4">
+                                                <span class="font-extrabold text-slate-900 block">{{ $rec->product_name }}</span>
+                                                <span class="font-mono text-[10px] text-slate-500">{{ $rec->sku }}</span>
+                                            </td>
+                                            <td class="py-3 px-3">
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">{{ $rec->type_label }}</span>
+                                            </td>
+                                            <td class="py-3 px-3 text-center font-mono font-bold text-slate-700">{{ number_format($rec->so_count) }}</td>
+                                            <td class="py-3 px-3 text-right font-mono font-extrabold text-slate-900">{{ number_format($rec->total_qty) }} <span class="text-[10px] font-normal text-slate-400">{{ $rec->uom }}</span></td>
+                                            <td class="py-3 px-3 text-right font-mono text-slate-600">Rp {{ number_format($rec->avg_price, 0, ',', '.') }}</td>
+                                            <td class="py-3 px-4 text-right font-mono font-extrabold text-rose-600">Rp {{ number_format($rec->total_sales, 0, ',', '.') }}</td>
+                                            <td class="py-3 px-4 text-right font-mono text-slate-700">Rp {{ number_format($rec->total_cost, 0, ',', '.') }}</td>
+                                            <td class="py-3 px-4 text-right font-mono font-extrabold {{ $rec->total_margin >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
+                                                Rp {{ number_format($rec->total_margin, 0, ',', '.') }}
+                                                <span class="block text-[10px] font-semibold opacity-80">{{ number_format($rec->margin_pct, 1) }}%</span>
+                                            </td>
+                                        </tr>
+
+                                        <!-- Detail Transaksi SO untuk Item Ini -->
+                                        <tr x-show="expanded[{{ $rec->product_id }}]" x-cloak class="bg-slate-50/70">
+                                            <td colspan="10" class="px-6 py-3">
+                                                <div class="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                                                    <table class="w-full text-left text-[11px]">
+                                                        <thead class="bg-slate-100/80 text-slate-600 font-bold uppercase border-b border-slate-200">
+                                                            <tr>
+                                                                <th class="py-2 px-3">Tanggal</th>
+                                                                <th class="py-2 px-3">No. SO</th>
+                                                                <th class="py-2 px-3">Outlet</th>
+                                                                <th class="py-2 px-3">Sales</th>
+                                                                <th class="py-2 px-3">TAP</th>
+                                                                <th class="py-2 px-3 text-right">Qty</th>
+                                                                <th class="py-2 px-3 text-right">Harga Jual</th>
+                                                                <th class="py-2 px-3 text-right">Total Jual</th>
+                                                                <th class="py-2 px-3 text-right">Modal (HPP)</th>
+                                                                <th class="py-2 px-3 text-right">Margin</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody class="divide-y divide-slate-100">
+                                                            @foreach($rec->details as $d)
+                                                                <tr class="hover:bg-slate-50">
+                                                                    <td class="py-2 px-3 font-mono text-slate-600">{{ date('d M Y', strtotime($d->order_date)) }}</td>
+                                                                    <td class="py-2 px-3 font-mono font-bold text-slate-800">{{ $d->so_number }}</td>
+                                                                    <td class="py-2 px-3 font-semibold text-slate-800">{{ $d->customer_name }}</td>
+                                                                    <td class="py-2 px-3 text-slate-600">{{ $d->sales_name }}</td>
+                                                                    <td class="py-2 px-3 text-slate-600">{{ $d->tap_name }}</td>
+                                                                    <td class="py-2 px-3 text-right font-mono font-bold text-slate-800">{{ number_format($d->quantity) }}</td>
+                                                                    <td class="py-2 px-3 text-right font-mono text-slate-600">Rp {{ number_format($d->unit_price, 0, ',', '.') }}</td>
+                                                                    <td class="py-2 px-3 text-right font-mono font-bold text-rose-600">Rp {{ number_format($d->subtotal, 0, ',', '.') }}</td>
+                                                                    <td class="py-2 px-3 text-right font-mono text-slate-600">Rp {{ number_format($d->cost_total, 0, ',', '.') }}</td>
+                                                                    <td class="py-2 px-3 text-right font-mono font-bold {{ $d->margin >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">Rp {{ number_format($d->margin, 0, ',', '.') }}</td>
+                                                                </tr>
+                                                            @endforeach
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="10" class="py-10 text-center text-slate-400">
+                                                Tidak ada data penjualan pada periode dan filter wilayah ini.
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                                @if(count($records) > 0)
+                                <tfoot class="bg-slate-100/90 border-t-2 border-slate-300 font-extrabold text-xs">
+                                    <tr>
+                                        <td colspan="4" class="py-3 px-4 text-slate-800">GRAND TOTAL ({{ number_format($summary['total_records'] ?? 0) }} SKU)</td>
+                                        <td class="py-3 px-3 text-center font-mono text-slate-800">{{ number_format($summary['total_so'] ?? 0) }}</td>
+                                        <td class="py-3 px-3 text-right font-mono text-slate-900">{{ number_format($summary['total_qty'] ?? 0) }}</td>
+                                        <td class="py-3 px-3"></td>
+                                        <td class="py-3 px-4 text-right font-mono text-rose-700">Rp {{ number_format($summary['total_amount'] ?? 0, 0, ',', '.') }}</td>
+                                        <td class="py-3 px-4 text-right font-mono text-slate-800">Rp {{ number_format($summary['total_cost'] ?? 0, 0, ',', '.') }}</td>
+                                        <td class="py-3 px-4 text-right font-mono {{ ($summary['total_margin'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
+                                            Rp {{ number_format($summary['total_margin'] ?? 0, 0, ',', '.') }}
+                                            <span class="block text-[10px]">{{ number_format($summary['margin_pct'] ?? 0, 1) }}%</span>
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                                @endif
+                            </table>
+                        </div>
+                    </div>
+                @elseif($reportType === 'SALES')
                     <div x-data="reportSalesTable()">
                         <!-- Toolbar Quick Expand / Collapse -->
                         <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -2141,6 +2355,36 @@
                     this.tapSearchText = '';
                     this.selectedWarehouse = 'ALL';
                     this.warehouseSearchText = '';
+                }
+            };
+        }
+
+        function reportSalesSummaryTable() {
+            return {
+                expanded: {},
+                toggleRow(id) {
+                    this.expanded[id] = !this.expanded[id];
+                    this.$nextTick(function() {
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
+                },
+                expandAll() {
+                    var all = {};
+                    @if(isset($records) && $reportType === 'SALES_SUMMARY')
+                        @foreach($records as $r)
+                            all[{{ $r->product_id }}] = true;
+                        @endforeach
+                    @endif
+                    this.expanded = all;
+                    this.$nextTick(function() {
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
+                },
+                collapseAll() {
+                    this.expanded = {};
+                    this.$nextTick(function() {
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
                 }
             };
         }
