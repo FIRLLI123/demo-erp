@@ -315,9 +315,8 @@ class StockMovementController extends Controller
 
         DB::beginTransaction();
         try {
-            // Generate No Dokumen SM
-            $nextNum = DB::table('stock_movements')->count() + 1;
-            $docNumber = 'SM/' . date('Ym') . '/' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+            // Generate No Dokumen SM (mengikuti cluster gudang asal / pembuat)
+            $docNumber = \App\Services\DocumentNumberService::generate('SM', 'stock_movements', ['warehouse_id' => $sourceWhId], $movementDate);
 
             $smId = DB::table('stock_movements')->insertGetId([
                 'doc_type' => 'SM',
@@ -916,8 +915,7 @@ class StockMovementController extends Controller
                     throw new \Exception("Gudang tujuan ID {$destWhId} tidak valid atau berbeda Area wilayah!");
                 }
 
-                $nextNum = DB::table('stock_movements')->count() + 1;
-                $docNumber = 'SM/' . date('Ym') . '/' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+                $docNumber = \App\Services\DocumentNumberService::generate('SM', 'stock_movements', ['warehouse_id' => $sourceWhId], $movementDate);
 
                 $smId = DB::table('stock_movements')->insertGetId([
                     'doc_type' => 'SM',

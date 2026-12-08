@@ -131,6 +131,30 @@
                                 <span>Area Induk:</span>
                                 <span class="font-bold text-slate-800">{{ $cls->area_name }}</span>
                             </div>
+                            <div class="mt-2.5 pt-2.5 border-t border-slate-100">
+                                <div class="flex items-center justify-between text-[11px] mb-1.5">
+                                    <span class="text-slate-500 font-semibold">Kode Dokumen:</span>
+                                    <span class="font-mono font-extrabold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                        {{ $cls->doc_code ?? preg_replace('/^(CLS|CLUSTER)[-_]?/i', '', $cls->code) }}
+                                    </span>
+                                </div>
+                                @can('master.edit')
+                                <form method="POST" action="{{ route('master.clusters.update-doc-code', $cls->id) }}" class="flex items-center gap-1.5">
+                                    @csrf
+                                    <input type="text"
+                                           name="doc_code"
+                                           value="{{ $cls->doc_code ?? preg_replace('/^(CLS|CLUSTER)[-_]?/i', '', $cls->code) }}"
+                                           maxlength="10"
+                                           required
+                                           placeholder="BGR"
+                                           class="w-full text-[11px] font-mono font-bold uppercase bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:bg-white focus:outline-none focus:border-indigo-500">
+                                    <button type="submit"
+                                            class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold shrink-0 cursor-pointer">
+                                        Simpan
+                                    </button>
+                                </form>
+                                @endcan
+                            </div>
                         </div>
                     @endforeach
                 </div>

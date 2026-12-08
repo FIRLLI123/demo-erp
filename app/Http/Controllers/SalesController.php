@@ -299,8 +299,7 @@ class SalesController extends Controller
 
         DB::beginTransaction();
         try {
-            $nextNum = DB::table('sales_orders')->count() + 1;
-            $docNumber = 'SO/' . date('Ym') . '/' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+            $docNumber = \App\Services\DocumentNumberService::generate('SO', 'sales_orders', ['tap_id' => $sales->tap_id, 'warehouse_id' => $warehouseId], $orderDate);
 
             $grandTotal = 0;
             $preparedItems = [];
@@ -696,8 +695,7 @@ class SalesController extends Controller
         DB::beginTransaction();
         try {
             // 1. Terbitkan Dokumen Good Delivery (GD)
-            $nextGd = DB::table('goods_deliveries')->count() + 1;
-            $gdNum = 'GD/' . date('Ym') . '/' . str_pad($nextGd, 4, '0', STR_PAD_LEFT);
+            $gdNum = \App\Services\DocumentNumberService::generate('GD', 'goods_deliveries', ['tap_id' => $so->tap_id, 'warehouse_id' => $so->warehouse_id], date('Y-m-d'));
 
             DB::table('goods_deliveries')->insert([
                 'doc_type' => 'GD',
@@ -716,8 +714,7 @@ class SalesController extends Controller
             ]);
 
             // 2. Terbitkan Dokumen Piutang / Invoice (AR)
-            $nextAr = DB::table('accounts_receivable')->count() + 1;
-            $arNum = 'AR/' . date('Ym') . '/' . str_pad($nextAr, 4, '0', STR_PAD_LEFT);
+            $arNum = \App\Services\DocumentNumberService::generate('AR', 'accounts_receivable', ['tap_id' => $so->tap_id, 'warehouse_id' => $so->warehouse_id], date('Y-m-d'));
 
             DB::table('accounts_receivable')->insert([
                 'doc_type' => 'AR',
@@ -855,8 +852,7 @@ class SalesController extends Controller
 
         DB::beginTransaction();
         try {
-            $nextNum = DB::table('sales_returns')->count() + 1;
-            $docNumber = 'SR/' . date('Ym') . '/' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+            $docNumber = \App\Services\DocumentNumberService::generate('SR', 'sales_returns', ['tap_id' => $so->tap_id, 'warehouse_id' => $so->warehouse_id], $returnDate);
 
             $totalReturnAmount = 0;
             $preparedReturnItems = [];

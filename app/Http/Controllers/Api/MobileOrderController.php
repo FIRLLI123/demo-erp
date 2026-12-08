@@ -1178,15 +1178,10 @@ class MobileOrderController extends Controller
             }
 
             $now = now();
-            $ym = date('Ym');
+            $docContext = ['tap_id' => $sales->tap_id, 'warehouse_id' => $warehouse->id];
 
             // 6. Terbitkan Dokumen 1: Sales Order (SO)
-            $soSeq = (int) DB::table('sales_orders')->lockForUpdate()->count() + 1;
-            $soNumber = 'SO/' . $ym . '/' . str_pad((string) $soSeq, 4, '0', STR_PAD_LEFT);
-            while (DB::table('sales_orders')->where('doc_number', $soNumber)->exists()) {
-                $soSeq++;
-                $soNumber = 'SO/' . $ym . '/' . str_pad((string) $soSeq, 4, '0', STR_PAD_LEFT);
-            }
+            $soNumber = \App\Services\DocumentNumberService::generate('SO', 'sales_orders', $docContext, $todayStr);
 
             $promoSaving = max(0.0, $normalSubtotalTotal - $grandTotal);
             $composedNotes = $rawNotes !== ''
@@ -1228,12 +1223,7 @@ class MobileOrderController extends Controller
             }
 
             // 7. Terbitkan Dokumen 2: Good Delivery / Surat Jalan (GD)
-            $gdSeq = (int) DB::table('goods_deliveries')->lockForUpdate()->count() + 1;
-            $gdNumber = 'GD/' . $ym . '/' . str_pad((string) $gdSeq, 4, '0', STR_PAD_LEFT);
-            while (DB::table('goods_deliveries')->where('doc_number', $gdNumber)->exists()) {
-                $gdSeq++;
-                $gdNumber = 'GD/' . $ym . '/' . str_pad((string) $gdSeq, 4, '0', STR_PAD_LEFT);
-            }
+            $gdNumber = \App\Services\DocumentNumberService::generate('GD', 'goods_deliveries', $docContext, $todayStr);
 
             $gdId = DB::table('goods_deliveries')->insertGetId([
                 'doc_type' => 'GD',
@@ -1252,12 +1242,7 @@ class MobileOrderController extends Controller
             ]);
 
             // 8. Terbitkan Dokumen 3: Accounts Receivable / Faktur Piutang (AR)
-            $arSeq = (int) DB::table('accounts_receivable')->lockForUpdate()->count() + 1;
-            $arNumber = 'AR/' . $ym . '/' . str_pad((string) $arSeq, 4, '0', STR_PAD_LEFT);
-            while (DB::table('accounts_receivable')->where('doc_number', $arNumber)->exists()) {
-                $arSeq++;
-                $arNumber = 'AR/' . $ym . '/' . str_pad((string) $arSeq, 4, '0', STR_PAD_LEFT);
-            }
+            $arNumber = \App\Services\DocumentNumberService::generate('AR', 'accounts_receivable', $docContext, $todayStr);
 
             $dueDateStr = Carbon::today()->addDays(7)->toDateString();
             $arId = DB::table('accounts_receivable')->insertGetId([

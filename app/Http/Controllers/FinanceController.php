@@ -420,8 +420,7 @@ class FinanceController extends Controller
             }
 
             // 1. Terbitkan Dokumen Tanda Terima Kasir (TTK)
-            $nextTtk = DB::table('payments')->count() + 1;
-            $ttkNum = 'TTK/' . date('Ym') . '/' . str_pad($nextTtk, 4, '0', STR_PAD_LEFT);
+            $ttkNum = \App\Services\DocumentNumberService::generate('TTK', 'payments', ['tap_id' => $tapId], $paymentDate);
 
             $primaryArId = array_key_first($validAllocations);
             $primaryAr = $arRecords[$primaryArId];
@@ -453,8 +452,7 @@ class FinanceController extends Controller
             $receiptType = null;
 
             if ($paymentMethod !== 'CASH') {
-                $nextBbm = DB::table('bank_receipts')->count() + 1;
-                $bbmNum = 'BBM/' . date('Ym') . '/' . str_pad($nextBbm, 4, '0', STR_PAD_LEFT);
+                $bbmNum = \App\Services\DocumentNumberService::generate('BBM', 'bank_receipts', ['tap_id' => $tapId], $paymentDate);
                 $receiptType = 'NON_TUNAI';
 
                 $finalBankName = $bankName;
@@ -590,8 +588,7 @@ class FinanceController extends Controller
             $totalDepositAmount = 0;
 
             foreach ($payments as $payment) {
-                $nextBbm = DB::table('bank_receipts')->count() + 1;
-                $bbmNum = 'BBM/' . date('Ym') . '/' . str_pad($nextBbm, 4, '0', STR_PAD_LEFT);
+                $bbmNum = \App\Services\DocumentNumberService::generate('BBM', 'bank_receipts', ['tap_id' => $payment->tap_id], $receiptDate);
 
                 DB::table('bank_receipts')->insert([
                     'doc_type' => 'BBM',

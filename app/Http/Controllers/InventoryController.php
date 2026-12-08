@@ -105,11 +105,9 @@ class InventoryController extends Controller
         $slsWh = DB::table('warehouses')->where('type', 'SALES')->first();
         $prod = DB::table('products')->where('tracking_method', 'QUANTITY')->first();
 
-        $nextNum = DB::table('stock_movements')->count() + 1;
-        $docNum = 'SM/' . date('Ym') . '/' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
-
         DB::beginTransaction();
         try {
+            $docNum = \App\Services\DocumentNumberService::generate('SM', 'stock_movements', ['warehouse_id' => $mainWh->id], date('Y-m-d'));
             $smId = DB::table('stock_movements')->insertGetId([
                 'doc_type' => 'SM',
                 'doc_number' => $docNum,
@@ -284,8 +282,7 @@ class InventoryController extends Controller
                 ]);
             }
 
-            $count = DB::table('stock_mutations')->where('doc_type', 'ADJ')->count() + 1;
-            $docNum = 'ADJ/' . date('Ym') . '/' . str_pad($count, 4, '0', STR_PAD_LEFT);
+            $docNum = \App\Services\DocumentNumberService::generate('ADJ', 'stock_mutations', ['warehouse_id' => $warehouseId], date('Y-m-d'), ['doc_type' => 'ADJ']);
 
             if ($type === 'PLUS') {
                 DB::table('stock_balances')

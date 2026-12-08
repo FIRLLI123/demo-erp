@@ -317,8 +317,7 @@ class RepackController extends Controller
             }
 
             // Generate No Dokumen RO
-            $nextNum = DB::table('repacks')->where('doc_type', 'RPKOUT')->count() + 1;
-            $docNumber = 'RO/' . date('Ym') . '/' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+            $docNumber = \App\Services\DocumentNumberService::generate('RO', 'repacks', ['warehouse_id' => $warehouseId], $repackDate, ['doc_type' => 'RPKOUT']);
 
             $repackId = DB::table('repacks')->insertGetId([
                 'doc_type' => 'RPKOUT',
@@ -472,8 +471,7 @@ class RepackController extends Controller
         DB::beginTransaction();
         try {
             // Generate No Dokumen RI
-            $nextNum = DB::table('repacks')->where('doc_type', 'RPKIN')->count() + 1;
-            $docNumber = 'RI/' . date('Ym') . '/' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+            $docNumber = \App\Services\DocumentNumberService::generate('RI', 'repacks', ['warehouse_id' => $ro->warehouse_id], $repackDate, ['doc_type' => 'RPKIN']);
 
             $riId = DB::table('repacks')->insertGetId([
                 'doc_type' => 'RPKIN',

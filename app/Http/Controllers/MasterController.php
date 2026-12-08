@@ -71,6 +71,33 @@ class MasterController extends Controller
         return view('master.organization', compact('areas', 'clusters', 'taps', 'warehouses', 'salesList'));
     }
 
+    public function updateClusterDocCode(Request $request, $id)
+    {
+        $request->validate([
+            'doc_code' => 'required|string|max:10',
+        ]);
+
+        $clean = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim((string) $request->input('doc_code'))));
+        if ($clean === '') {
+            return redirect()->route('master.organization', ['tab' => 'clusters'])
+                ->with('error', 'Kode dokumen cluster wajib diisi huruf/angka (contoh: BGR).');
+        }
+
+        $cluster = DB::table('clusters')->where('id', $id)->first();
+        if (!$cluster) {
+            return redirect()->route('master.organization', ['tab' => 'clusters'])
+                ->with('error', 'Cluster tidak ditemukan.');
+        }
+
+        DB::table('clusters')->where('id', $id)->update([
+            'doc_code' => substr($clean, 0, 10),
+            'updated_at' => now(),
+        ]);
+
+        return redirect()->route('master.organization', ['tab' => 'clusters'])
+            ->with('success', "Kode dokumen [{$cluster->name}] diperbarui menjadi {$clean}.");
+    }
+
     public function storeWarehouse(Request $request)
     {
         $request->validate([

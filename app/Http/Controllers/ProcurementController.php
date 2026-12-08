@@ -231,8 +231,7 @@ class ProcurementController extends Controller
 
         DB::beginTransaction();
         try {
-            $nextNum = DB::table('purchase_orders')->count() + 1;
-            $docNumber = 'PO/' . date('Ym') . '/' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+            $docNumber = \App\Services\DocumentNumberService::generate('PO', 'purchase_orders', ['tap_id' => $tapId], $orderDate);
 
             $totalAmount = 0;
             $preparedItems = [];
@@ -386,8 +385,7 @@ class ProcurementController extends Controller
 
         $mainWh = $allowedWarehouses->first();
 
-        $nextGrNum = DB::table('goods_receipts')->count() + 1;
-        $predictedGrNumber = 'GR/' . date('Ym') . '/' . str_pad($nextGrNum, 4, '0', STR_PAD_LEFT);
+        $predictedGrNumber = \App\Services\DocumentNumberService::generate('GR', 'goods_receipts', ['tap_id' => $po->tap_id, 'warehouse_id' => $mainWh->id], null, null, false);
 
         return view('procurement.gr-form', compact('po', 'items', 'mainWh', 'allowedWarehouses', 'predictedGrNumber', 'iccidEnabled'));
     }
@@ -481,8 +479,7 @@ class ProcurementController extends Controller
 
         DB::beginTransaction();
         try {
-            $nextGrNum = DB::table('goods_receipts')->count() + 1;
-            $grNumber = 'GR/' . date('Ym') . '/' . str_pad($nextGrNum, 4, '0', STR_PAD_LEFT);
+            $grNumber = \App\Services\DocumentNumberService::generate('GR', 'goods_receipts', ['tap_id' => $po->tap_id, 'warehouse_id' => $targetWh->id], $receivedDate);
 
             // 1. Create Goods Receipt Header
             $grId = DB::table('goods_receipts')->insertGetId([
