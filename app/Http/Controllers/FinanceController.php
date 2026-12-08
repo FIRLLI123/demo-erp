@@ -332,6 +332,22 @@ class FinanceController extends Controller
         $customerId = $request->input('customer_id') ? (int)$request->input('customer_id') : null;
         $paymentDate = $request->input('payment_date', date('Y-m-d'));
         $paymentMethod = $request->input('payment_method', 'CASH');
+
+        // Validasi tanggal pembayaran TTK: backdate maksimal 3 hari & tidak boleh tanggal masa depan
+        try {
+            $parsedDate = \Carbon\Carbon::parse($paymentDate)->startOfDay();
+            $today = \Carbon\Carbon::today();
+            $minDate = $today->copy()->subDays(3);
+            if ($parsedDate->lt($minDate) || $parsedDate->gt($today)) {
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    'Tanggal pembayaran TTK tidak valid! Backdate maksimal 3 hari (' . $minDate->format('d M Y') . ' s/d ' . $today->format('d M Y') . ').'
+                );
+            }
+            $paymentDate = $parsedDate->toDateString();
+        } catch (\Throwable $e) {
+            return redirect()->back()->withInput()->with('error', 'Format tanggal pembayaran TTK tidak valid!');
+        }
         $cashierName = $request->input('cashier_name') ?: (auth()->user()->name ?? 'Kasir');
         $bankName = $request->input('bank_name', 'BCA Operasional TAP');
         $accountNumber = $request->input('account_number', '711-0988-234');

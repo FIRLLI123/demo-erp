@@ -224,7 +224,7 @@
                      x-transition:leave="ease-in duration-200"
                      x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                      x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                     class="inline-block align-bottom bg-white rounded-3xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-slate-100">
+                     class="inline-block align-bottom bg-white rounded-3xl text-left overflow-visible shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-slate-100">
                     
                     <form action="{{ route('inventory.adjustment.store') }}" 
                           method="POST" 
@@ -262,15 +262,56 @@
                                 </select>
                             </div>
 
-                            <!-- 2. Pilihan Produk -->
+                            <!-- 2. Pilihan Produk (Searchable seperti PO & SM) -->
                             <div>
                                 <label class="block font-bold text-slate-700 mb-1">Produk <span class="text-rose-500">*</span></label>
-                                <select name="product_id" x-model="formProduct" @change="updateCurrentStock()" required class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
-                                    <option value="">-- Pilih Produk --</option>
-                                    @foreach ($products as $prod)
-                                        <option value="{{ $prod->id }}">{{ $prod->name }} [SKU: {{ $prod->sku }}]</option>
-                                    @endforeach
-                                </select>
+                                <input type="hidden" name="product_id" :value="formProduct" required>
+                                <div class="relative" @click.outside="productDropdownOpen = false">
+                                    <div class="relative flex items-center">
+                                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                        <input type="text"
+                                               x-model="productSearchText"
+                                               @focus="productDropdownOpen = true"
+                                               @input="productDropdownOpen = true; if (formProduct) { formProduct = ''; currentStock = 0; }"
+                                               placeholder="Ketik cari SKU atau nama produk..."
+                                               autocomplete="off"
+                                               class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl pl-8 pr-8 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
+                                        <button type="button"
+                                                x-show="formProduct || productSearchText"
+                                                x-cloak
+                                                @click="clearProduct()"
+                                                class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                title="Ganti produk">
+                                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
+
+                                    <div x-show="productDropdownOpen"
+                                         x-cloak
+                                         class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                        <template x-for="prod in filteredProductOptions" :key="prod.id">
+                                            <button type="button"
+                                                    @click="selectProduct(prod)"
+                                                    :class="String(formProduct) === String(prod.id) ? 'bg-purple-50' : 'hover:bg-slate-50'"
+                                                    class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                                <div class="min-w-0">
+                                                    <div class="text-xs font-bold text-slate-900 truncate" x-text="prod.name"></div>
+                                                    <div class="text-[10px] font-mono text-slate-500" x-text="prod.sku"></div>
+                                                </div>
+                                                <template x-if="formWarehouse">
+                                                    <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold"
+                                                          :class="getProductStockInWh(prod.id) > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-400'"
+                                                          x-text="'Stok: ' + getProductStockInWh(prod.id).toLocaleString('id-ID')"></span>
+                                                </template>
+                                            </button>
+                                        </template>
+                                        <template x-if="filteredProductOptions.length === 0">
+                                            <div class="px-3 py-4 text-center text-xs text-slate-400 italic">
+                                                Produk tidak ditemukan.
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
                             </div>
 
                             <!-- Info Saldo Stok Ringkas -->
@@ -339,8 +380,8 @@
                                 Batal
                             </button>
                             <button type="submit" 
-                                    :disabled="isSubmitting || (formType === 'MINUS' && formQty > currentStock)"
-                                    :class="(isSubmitting || (formType === 'MINUS' && formQty > currentStock)) ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-slate-900 hover:bg-slate-800'"
+                                    :disabled="isSubmitting || !formProduct || (formType === 'MINUS' && formQty > currentStock)"
+                                    :class="(isSubmitting || !formProduct || (formType === 'MINUS' && formQty > currentStock)) ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-slate-900 hover:bg-slate-800'"
                                     class="px-5 py-2 rounded-xl text-xs font-bold text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
                                 <i x-show="!isSubmitting" data-lucide="check" class="w-4 h-4 text-emerald-400"></i>
                                 <span x-show="isSubmitting" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
@@ -365,13 +406,48 @@
                 searchQuery: '',
                 adjustments: @json($adjustments),
                 balances: @json($balances),
+                allProducts: @json($products),
 
                 // Form states
                 formWarehouse: '',
                 formProduct: '',
+                productSearchText: '',
+                productDropdownOpen: false,
                 formType: 'PLUS',
                 formQty: 1,
                 currentStock: 0,
+
+                get filteredProductOptions() {
+                    const q = (this.productSearchText || '').trim().toLowerCase();
+                    if (!q) return this.allProducts.slice(0, 60);
+                    return this.allProducts.filter(p =>
+                        (p.name && p.name.toLowerCase().includes(q)) ||
+                        (p.sku && p.sku.toLowerCase().includes(q))
+                    ).slice(0, 60);
+                },
+
+                getProductStockInWh(productId) {
+                    if (!this.formWarehouse) return 0;
+                    const match = this.balances.find(b =>
+                        String(b.warehouse_id) === String(this.formWarehouse) &&
+                        String(b.product_id) === String(productId)
+                    );
+                    return match ? Number(match.quantity) : 0;
+                },
+
+                selectProduct(prod) {
+                    this.formProduct = String(prod.id);
+                    this.productSearchText = prod.name + ' [' + prod.sku + ']';
+                    this.productDropdownOpen = false;
+                    this.updateCurrentStock();
+                },
+
+                clearProduct() {
+                    this.formProduct = '';
+                    this.productSearchText = '';
+                    this.currentStock = 0;
+                    this.productDropdownOpen = true;
+                },
 
                 init() {
                     // refresh lucide icons

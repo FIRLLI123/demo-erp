@@ -140,17 +140,51 @@
                             <div class="space-y-3">
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-600 mb-1">Pilih Produk Bahan</label>
-                                    <select name="comp1_product_id" 
-                                            x-model="comp1Id" 
-                                            @change="onComp1Change()"
-                                            :disabled="!roWarehouseId"
-                                            required 
-                                            class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400">
-                                        <option value="" x-text="roWarehouseId ? (comp1Options.length > 0 ? '-- Pilih Produk Bahan (Tersedia di Gudang) --' : '-- Tidak ada stok produk di gudang ini --') : '-- Pilih Lokasi Gudang Bahan dahulu --'"></option>
-                                        <template x-for="rp in comp1Options" :key="rp.id">
-                                            <option :value="String(rp.id)" x-text="'[' + rp.sku + '] ' + rp.name + ' (Stok: ' + rp.available_qty.toLocaleString('id-ID') + ')'"></option>
-                                        </template>
-                                    </select>
+                                    <input type="hidden" name="comp1_product_id" :value="comp1Id" required>
+                                    <div class="relative" @click.outside="comp1DropdownOpen = false">
+                                        <div class="relative flex items-center">
+                                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
+                                            <input type="text"
+                                                   x-model="comp1SearchText"
+                                                   :disabled="!roWarehouseId"
+                                                   @focus="if (roWarehouseId) comp1DropdownOpen = true"
+                                                   @input="if (roWarehouseId) { comp1DropdownOpen = true; if (comp1Id) { comp1Id = ''; comp1Cost = 0; comp1SelectedIccids = []; } }"
+                                                   :placeholder="roWarehouseId ? (comp1Options.length > 0 ? 'Ketik cari SKU atau nama produk bahan...' : 'Tidak ada stok produk di gudang ini') : 'Pilih Lokasi Gudang Bahan dahulu'"
+                                                   autocomplete="off"
+                                                   class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 focus:outline-none focus:border-amber-500 disabled:bg-slate-100 disabled:text-slate-400">
+                                            <button type="button"
+                                                    x-show="comp1Id || comp1SearchText"
+                                                    x-cloak
+                                                    @click="clearComp1()"
+                                                    class="absolute right-2 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                    title="Ganti produk">
+                                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                        </div>
+
+                                        <div x-show="comp1DropdownOpen && roWarehouseId"
+                                             x-cloak
+                                             class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                            <template x-for="rp in filteredComp1Options" :key="rp.id">
+                                                <button type="button"
+                                                        @click="selectComp1(rp)"
+                                                        :class="String(comp1Id) === String(rp.id) ? 'bg-amber-50' : 'hover:bg-slate-50'"
+                                                        class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                                    <div class="min-w-0">
+                                                        <div class="text-xs font-bold text-slate-900 truncate" x-text="rp.name"></div>
+                                                        <div class="text-[10px] font-mono text-slate-500" x-text="rp.sku"></div>
+                                                    </div>
+                                                    <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                          x-text="'Stok: ' + rp.available_qty.toLocaleString('id-ID')"></span>
+                                                </button>
+                                            </template>
+                                            <template x-if="filteredComp1Options.length === 0">
+                                                <div class="px-3 py-3 text-center text-xs text-slate-400 italic">
+                                                    Tidak ada produk bahan yang cocok di gudang ini.
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="flex items-center justify-between text-xs font-mono">
@@ -262,17 +296,51 @@
                             <div class="space-y-3">
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-600 mb-1">Pilih Produk Saldo Bulk</label>
-                                    <select name="comp2_product_id" 
-                                            x-model="comp2Id" 
-                                            @change="onComp2Change()"
-                                            :disabled="!roWarehouseId"
-                                            required 
-                                            class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400">
-                                        <option value="" x-text="roWarehouseId ? (comp2Options.length > 0 ? '-- Pilih Produk NGRS Bulk (Tersedia di Gudang) --' : '-- Tidak ada stok Bulk/Saldo di gudang ini --') : '-- Pilih Lokasi Gudang Bahan dahulu --'"></option>
-                                        <template x-for="bp in comp2Options" :key="bp.id">
-                                            <option :value="String(bp.id)" x-text="'[' + bp.sku + '] ' + bp.name + ' (Stok: ' + bp.available_qty.toLocaleString('id-ID') + ')'"></option>
-                                        </template>
-                                    </select>
+                                    <input type="hidden" name="comp2_product_id" :value="comp2Id" required>
+                                    <div class="relative" @click.outside="comp2DropdownOpen = false">
+                                        <div class="relative flex items-center">
+                                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
+                                            <input type="text"
+                                                   x-model="comp2SearchText"
+                                                   :disabled="!roWarehouseId"
+                                                   @focus="if (roWarehouseId) comp2DropdownOpen = true"
+                                                   @input="if (roWarehouseId) { comp2DropdownOpen = true; if (comp2Id) { comp2Id = ''; comp2Cost = 0; } }"
+                                                   :placeholder="roWarehouseId ? (comp2Options.length > 0 ? 'Ketik cari SKU atau nama NGRS Bulk...' : 'Tidak ada stok Bulk/Saldo di gudang ini') : 'Pilih Lokasi Gudang Bahan dahulu'"
+                                                   autocomplete="off"
+                                                   class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 focus:outline-none focus:border-amber-500 disabled:bg-slate-100 disabled:text-slate-400">
+                                            <button type="button"
+                                                    x-show="comp2Id || comp2SearchText"
+                                                    x-cloak
+                                                    @click="clearComp2()"
+                                                    class="absolute right-2 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                    title="Ganti produk">
+                                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                        </div>
+
+                                        <div x-show="comp2DropdownOpen && roWarehouseId"
+                                             x-cloak
+                                             class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                            <template x-for="bp in filteredComp2Options" :key="bp.id">
+                                                <button type="button"
+                                                        @click="selectComp2(bp)"
+                                                        :class="String(comp2Id) === String(bp.id) ? 'bg-amber-50' : 'hover:bg-slate-50'"
+                                                        class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                                    <div class="min-w-0">
+                                                        <div class="text-xs font-bold text-slate-900 truncate" x-text="bp.name"></div>
+                                                        <div class="text-[10px] font-mono text-slate-500" x-text="bp.sku"></div>
+                                                    </div>
+                                                    <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                          x-text="'Stok: ' + bp.available_qty.toLocaleString('id-ID')"></span>
+                                                </button>
+                                            </template>
+                                            <template x-if="filteredComp2Options.length === 0">
+                                                <div class="px-3 py-3 text-center text-xs text-slate-400 italic">
+                                                    Tidak ada produk Bulk/Saldo yang cocok di gudang ini.
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="flex items-center justify-between text-xs font-mono">
@@ -574,15 +642,46 @@
 
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Produk Hasil Repack</label>
-                            <select name="output_product_id" 
-                                    x-model="riOutputProductId"
-                                    required 
-                                    class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
-                                <option value="">-- Pilih Produk Baru Jadi --</option>
-                                <template x-for="op in outputProductOptions" :key="op.id">
-                                    <option :value="String(op.id)" x-text="'[' + op.sku + '] ' + op.name"></option>
-                                </template>
-                            </select>
+                            <input type="hidden" name="output_product_id" :value="riOutputProductId" required>
+                            <div class="relative" @click.outside="riOutputDropdownOpen = false">
+                                <div class="relative flex items-center">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                    <input type="text"
+                                           x-model="riOutputSearchText"
+                                           @focus="riOutputDropdownOpen = true"
+                                           @input="riOutputDropdownOpen = true; if (riOutputProductId) riOutputProductId = '';"
+                                           placeholder="Ketik cari SKU atau nama produk jadi..."
+                                           autocomplete="off"
+                                           class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-xl pl-8 pr-7 py-2 focus:outline-none focus:border-indigo-500">
+                                    <button type="button"
+                                            x-show="riOutputProductId || riOutputSearchText"
+                                            x-cloak
+                                            @click="clearRiOutput()"
+                                            class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                            title="Ganti produk">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+
+                                <div x-show="riOutputDropdownOpen"
+                                     x-cloak
+                                     class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                    <template x-for="op in filteredOutputProductOptions" :key="op.id">
+                                        <button type="button"
+                                                @click="selectRiOutput(op)"
+                                                :class="String(riOutputProductId) === String(op.id) ? 'bg-indigo-50' : 'hover:bg-slate-50'"
+                                                class="w-full text-left px-3 py-2 transition-colors cursor-pointer">
+                                            <div class="text-xs font-bold text-slate-900 truncate" x-text="op.name"></div>
+                                            <div class="text-[10px] font-mono text-slate-500" x-text="op.sku + ' • ' + (op.type || '')"></div>
+                                        </button>
+                                    </template>
+                                    <template x-if="filteredOutputProductOptions.length === 0">
+                                        <div class="px-3 py-3 text-center text-xs text-slate-400 italic">
+                                            Produk hasil repack tidak ditemukan.
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
                         </div>
 
                         <div>
@@ -852,12 +951,16 @@
                 // RO Form States
                 roWarehouseId: '',
                 comp1Id: '',
+                comp1SearchText: '',
+                comp1DropdownOpen: false,
                 comp1Cost: 0,
                 comp1IccidMode: 'SELECT',
                 comp1SelectedIccids: [],
                 comp1IccidText: '',
 
                 comp2Id: '',
+                comp2SearchText: '',
+                comp2DropdownOpen: false,
                 comp2Cost: 0,
                 comp2Qty: 1000,
 
@@ -865,6 +968,8 @@
                 selectedRoDocNumber: '',
                 currentRoObj: null,
                 riOutputProductId: '',
+                riOutputSearchText: '',
+                riOutputDropdownOpen: false,
 
                 rawPhysicalProducts: @json($rawPhysicalProducts),
                 bulkProducts: @json($bulkProducts),
@@ -905,6 +1010,75 @@
                     }
                     const cid = String(this.currentRoObj.warehouse_cluster_id);
                     return this.outputProducts.filter(p => !p.cluster_id || String(p.cluster_id) === cid);
+                },
+
+                get filteredComp1Options() {
+                    const q = (this.comp1SearchText || '').trim().toLowerCase();
+                    if (!q) return this.comp1Options.slice(0, 60);
+                    return this.comp1Options.filter(p =>
+                        (p.name && p.name.toLowerCase().includes(q)) ||
+                        (p.sku && p.sku.toLowerCase().includes(q))
+                    ).slice(0, 60);
+                },
+
+                get filteredComp2Options() {
+                    const q = (this.comp2SearchText || '').trim().toLowerCase();
+                    if (!q) return this.comp2Options.slice(0, 60);
+                    return this.comp2Options.filter(p =>
+                        (p.name && p.name.toLowerCase().includes(q)) ||
+                        (p.sku && p.sku.toLowerCase().includes(q))
+                    ).slice(0, 60);
+                },
+
+                get filteredOutputProductOptions() {
+                    const q = (this.riOutputSearchText || '').trim().toLowerCase();
+                    if (!q) return this.outputProductOptions.slice(0, 60);
+                    return this.outputProductOptions.filter(p =>
+                        (p.name && p.name.toLowerCase().includes(q)) ||
+                        (p.sku && p.sku.toLowerCase().includes(q))
+                    ).slice(0, 60);
+                },
+
+                selectComp1(rp) {
+                    this.comp1Id = String(rp.id);
+                    this.comp1SearchText = '[' + rp.sku + '] ' + rp.name;
+                    this.comp1Cost = parseFloat(rp.cost_price) || 0;
+                    this.comp1SelectedIccids = [];
+                    this.comp1DropdownOpen = false;
+                },
+
+                clearComp1() {
+                    this.comp1Id = '';
+                    this.comp1SearchText = '';
+                    this.comp1Cost = 0;
+                    this.comp1SelectedIccids = [];
+                    this.comp1DropdownOpen = true;
+                },
+
+                selectComp2(bp) {
+                    this.comp2Id = String(bp.id);
+                    this.comp2SearchText = '[' + bp.sku + '] ' + bp.name;
+                    this.comp2Cost = parseFloat(bp.cost_price) || 0;
+                    this.comp2DropdownOpen = false;
+                },
+
+                clearComp2() {
+                    this.comp2Id = '';
+                    this.comp2SearchText = '';
+                    this.comp2Cost = 0;
+                    this.comp2DropdownOpen = true;
+                },
+
+                selectRiOutput(op) {
+                    this.riOutputProductId = String(op.id);
+                    this.riOutputSearchText = '[' + op.sku + '] ' + op.name;
+                    this.riOutputDropdownOpen = false;
+                },
+
+                clearRiOutput() {
+                    this.riOutputProductId = '';
+                    this.riOutputSearchText = '';
+                    this.riOutputDropdownOpen = true;
                 },
 
                 get comp1Qty() {
@@ -958,9 +1132,13 @@
 
                 onRoWarehouseChange() {
                     this.comp1Id = '';
+                    this.comp1SearchText = '';
+                    this.comp1DropdownOpen = false;
                     this.comp1Cost = 0;
                     this.comp1SelectedIccids = [];
                     this.comp2Id = '';
+                    this.comp2SearchText = '';
+                    this.comp2DropdownOpen = false;
                     this.comp2Cost = 0;
                 },
 
@@ -1000,6 +1178,8 @@
                 onSelectedRoDocChange() {
                     this.currentRoObj = this.openRoList.find(r => r.doc_number === this.selectedRoDocNumber) || null;
                     this.riOutputProductId = '';
+                    this.riOutputSearchText = '';
+                    this.riOutputDropdownOpen = false;
                 },
 
                 getRoOutputQty() {
