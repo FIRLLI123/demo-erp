@@ -587,6 +587,54 @@ class ProcurementController extends Controller
     }
 
     /**
+     * Unduh / tampilkan lampiran Bukti DO (PDF/Gambar) dari storage/app/public/attachments/gr
+     * lewat route Laravel terautentikasi (menghindari 403 Forbidden akibat symlink /storage di VPS).
+     */
+    public function downloadDoAttachment(Request $request)
+    {
+        $rawPath = ltrim(str_replace('\\', '/', trim((string) $request->query('path', ''))), '/');
+        if ($rawPath === '' || str_contains($rawPath, '..') || !str_starts_with($rawPath, 'attachments/gr/')) {
+            abort(404, 'File Bukti DO tidak valid.');
+        }
+
+        $baseDir = realpath(storage_path('app/public/attachments/gr'));
+        $fullPath = realpath(storage_path('app/public/' . $rawPath));
+
+        if (!$baseDir || !$fullPath || !str_starts_with($fullPath, $baseDir) || !is_file($fullPath)) {
+            // Fallback bila file ditaruh langsung di public/storage/attachments/gr
+            $pubBase = realpath(public_path('storage/attachments/gr'));
+            $pubFull = realpath(public_path('storage/' . $rawPath));
+            if ($pubBase && $pubFull && str_starts_with($pubFull, $pubBase) && is_file($pubFull)) {
+                $fullPath = $pubFull;
+            } else {
+                abort(404, 'File Bukti DO tidak ditemukan di server.');
+            }
+        }
+
+        $filename = basename($fullPath);
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $mimeMap = [
+            'pdf' => 'application/pdf',
+            'png' => 'image/png',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+        ];
+        $contentType = $mimeMap[$ext] ?? 'application/octet-stream';
+        $content = @file_get_contents($fullPath);
+        if ($content === false) {
+            abort(404, 'File Bukti DO tidak dapat dibaca.');
+        }
+
+        return response($content, 200, [
+            'Content-Type' => $contentType,
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Content-Length' => (string) strlen($content),
+        ]);
+    }
+
+    /**
      * Halaman Purchase Retur (Retur Pembelian ke Vendor/Principal)
      */
     public function returns(Request $request)

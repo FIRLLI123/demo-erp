@@ -627,7 +627,7 @@
                                                   x-text="gr.do_number || '-'"></span>
                                         </div>
                                         <template x-if="gr.do_file_path">
-                                            <a :href="'{{ asset('storage') }}/' + gr.do_file_path"
+                                            <a :href="'{{ route('procurement.do-attachment') }}?path=' + encodeURIComponent(gr.do_file_path)"
                                                target="_blank"
                                                @click.stop
                                                class="text-[10px] font-bold text-rose-600 hover:text-rose-800 flex items-center gap-1">
@@ -806,7 +806,7 @@
                                 <div>
                                     <span class="font-mono text-xs font-extrabold text-slate-900 bg-slate-200/60 px-2 py-0.5 rounded border border-slate-300/80 inline-block" x-text="selectedPo.do_number"></span>
                                     <template x-if="selectedPo.do_file_path">
-                                        <a :href="'{{ asset('storage') }}/' + selectedPo.do_file_path"
+                                        <a :href="'{{ route('procurement.do-attachment') }}?path=' + encodeURIComponent(selectedPo.do_file_path)"
                                            target="_blank"
                                            class="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-rose-600 hover:underline">
                                             <i data-lucide="file-text" class="w-3 h-3"></i>
@@ -944,7 +944,7 @@
                             </div>
 
                             <template x-if="selectedPo && selectedPo.do_file_path">
-                                <a :href="'{{ asset('storage') }}/' + (selectedPo ? selectedPo.do_file_path : '')"
+                                <a :href="'{{ route('procurement.do-attachment') }}?path=' + encodeURIComponent(selectedPo ? selectedPo.do_file_path : '')"
                                    target="_blank"
                                    class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs transition-all shrink-0">
                                     <i data-lucide="file-text" class="w-4 h-4"></i>
@@ -1022,7 +1022,7 @@
                                 <div>
                                     <span class="font-mono text-xs font-extrabold text-slate-900 bg-slate-200/60 px-2 py-0.5 rounded border border-slate-300/80 inline-block" x-text="selectedGr.do_number"></span>
                                     <template x-if="selectedGr.do_file_path">
-                                        <a :href="'{{ asset('storage') }}/' + selectedGr.do_file_path"
+                                        <a :href="'{{ route('procurement.do-attachment') }}?path=' + encodeURIComponent(selectedGr.do_file_path)"
                                            target="_blank"
                                            class="inline-flex items-center gap-1.5 mt-1 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all">
                                             <i data-lucide="file-text" class="w-3.5 h-3.5 text-rose-600"></i>

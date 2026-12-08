@@ -152,6 +152,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/void-po/{id}', [ProcurementController::class, 'voidPo'])->middleware(['perm:po.void', \App\Http\Middleware\JsonFlashResponse::class])->name('void-po');
         Route::get('/gr/{id}', [ProcurementController::class, 'createGr'])->middleware('perm:gr.create')->name('create-gr');
         Route::get('/download-iccid-template', [ProcurementController::class, 'downloadIccidTemplate'])->middleware('perm:gr.create')->name('download-iccid-template');
+        Route::get('/do-attachment', [ProcurementController::class, 'downloadDoAttachment'])->middleware('perm:po.view|gr.view')->name('do-attachment');
         Route::post('/process-gr/{id}', [ProcurementController::class, 'processGr'])->middleware('perm:gr.create')->name('process-gr');
     });
 
