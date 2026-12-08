@@ -718,11 +718,16 @@ class SalesController extends Controller
 
             DB::table('accounts_receivable')->insert([
                 'doc_type' => 'AR',
+                'ar_category' => 'FISIK',
+                'deposit_type' => null,
                 'doc_number' => $arNum,
                 'ref_doc_type' => 'SO',
                 'ref_doc_number' => $so->doc_number,
                 'sales_order_id' => $so->id,
+                'deposit_id' => null,
                 'customer_id' => $so->customer_id,
+                'tap_id' => $so->tap_id ?? $customer->tap_id ?? null,
+                'sales_id' => $so->sales_id ?? $customer->sales_id ?? null,
                 'invoice_date' => date('Y-m-d'),
                 'due_date' => Carbon::now()->addDays(7)->format('Y-m-d'),
                 'total_amount' => $so->grand_total,

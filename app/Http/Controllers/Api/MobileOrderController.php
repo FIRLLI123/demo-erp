@@ -1247,11 +1247,16 @@ class MobileOrderController extends Controller
             $dueDateStr = Carbon::today()->addDays(7)->toDateString();
             $arId = DB::table('accounts_receivable')->insertGetId([
                 'doc_type' => 'AR',
+                'ar_category' => 'FISIK',
+                'deposit_type' => null,
                 'doc_number' => $arNumber,
                 'ref_doc_type' => 'SO',
                 'ref_doc_number' => $soNumber,
                 'sales_order_id' => $soId,
+                'deposit_id' => null,
                 'customer_id' => $customer->id,
+                'tap_id' => $sales->tap_id ?? $customer->tap_id ?? null,
+                'sales_id' => $sales->id,
                 'invoice_date' => $todayStr,
                 'due_date' => $dueDateStr,
                 'total_amount' => $grandTotal,
