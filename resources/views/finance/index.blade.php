@@ -666,25 +666,40 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
                             @forelse($receivables as $ar)
+                                @php
+                                    $isDepositAr = ($ar->ar_category ?? 'FISIK') === 'DEPOSIT';
+                                    $isFinpayAr = $isDepositAr && (($ar->deposit_type ?? '') === 'FINPAY');
+                                    $isLaAr = $isDepositAr && !$isFinpayAr;
+                                    $arRowBorder = $isFinpayAr ? 'border-l-4 border-violet-500' : ($isLaAr ? 'border-l-4 border-sky-500' : 'border-l-4 border-amber-400');
+                                    $arNoColor = $isFinpayAr ? 'text-violet-700' : ($isLaAr ? 'text-sky-700' : 'text-amber-800');
+                                    $arRefColor = $isFinpayAr ? 'text-violet-900' : ($isLaAr ? 'text-sky-900' : 'text-slate-700');
+                                    $arHoverBg = $isFinpayAr ? 'hover:bg-violet-50/50' : ($isLaAr ? 'hover:bg-sky-50/50' : 'hover:bg-amber-50/40');
+                                    $arSelectedBg = $isFinpayAr ? 'bg-violet-50/80' : ($isLaAr ? 'bg-sky-50/80' : 'bg-amber-50/70');
+                                    $arBtnColor = $isFinpayAr ? 'bg-violet-600 hover:bg-violet-700' : ($isLaAr ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700');
+                                @endphp
                                 <tr x-show="matchesCategoryFilter(arFilter, '{{ $ar->ar_category ?? 'FISIK' }}', '{{ $ar->deposit_type ?? '' }}')"
-                                    class="hover:bg-amber-50/40 transition-colors cursor-pointer"
-                                    :class="selectedAr?.id === {{ $ar->id }} ? 'bg-amber-50/70 border-l-4 border-amber-600' : ''"
+                                    class="{{ $arRowBorder }} {{ $arHoverBg }} transition-colors cursor-pointer"
+                                    :class="selectedAr?.id === {{ $ar->id }} ? '{{ $arSelectedBg }}' : ''"
                                     @click="selectAr({{ json_encode($ar) }})">
-                                    <td class="py-3.5 px-4 font-mono font-bold text-amber-800">
+                                    <td class="py-3.5 px-4 font-mono font-extrabold {{ $arNoColor }}">
                                         {{ $ar->doc_number }}
                                     </td>
                                     <td class="py-3.5 px-4">
-                                        <div class="font-mono text-slate-700 font-bold">{{ $ar->so_number ?? '-' }}</div>
-                                        @if(($ar->ar_category ?? 'FISIK') === 'DEPOSIT')
-                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-extrabold {{ ($ar->deposit_type ?? '') === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200' }}">
-                                                DEPOSIT {{ $ar->deposit_type }}
+                                        <div class="font-mono {{ $arRefColor }} font-bold">{{ $ar->so_number ?? '-' }}</div>
+                                        @if($isFinpayAr)
+                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-extrabold bg-violet-600 text-white shadow-2xs tracking-wide">
+                                                DEPOSIT FINPAY
+                                            </span>
+                                        @elseif($isLaAr)
+                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-extrabold bg-sky-600 text-white shadow-2xs tracking-wide">
+                                                DEPOSIT LA
                                             </span>
                                         @elseif($ar->so_channel === 'MOBILE_SALES')
-                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-purple-100 text-purple-700 border border-purple-200">
+                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
                                                 FISIK &bull; MOBILE
                                             </span>
                                         @else
-                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                                                 FISIK &bull; OFFICE
                                             </span>
                                         @endif
@@ -727,7 +742,7 @@
                                         @if($ar->status !== 'PAID' && $ar->balance_amount > 0)
                                             <button type="button" 
                                                     @click="quickPaySingleAr({{ json_encode($ar) }})" 
-                                                    class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition-all">
+                                                    class="px-2.5 py-1 {{ $arBtnColor }} text-white rounded-lg text-[11px] font-bold shadow-xs transition-all cursor-pointer">
                                                 Bayar TTK
                                             </button>
                                         @else
@@ -835,18 +850,29 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
                             @forelse($payments as $p)
+                                @php
+                                    $isDepTtk = ($p->payment_category ?? 'FISIK') === 'DEPOSIT';
+                                    $isFinpayTtk = $isDepTtk && (($p->deposit_type ?? '') === 'FINPAY');
+                                    $isLaTtk = $isDepTtk && !$isFinpayTtk;
+                                    $ttkBorder = $isFinpayTtk ? 'border-l-4 border-violet-500' : ($isLaTtk ? 'border-l-4 border-sky-500' : 'border-l-4 border-emerald-400');
+                                    $ttkNoColor = $isFinpayTtk ? 'text-violet-700' : ($isLaTtk ? 'text-sky-700' : 'text-emerald-800');
+                                @endphp
                                 <tr x-show="matchesCategoryFilter(ttkListFilter, '{{ $p->payment_category ?? 'FISIK' }}', '{{ $p->deposit_type ?? '' }}')"
-                                    class="hover:bg-emerald-50/40 transition-colors cursor-pointer"
-                                    :class="selectedPayment?.id === {{ $p->id }} ? 'bg-emerald-50/70 border-l-4 border-emerald-600' : ''"
+                                    class="{{ $ttkBorder }} hover:bg-emerald-50/40 transition-colors cursor-pointer"
+                                    :class="selectedPayment?.id === {{ $p->id }} ? 'bg-emerald-50/70' : ''"
                                     @click="selectPayment({{ json_encode($p) }})">
-                                    <td class="py-3.5 px-4 font-mono font-bold text-emerald-800">
+                                    <td class="py-3.5 px-4 font-mono font-extrabold {{ $ttkNoColor }}">
                                         <div>{{ $p->doc_number }}</div>
-                                        @if(($p->payment_category ?? 'FISIK') === 'DEPOSIT')
-                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-sans font-extrabold {{ ($p->deposit_type ?? '') === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200' }}">
-                                                TTK DEPOSIT {{ $p->deposit_type }}
+                                        @if($isFinpayTtk)
+                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-sans font-extrabold bg-violet-600 text-white shadow-2xs tracking-wide">
+                                                TTK DEPOSIT FINPAY
+                                            </span>
+                                        @elseif($isLaTtk)
+                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-sans font-extrabold bg-sky-600 text-white shadow-2xs tracking-wide">
+                                                TTK DEPOSIT LA
                                             </span>
                                         @else
-                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-sans font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-sans font-bold bg-amber-100 text-amber-900 border border-amber-300">
                                                 TTK FISIK
                                             </span>
                                         @endif
