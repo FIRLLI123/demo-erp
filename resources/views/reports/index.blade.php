@@ -55,6 +55,12 @@
                 <span>5. Piutang Usaha (AR)</span>
             </a>
 
+            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'DEPOSIT'])) }}"
+               class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'DEPOSIT' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
+                <i data-lucide="wallet" class="w-4 h-4"></i>
+                <span>Deposit (LA &amp; Finpay)</span>
+            </a>
+
             <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'CASH_BANK'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'CASH_BANK' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="landmark" class="w-4 h-4"></i>
@@ -76,7 +82,7 @@
             <form method="GET" action="{{ route('reports.index') }}" class="space-y-4">
                 <input type="hidden" name="type" value="{{ $reportType }}">
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-{{ $reportType === 'REPACK' ? '6' : '5' }} gap-3.5 items-end">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-{{ in_array($reportType, ['REPACK', 'DEPOSIT']) ? '6' : '5' }} gap-3.5 items-end">
                     <!-- 1. SINGLE-FIELD SMART DATE RANGE PICKER -->
                     <div>
                         <x-filter-date-range
@@ -95,6 +101,17 @@
                                 <option value="ALL" {{ ($docType ?? 'ALL') === 'ALL' ? 'selected' : '' }}>-- Semua (RO & RI) --</option>
                                 <option value="RPKOUT" {{ ($docType ?? '') === 'RPKOUT' ? 'selected' : '' }}>RO (RPKOUT - Bahan Keluar)</option>
                                 <option value="RPKIN" {{ ($docType ?? '') === 'RPKIN' ? 'selected' : '' }}>RI (RPKIN - Produk Masuk)</option>
+                            </select>
+                        </div>
+                    @elseif($reportType === 'DEPOSIT')
+                        <!-- FILTER TIPE DEPOSIT (LA / FINPAY) -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tipe Deposit</label>
+                            <select name="deposit_type"
+                                    class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-sky-500 cursor-pointer shadow-2xs">
+                                <option value="ALL" {{ ($depositType ?? 'ALL') === 'ALL' ? 'selected' : '' }}>-- Semua (LA &amp; FINPAY) --</option>
+                                <option value="LA" {{ ($depositType ?? '') === 'LA' ? 'selected' : '' }}>Deposit LA (DLA)</option>
+                                <option value="FINPAY" {{ ($depositType ?? '') === 'FINPAY' ? 'selected' : '' }}>Deposit FINPAY (DFP)</option>
                             </select>
                         </div>
                     @endif
@@ -188,6 +205,18 @@
                         </div>
                     </div>
 
+                    @if($reportType === 'DEPOSIT')
+                    <!-- 5. FILTER STATUS TAGIHAN DEPOSIT (SEMUA / BELUM LUNAS / LUNAS) -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Status Tagihan AR</label>
+                        <select name="ar_status"
+                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-sky-500 cursor-pointer shadow-2xs">
+                            <option value="ALL" {{ ($arStatus ?? 'ALL') === 'ALL' ? 'selected' : '' }}>-- Semua (Lunas &amp; Belum Lunas) --</option>
+                            <option value="OUTSTANDING" {{ ($arStatus ?? '') === 'OUTSTANDING' ? 'selected' : '' }}>Belum Lunas (Outstanding)</option>
+                            <option value="PAID" {{ ($arStatus ?? '') === 'PAID' ? 'selected' : '' }}>Sudah Lunas (PAID)</option>
+                        </select>
+                    </div>
+                    @else
                     <!-- 5. FILTER GUDANG (SEARCHABLE SPINNER) -->
                     <div class="relative" @click.outside="warehouseDropdownOpen = false; syncWarehouseDisplay()">
                         <label class="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
@@ -246,6 +275,7 @@
                             </div>
                         </div>
                     </div>
+                    @endif
                 </div>
 
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
@@ -544,7 +574,7 @@
                                     </a>
                                 </div>
                             </div>
-                        @elseif(in_array($reportType, ['AR', 'CASH_BANK']))
+                        @elseif(in_array($reportType, ['AR', 'DEPOSIT', 'CASH_BANK']))
                             <!-- Dropdown Export Excel AR/CASH_BANK (Rekap & Detail) -->
                             <div class="relative inline-block text-left" x-data="{ openExcel: false }">
                                 <button type="button" @click="openExcel = !openExcel" @click.outside="openExcel = false"
@@ -739,6 +769,33 @@
                         <span class="text-[10px] font-bold text-slate-400 block uppercase">Total Nilai Konversi:</span>
                         <span class="font-mono text-base font-extrabold text-rose-600">
                             Rp {{ number_format($summary['total_amount'] ?? 0, 0, ',', '.') }}
+                        </span>
+                    </div>
+                @elseif($reportType === 'DEPOSIT')
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block uppercase">LA / FINPAY:</span>
+                        <span class="font-mono text-sm font-extrabold text-slate-800">
+                            <span class="text-sky-700">Rp {{ number_format($summary['total_la'] ?? 0, 0, ',', '.') }}</span>
+                            /
+                            <span class="text-violet-700">Rp {{ number_format($summary['total_finpay'] ?? 0, 0, ',', '.') }}</span>
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Total Nilai Deposit:</span>
+                        <span class="font-mono text-base font-extrabold text-slate-900">
+                            Rp {{ number_format($summary['total_invoice'] ?? 0, 0, ',', '.') }}
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Terbayar (TTK):</span>
+                        <span class="font-mono text-base font-extrabold text-emerald-700">
+                            Rp {{ number_format($summary['total_paid'] ?? 0, 0, ',', '.') }}
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Sisa Piutang Deposit:</span>
+                        <span class="font-mono text-base font-extrabold text-rose-600">
+                            Rp {{ number_format($summary['total_outstanding'] ?? 0, 0, ',', '.') }}
                         </span>
                     </div>
                 @elseif(isset($summary['total_amount']))
@@ -1982,6 +2039,175 @@
                         </table>
                     </div>
 
+                @elseif($reportType === 'DEPOSIT')
+                    <div x-data="reportDepositTable()">
+                        <!-- Toolbar Quick Expand / Collapse -->
+                        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded font-mono font-bold bg-sky-100 text-sky-800 text-[10px]">
+                                    DEPOSIT &bull; LA &amp; FINPAY
+                                </span>
+                                <span class="text-slate-600 font-medium">
+                                    Klik tombol <strong class="text-slate-900 font-bold">[+]</strong> atau baris tabel untuk melihat riwayat pelunasan TTK atas tagihan Deposit ini.
+                                </span>
+                            </div>
+
+                            @if(count($records) > 0)
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <button type="button" @click="expandAll()"
+                                            class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer">
+                                        <i data-lucide="chevrons-down" class="w-3.5 h-3.5 text-sky-600"></i>
+                                        <span>Buka Semua Detail</span>
+                                    </button>
+                                    <button type="button" @click="collapseAll()"
+                                            class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer">
+                                        <i data-lucide="chevrons-up" class="w-3.5 h-3.5 text-slate-400"></i>
+                                        <span>Tutup Semua</span>
+                                    </button>
+                                </div>
+                            @endif
+                        </div>
+
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                                <tr>
+                                    <th class="py-3 px-3 w-10 text-center"></th>
+                                    <th class="py-3 px-4">No. Faktur AR</th>
+                                    <th class="py-3 px-4">Ref Deposit</th>
+                                    <th class="py-3 px-4 text-center">Tipe</th>
+                                    <th class="py-3 px-4">Toko / RS / Digipos</th>
+                                    <th class="py-3 px-4">Sales &amp; TAP</th>
+                                    <th class="py-3 px-4">Tgl Deposit</th>
+                                    <th class="py-3 px-4 text-right">Total Deposit</th>
+                                    <th class="py-3 px-4 text-right">Terbayar</th>
+                                    <th class="py-3 px-4 text-right">Sisa Tagihan</th>
+                                    <th class="py-3 px-4 text-center">Status AR</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 font-medium">
+                                @forelse($records as $r)
+                                    <tr @click="toggleRow({{ $r->id }})"
+                                        :class="expanded[{{ $r->id }}] ? 'bg-sky-50/40' : 'hover:bg-slate-50'"
+                                        class="cursor-pointer transition-colors">
+                                        <td class="py-3 px-3 text-center" @click.stop="toggleRow({{ $r->id }})">
+                                            <button type="button"
+                                                    class="w-6 h-6 rounded-lg flex items-center justify-center border transition-all cursor-pointer mx-auto"
+                                                    :class="expanded[{{ $r->id }}] ? 'bg-sky-600 text-white border-sky-600 shadow-2xs' : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-100'">
+                                                <i data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform"
+                                                   :class="expanded[{{ $r->id }}] ? 'rotate-90' : ''"></i>
+                                            </button>
+                                        </td>
+                                        <td class="py-3 px-4 font-mono font-bold text-amber-800 whitespace-nowrap">{{ $r->ar_number ?? '-' }}</td>
+                                        <td class="py-3 px-4 font-mono font-bold text-slate-800 whitespace-nowrap">{{ $r->doc_number }}</td>
+                                        <td class="py-3 px-4 text-center">
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold {{ $r->deposit_type === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200' }}">
+                                                {{ $r->deposit_type }}
+                                            </span>
+                                        </td>
+                                        <td class="py-3 px-4">
+                                            <span class="font-bold text-slate-900 block">{{ $r->customer_name }}</span>
+                                            <span class="text-[10px] font-mono text-slate-500">
+                                                {{ $r->customer_code }}
+                                                @if($r->rs_display) &bull; RS: {{ $r->rs_display }} @endif
+                                                @if($r->digipos_display) &bull; Digi: {{ $r->digipos_display }} @endif
+                                            </span>
+                                        </td>
+                                        <td class="py-3 px-4">
+                                            <span class="font-bold text-slate-800 block">{{ $r->sales_name ?? '-' }}</span>
+                                            <span class="text-[10px] text-slate-500">{{ $r->tap_name ?? '-' }}</span>
+                                        </td>
+                                        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">{{ date('d M Y', strtotime($r->deposit_date)) }}</td>
+                                        <td class="py-3 px-4 text-right font-mono font-bold text-slate-900 whitespace-nowrap">Rp {{ number_format($r->total_amount, 0, ',', '.') }}</td>
+                                        <td class="py-3 px-4 text-right font-mono text-emerald-700 whitespace-nowrap">Rp {{ number_format($r->paid_amount, 0, ',', '.') }}</td>
+                                        <td class="py-3 px-4 text-right font-mono font-extrabold text-rose-600 whitespace-nowrap">Rp {{ number_format($r->balance_amount, 0, ',', '.') }}</td>
+                                        <td class="py-3 px-4 text-center">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $r->ar_status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : ($r->ar_status === 'PARTIAL' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') }}">
+                                                {{ $r->ar_status }}
+                                            </span>
+                                        </td>
+                                    </tr>
+
+                                    <!-- Sub-Baris Expandable (Riwayat Pembayaran TTK) -->
+                                    <tr x-show="expanded[{{ $r->id }}]" x-cloak class="bg-slate-50/80 border-b border-sky-200">
+                                        <td colspan="11" class="p-4 pl-12">
+                                            <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm p-4">
+                                                <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 flex-wrap gap-2">
+                                                    <div class="flex items-center gap-2">
+                                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1">
+                                                            <i data-lucide="receipt" class="w-3 h-3"></i>
+                                                            <span>RIWAYAT PEMBAYARAN KASIR (TTK DEPOSIT {{ $r->deposit_type }})</span>
+                                                        </span>
+                                                        <span class="text-xs text-slate-500 font-medium">
+                                                            Total {{ count($r->payments ?? []) }} transaksi pembayaran
+                                                        </span>
+                                                    </div>
+                                                    <div class="text-xs text-slate-600 font-bold">
+                                                        Total Terbayar: <span class="font-mono text-emerald-700 font-extrabold">Rp {{ number_format($r->paid_amount, 0, ',', '.') }}</span>
+                                                        &bull; Sisa Piutang: <span class="font-mono text-rose-600 font-extrabold">Rp {{ number_format($r->balance_amount, 0, ',', '.') }}</span>
+                                                    </div>
+                                                </div>
+
+                                                <div class="overflow-x-auto">
+                                                    <table class="w-full text-left text-xs border border-slate-100 rounded-lg overflow-hidden">
+                                                        <thead class="bg-slate-100 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
+                                                            <tr>
+                                                                <th class="py-2 px-3 w-10 text-center">No</th>
+                                                                <th class="py-2 px-3">No. Dokumen TTK</th>
+                                                                <th class="py-2 px-3">Tanggal Bayar</th>
+                                                                <th class="py-2 px-3">Metode Bayar</th>
+                                                                <th class="py-2 px-3">Kasir Penerima</th>
+                                                                <th class="py-2 px-3 text-right">Nominal Dibayar</th>
+                                                                <th class="py-2 px-3 text-right">Sisa Setelah Bayar</th>
+                                                                <th class="py-2 px-3 text-center">Status TTK</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody class="divide-y divide-slate-100 font-medium">
+                                                            @forelse($r->payments as $pIdx => $pay)
+                                                                <tr class="hover:bg-slate-50">
+                                                                    <td class="py-2 px-3 text-center text-slate-400 font-mono">{{ $pIdx + 1 }}</td>
+                                                                    <td class="py-2 px-3 font-mono font-bold text-emerald-800">{{ $pay->ttk_number }}</td>
+                                                                    <td class="py-2 px-3 text-slate-600">{{ date('d M Y', strtotime($pay->payment_date)) }}</td>
+                                                                    <td class="py-2 px-3 font-semibold text-slate-700">{{ $pay->payment_method }}</td>
+                                                                    <td class="py-2 px-3 text-slate-600">{{ $pay->cashier_name ?? '-' }}</td>
+                                                                    <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700">Rp {{ number_format($pay->amount, 0, ',', '.') }}</td>
+                                                                    <td class="py-2 px-3 text-right font-mono text-slate-600">Rp {{ number_format($pay->balance_after, 0, ',', '.') }}</td>
+                                                                    <td class="py-2 px-3 text-center">
+                                                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $pay->payment_status === 'VOID' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800' }}">
+                                                                            {{ $pay->payment_status ?? 'COMPLETED' }}
+                                                                        </span>
+                                                                    </td>
+                                                                </tr>
+                                                            @empty
+                                                                <tr>
+                                                                    <td colspan="8" class="py-3 text-center text-slate-400 italic text-[11px]">Belum ada riwayat pembayaran TTK untuk transaksi deposit ini.</td>
+                                                                </tr>
+                                                            @endforelse
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="11" class="py-8 text-center text-slate-400">Tidak ada transaksi Deposit (LA / FINPAY) pada filter periode dan wilayah ini.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if(count($records) > 0)
+                            <tfoot class="bg-slate-50 border-t-2 border-slate-200 font-mono font-extrabold text-xs">
+                                <tr>
+                                    <td colspan="7" class="py-3 px-4 text-right uppercase text-[11px] text-slate-600">Grand Total Deposit ({{ number_format($summary['total_records']) }} Trx):</td>
+                                    <td class="py-3 px-4 text-right text-slate-900">Rp {{ number_format($summary['total_invoice'] ?? 0, 0, ',', '.') }}</td>
+                                    <td class="py-3 px-4 text-right text-emerald-700">Rp {{ number_format($summary['total_paid'] ?? 0, 0, ',', '.') }}</td>
+                                    <td class="py-3 px-4 text-right text-rose-600">Rp {{ number_format($summary['total_outstanding'] ?? 0, 0, ',', '.') }}</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                            @endif
+                        </table>
+                    </div>
+
                 @elseif($reportType === 'CASH_BANK')
                     <div x-data="reportCashBankTable()">
                         <!-- Toolbar Quick Expand / Collapse -->
@@ -2521,6 +2747,36 @@
                 expandAll() {
                     var all = {};
                     @if(isset($records) && $reportType === 'AR')
+                        @foreach($records as $r)
+                            all[{{ $r->id }}] = true;
+                        @endforeach
+                    @endif
+                    this.expanded = all;
+                    this.$nextTick(function() {
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
+                },
+                collapseAll() {
+                    this.expanded = {};
+                    this.$nextTick(function() {
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
+                }
+            };
+        }
+
+        function reportDepositTable() {
+            return {
+                expanded: {},
+                toggleRow(id) {
+                    this.expanded[id] = !this.expanded[id];
+                    this.$nextTick(function() {
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
+                },
+                expandAll() {
+                    var all = {};
+                    @if(isset($records) && $reportType === 'DEPOSIT')
                         @foreach($records as $r)
                             all[{{ $r->id }}] = true;
                         @endforeach

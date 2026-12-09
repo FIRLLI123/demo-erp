@@ -180,9 +180,11 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/quick-sm', [InventoryController::class, 'quickSm'])->middleware('perm:stock_movement.create')->name('quick-sm');
     });
 
-    // Sales (SO, Approval, GD, Cetak Nota, Retur, Target & Komisi)
+    // Sales (SO, Approval, GD, Cetak Nota, Retur, Target & Komisi, Deposit LA/FINPAY)
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('/', [SalesController::class, 'index'])->middleware('perm:so.view|delivery.view')->name('index');
+        Route::get('/deposits', [\App\Http\Controllers\DepositController::class, 'index'])->middleware('perm:so.view|finance.view')->name('deposits');
+        Route::post('/deposits/void/{id}', [\App\Http\Controllers\DepositController::class, 'void'])->middleware('perm:so.void|finance.void_payment')->name('deposits.void');
         Route::get('/returns', [SalesController::class, 'returnsIndex'])->middleware('perm:so.view|delivery.view')->name('returns');
         Route::get('/targets', [SalesController::class, 'targets'])->middleware('perm:so.view')->name('targets');
         Route::post('/store', [SalesController::class, 'store'])->middleware('perm:so.create')->name('store');

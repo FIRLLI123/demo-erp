@@ -19,6 +19,8 @@ class ReportController extends Controller
         $tapId = $request->input('tap_id', 'ALL');
         $warehouseId = $request->input('warehouse_id', 'ALL');
         $docType = $request->input('doc_type', 'ALL');
+        $depositType = $request->input('deposit_type', 'ALL');
+        $arStatus = $request->input('ar_status', 'ALL');
 
         // Master data filter dibatasi sesuai TerritoryScope user
         $areas = TerritoryScope::applyAreaScope(
@@ -61,6 +63,8 @@ class ReportController extends Controller
             'reportType' => $reportType,
             'format' => $format,
             'docType' => $docType,
+            'depositType' => $depositType,
+            'arStatus' => $arStatus,
             'startDate' => $startDate,
             'endDate' => $endDate,
             'areaId' => $areaId,
@@ -90,7 +94,7 @@ class ReportController extends Controller
 
         $data = $this->getReportData($reportType, $startDate, $endDate, $tapId, $warehouseId, $format, $areaId, $clusterId);
 
-        $formatSuffix = (in_array($reportType, ['PO_GR', 'SM', 'REPACK', 'SALES', 'SALES_SUMMARY', 'AR', 'CASH_BANK']) && $format === 'detailed') ? 'Detail_Item' : 'Rekap_Ringkas';
+        $formatSuffix = (in_array($reportType, ['PO_GR', 'SM', 'REPACK', 'SALES', 'SALES_SUMMARY', 'AR', 'DEPOSIT', 'CASH_BANK']) && $format === 'detailed') ? 'Detail_Item' : 'Rekap_Ringkas';
         $fileName = "Laporan_{$reportType}_{$formatSuffix}_PT_Wahana_Putra_Yudha_" . date('Ymd_His') . ".xlsx";
 
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
@@ -309,6 +313,17 @@ class ReportController extends Controller
                 return $this->getSalesSummaryData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
             case 'AR':
                 return $this->getArData($start, $end, $tapId, $format);
+            case 'DEPOSIT':
+                return $this->getDepositData(
+                    $start,
+                    $end,
+                    $tapId,
+                    $format,
+                    $areaId,
+                    $clusterId,
+                    request()->input('deposit_type', 'ALL'),
+                    request()->input('ar_status', 'ALL')
+                );
             case 'CASH_BANK':
                 return $this->getCashBankData($start, $end, $tapId, $format);
             case 'STOCK':
@@ -1452,6 +1467,10 @@ class ReportController extends Controller
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
             ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
             ->whereBetween('accounts_receivable.invoice_date', [$start, $end])
+            ->where(function ($q) {
+                $q->whereNull('accounts_receivable.ar_category')
+                  ->orWhere('accounts_receivable.ar_category', 'FISIK');
+            })
             ->where('accounts_receivable.status', '!=', 'PAID')
             ->where('accounts_receivable.balance_amount', '>', 0)
             ->select(
@@ -1646,6 +1665,275 @@ class ReportController extends Controller
         }
     }
 
+    private function getDepositData($start, $end, $tapId = 'ALL', $format = 'summary', $areaId = '', $clusterId = '', $depositType = 'ALL', $arStatus = 'ALL')
+    {
+        $query = DB::table('deposits')
+            ->join('customers', 'deposits.customer_id', '=', 'customers.id')
+            ->leftJoin('sales', 'deposits.sales_id', '=', 'sales.id')
+            ->leftJoin('taps', 'deposits.tap_id', '=', 'taps.id')
+            ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
+            ->leftJoin('accounts_receivable', 'deposits.id', '=', 'accounts_receivable.deposit_id')
+            ->where('deposits.status', 'CONFIRMED')
+            ->whereBetween('deposits.deposit_date', [$start, $end])
+            ->select(
+                'deposits.*',
+                'customers.name as customer_name',
+                'customers.code as customer_code',
+                'customers.phone as customer_phone',
+                DB::raw('COALESCE(deposits.nomor_rs, customers.nomor_rs) as rs_display'),
+                DB::raw('COALESCE(deposits.digipos_id, customers.digipos_id) as digipos_display'),
+                'sales.name as sales_name',
+                'taps.name as tap_name',
+                'clusters.name as cluster_name',
+                'accounts_receivable.id as ar_id',
+                'accounts_receivable.doc_number as ar_number',
+                'accounts_receivable.due_date as ar_due_date',
+                DB::raw('COALESCE(accounts_receivable.total_amount, deposits.amount) as total_amount'),
+                DB::raw('COALESCE(accounts_receivable.paid_amount, 0) as paid_amount'),
+                DB::raw('COALESCE(accounts_receivable.balance_amount, deposits.amount) as balance_amount'),
+                DB::raw("COALESCE(accounts_receivable.status, 'UNPAID') as ar_status")
+            )
+            ->orderBy('deposits.id', 'desc');
+
+        $scope = TerritoryScope::for();
+        TerritoryScope::applyTapScope($query, 'deposits.tap_id');
+        if (!empty($scope['sales_id'])) {
+            $query->where('deposits.sales_id', (int) $scope['sales_id']);
+        }
+
+        if (!empty($areaId) && $areaId !== 'ALL') {
+            $query->where('clusters.area_id', $areaId);
+        }
+        if (!empty($clusterId) && $clusterId !== 'ALL') {
+            $query->where('taps.cluster_id', $clusterId);
+        }
+        if (!empty($tapId) && $tapId !== 'ALL') {
+            $query->where('deposits.tap_id', $tapId);
+        }
+        if ($depositType !== 'ALL' && in_array($depositType, ['LA', 'FINPAY'], true)) {
+            $query->where('deposits.deposit_type', $depositType);
+        }
+        if ($arStatus === 'OUTSTANDING') {
+            $query->where('accounts_receivable.balance_amount', '>', 0);
+        } elseif ($arStatus === 'PAID') {
+            $query->where('accounts_receivable.status', 'PAID');
+        }
+
+        $records = $query->get();
+
+        // Ambil riwayat pelunasan TTK dari payment_allocations
+        $arIds = $records->pluck('ar_id')->filter()->unique()->values()->all();
+        $paymentsByAr = [];
+        if (!empty($arIds)) {
+            $allocations = DB::table('payment_allocations')
+                ->join('payments', 'payment_allocations.payment_id', '=', 'payments.id')
+                ->whereIn('payment_allocations.accounts_receivable_id', $arIds)
+                ->select(
+                    'payment_allocations.*',
+                    'payments.doc_number as ttk_number',
+                    'payments.payment_date',
+                    'payments.payment_method',
+                    'payments.cashier_name',
+                    'payments.status as payment_status'
+                )
+                ->orderBy('payments.payment_date')
+                ->orderBy('payments.id')
+                ->get();
+
+            foreach ($allocations as $alloc) {
+                $paymentsByAr[$alloc->accounts_receivable_id][] = $alloc;
+            }
+        }
+
+        $totalDeposit = 0;
+        $totalPaid = 0;
+        $totalSisa = 0;
+        $totalLa = 0;
+        $totalFinpay = 0;
+
+        foreach ($records as $r) {
+            $r->payments = $r->ar_id ? ($paymentsByAr[$r->ar_id] ?? []) : [];
+            $totalDeposit += (float) $r->total_amount;
+            $totalPaid += (float) $r->paid_amount;
+            $totalSisa += (float) $r->balance_amount;
+            if ($r->deposit_type === 'LA') {
+                $totalLa += (float) $r->total_amount;
+            } else {
+                $totalFinpay += (float) $r->total_amount;
+            }
+        }
+
+        $summaryData = [
+            'total_records' => count($records),
+            'total_amount' => $totalDeposit,
+            'total_invoice' => $totalDeposit,
+            'total_paid' => $totalPaid,
+            'total_outstanding' => $totalSisa,
+            'total_la' => $totalLa,
+            'total_finpay' => $totalFinpay,
+        ];
+
+        $rows = [];
+        if ($format === 'detailed') {
+            $headers = [
+                'No. Faktur AR',
+                'No. Dok Deposit',
+                'Tipe Deposit',
+                'Toko / Outlet',
+                'Kode Toko',
+                'No. RS / ID Digipos',
+                'Sales PJ',
+                'TAP',
+                'Tgl Deposit',
+                'Total Deposit (Rp)',
+                'Terbayar (Rp)',
+                'Sisa Tagihan (Rp)',
+                'Status AR',
+                'No. TTK Pelunasan',
+                'Tgl Bayar TTK',
+                'Metode Bayar',
+                'Kasir',
+                'Nominal Alokasi (Rp)',
+                'Status TTK',
+            ];
+
+            foreach ($records as $r) {
+                $rsDigi = trim(($r->rs_display ? "RS:{$r->rs_display}" : '') . ($r->digipos_display ? " Digi:{$r->digipos_display}" : '')) ?: '-';
+                if (empty($r->payments)) {
+                    $rows[] = [
+                        $r->ar_number ?? '-',
+                        $r->doc_number,
+                        $r->deposit_type,
+                        $r->customer_name,
+                        $r->customer_code,
+                        $rsDigi,
+                        $r->sales_name ?? '-',
+                        $r->tap_name ?? '-',
+                        $r->deposit_date,
+                        round((float) $r->total_amount),
+                        round((float) $r->paid_amount),
+                        round((float) $r->balance_amount),
+                        $r->ar_status,
+                        '-',
+                        '-',
+                        '-',
+                        '-',
+                        0,
+                        'BELUM BAYAR',
+                    ];
+                } else {
+                    foreach ($r->payments as $p) {
+                        $rows[] = [
+                            $r->ar_number ?? '-',
+                            $r->doc_number,
+                            $r->deposit_type,
+                            $r->customer_name,
+                            $r->customer_code,
+                            $rsDigi,
+                            $r->sales_name ?? '-',
+                            $r->tap_name ?? '-',
+                            $r->deposit_date,
+                            round((float) $r->total_amount),
+                            round((float) $r->paid_amount),
+                            round((float) $r->balance_amount),
+                            $r->ar_status,
+                            $p->ttk_number,
+                            $p->payment_date,
+                            $p->payment_method,
+                            $p->cashier_name ?? '-',
+                            round((float) $p->amount),
+                            $p->payment_status ?? 'COMPLETED',
+                        ];
+                    }
+                }
+            }
+
+            return [
+                'title' => 'Laporan Rincian Transaksi & Piutang Deposit (LA & FINPAY) beserta Pelunasan TTK',
+                'headers' => $headers,
+                'records' => $records,
+                'rows' => $rows,
+                'format' => 'detailed',
+                'summary' => $summaryData,
+                'excel_summary' => [
+                    'GRAND TOTAL DEPOSIT',
+                    count($records) . ' Transaksi',
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                    round($totalDeposit),
+                    round($totalPaid),
+                    round($totalSisa),
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                ],
+            ];
+        }
+
+        foreach ($records as $r) {
+            $rsDigi = trim(($r->rs_display ? "RS:{$r->rs_display}" : '') . ($r->digipos_display ? " Digi:{$r->digipos_display}" : '')) ?: '-';
+            $rows[] = [
+                $r->ar_number ?? '-',
+                $r->doc_number,
+                $r->deposit_type,
+                $r->customer_name . " ({$r->customer_code})",
+                $rsDigi,
+                $r->sales_name ?? '-',
+                $r->tap_name ?? '-',
+                $r->deposit_date,
+                round((float) $r->total_amount),
+                round((float) $r->paid_amount),
+                round((float) $r->balance_amount),
+                $r->ar_status,
+            ];
+        }
+
+        return [
+            'title' => 'Laporan Rekapitulasi Transaksi & Piutang Deposit (LA & FINPAY)',
+            'headers' => [
+                'No. Faktur AR',
+                'No. Dok Deposit',
+                'Tipe Deposit',
+                'Toko / Pelanggan',
+                'No. RS / ID Digipos',
+                'Sales Penanggung Jawab',
+                'TAP',
+                'Tgl Deposit',
+                'Total Deposit (Rp)',
+                'Terbayar (Rp)',
+                'Sisa Tagihan (Rp)',
+                'Status AR',
+            ],
+            'records' => $records,
+            'rows' => $rows,
+            'format' => 'summary',
+            'summary' => $summaryData,
+            'excel_summary' => [
+                'GRAND TOTAL DEPOSIT',
+                count($records) . ' Transaksi',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                round($totalDeposit),
+                round($totalPaid),
+                round($totalSisa),
+                '',
+            ],
+        ];
+    }
+
     private function getCashBankData($start, $end, $tapId = 'ALL', $format = 'summary')
     {
         $query = DB::table('bank_receipts')
@@ -1686,7 +1974,7 @@ class ReportController extends Controller
                     'accounts_receivable.paid_amount as ar_paid_amount',
                     'accounts_receivable.balance_amount as ar_balance_amount',
                     'accounts_receivable.status as ar_status',
-                    'sales_orders.doc_number as so_number'
+                    DB::raw('COALESCE(sales_orders.doc_number, accounts_receivable.ref_doc_number) as so_number')
                 )
                 ->orderBy('accounts_receivable.id')
                 ->get();

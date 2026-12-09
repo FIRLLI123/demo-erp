@@ -39,8 +39,12 @@
             </div>
 
             <div class="text-right">
-                <span class="px-3 py-1 rounded text-xs font-mono font-extrabold bg-emerald-600 text-white">
-                    TANDA TERIMA KASIR (TTK)
+                @php
+                    $ttkCat = $payment->payment_category ?? 'FISIK';
+                    $ttkDepType = $payment->deposit_type ?? null;
+                @endphp
+                <span class="px-3 py-1 rounded text-xs font-mono font-extrabold {{ $ttkCat === 'DEPOSIT' ? ($ttkDepType === 'FINPAY' ? 'bg-violet-600 text-white' : 'bg-sky-600 text-white') : 'bg-emerald-600 text-white' }}">
+                    TANDA TERIMA KASIR (TTK {{ $ttkCat === 'DEPOSIT' ? 'DEPOSIT ' . $ttkDepType : 'FISIK' }})
                 </span>
                 <h3 class="text-base font-extrabold font-mono text-slate-900 mt-2">{{ $payment->doc_number }}</h3>
                 <p class="text-[11px] text-slate-500 font-medium">Tanggal: {{ date('d F Y', strtotime($payment->payment_date)) }}</p>
@@ -85,7 +89,7 @@
                     <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                         <tr>
                             <th class="py-2.5 px-3">No. Faktur AR</th>
-                            <th class="py-2.5 px-3">Ref SO & Channel</th>
+                            <th class="py-2.5 px-3">Ref Dokumen &amp; Kategori</th>
                             <th class="py-2.5 px-3">Sales Penanggung Jawab</th>
                             <th class="py-2.5 px-3 text-right">Saldo Sebelum</th>
                             <th class="py-2.5 px-3 text-right">Nominal Bayar</th>
@@ -101,10 +105,14 @@
                                 </td>
                                 <td class="py-2.5 px-3">
                                     <span class="font-mono text-slate-700">{{ $alloc->so_number ?? '-' }}</span>
-                                    @if($alloc->so_channel === 'MOBILE_SALES')
-                                        <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-100 text-purple-700">MOBILE</span>
+                                    @if(($alloc->ar_category ?? 'FISIK') === 'DEPOSIT')
+                                        <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-extrabold {{ ($alloc->ar_deposit_type ?? '') === 'FINPAY' ? 'bg-violet-100 text-violet-800' : 'bg-sky-100 text-sky-800' }}">
+                                            DEPOSIT {{ $alloc->ar_deposit_type }}
+                                        </span>
+                                    @elseif($alloc->so_channel === 'MOBILE_SALES')
+                                        <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-100 text-purple-700">FISIK &bull; MOBILE</span>
                                     @else
-                                        <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600">OFFICE</span>
+                                        <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600">FISIK &bull; OFFICE</span>
                                     @endif
                                 </td>
                                 <td class="py-2.5 px-3 font-semibold text-slate-800">

@@ -10,7 +10,7 @@ class FinanceController extends Controller
 {
     /**
      * Terapkan filter hak akses wilayah & pilihan Cluster aktif pada query Piutang (AR).
-     * Membutuhkan tabel `customers` dan `sales_orders` ter-join pada query.
+     * Mendukung AR FISIK (sales_orders) maupun AR DEPOSIT (deposits / accounts_receivable.tap_id).
      */
     protected function applyArScope($query): void
     {
@@ -26,20 +26,26 @@ class FinanceController extends Controller
         }
 
         $query->where(function ($q) use ($tapIds) {
-            $q->whereIn('sales_orders.tap_id', $tapIds)
+            $q->whereIn('accounts_receivable.tap_id', $tapIds)
               ->orWhere(function ($sub) use ($tapIds) {
-                  $sub->whereNull('sales_orders.tap_id')
-                      ->whereIn('customers.tap_id', $tapIds);
+                  $sub->whereNull('accounts_receivable.tap_id')
+                      ->where(function ($sub2) use ($tapIds) {
+                          $sub2->whereIn('sales_orders.tap_id', $tapIds)
+                               ->orWhereIn('customers.tap_id', $tapIds);
+                      });
               });
         });
 
         if (!empty($scope['sales_id'])) {
             $salesId = (int) $scope['sales_id'];
             $query->where(function ($q) use ($salesId) {
-                $q->where('sales_orders.sales_id', $salesId)
+                $q->where('accounts_receivable.sales_id', $salesId)
                   ->orWhere(function ($sub) use ($salesId) {
-                      $sub->whereNull('sales_orders.sales_id')
-                          ->where('customers.sales_id', $salesId);
+                      $sub->whereNull('accounts_receivable.sales_id')
+                          ->where(function ($sub2) use ($salesId) {
+                              $sub2->where('sales_orders.sales_id', $salesId)
+                                   ->orWhere('customers.sales_id', $salesId);
+                          });
                   });
             });
         }
@@ -109,20 +115,28 @@ class FinanceController extends Controller
 
     public function index()
     {
-        // 1. Daftar Piutang Usaha (AR) terfilter TerritoryScope & pilihan Cluster aktif
+        // 1. Daftar Piutang Usaha (AR Fisik & AR Deposit) terfilter TerritoryScope & pilihan Cluster aktif
         $receivablesQuery = DB::table('accounts_receivable')
             ->join('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
-            ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
+            ->leftJoin('deposits', 'accounts_receivable.deposit_id', '=', 'deposits.id')
+            ->leftJoin('sales', function ($join) {
+                $join->on('sales.id', '=', DB::raw('COALESCE(accounts_receivable.sales_id, sales_orders.sales_id, deposits.sales_id)'));
+            })
             ->select(
                 'accounts_receivable.*',
+                DB::raw("COALESCE(accounts_receivable.ar_category, 'FISIK') as ar_category"),
                 'customers.name as customer_name',
                 'customers.code as customer_code',
                 'customers.phone as customer_phone',
+                DB::raw('COALESCE(deposits.nomor_rs, customers.nomor_rs) as customer_nomor_rs'),
+                DB::raw('COALESCE(deposits.digipos_id, customers.digipos_id) as customer_digipos_id'),
+                'sales.id as sales_id',
                 'sales.name as sales_name',
-                'sales_orders.doc_number as so_number',
-                'sales_orders.channel as so_channel',
-                'sales_orders.notes as so_notes'
+                DB::raw('COALESCE(accounts_receivable.tap_id, sales.tap_id, customers.tap_id) as sales_tap_id'),
+                DB::raw('COALESCE(sales_orders.doc_number, deposits.doc_number, accounts_receivable.ref_doc_number) as so_number'),
+                DB::raw("COALESCE(sales_orders.channel, deposits.channel, 'WEB_ADMIN') as so_channel"),
+                DB::raw('COALESCE(sales_orders.notes, deposits.notes) as so_notes')
             )
             ->orderBy('accounts_receivable.id', 'desc');
         $this->applyArScope($receivablesQuery);
@@ -160,18 +174,23 @@ class FinanceController extends Controller
                 ->join('accounts_receivable', 'payment_allocations.accounts_receivable_id', '=', 'accounts_receivable.id')
                 ->leftJoin('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
                 ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
-                ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
+                ->leftJoin('deposits', 'accounts_receivable.deposit_id', '=', 'deposits.id')
+                ->leftJoin('sales', function ($join) {
+                    $join->on('sales.id', '=', DB::raw('COALESCE(accounts_receivable.sales_id, sales_orders.sales_id, deposits.sales_id)'));
+                })
                 ->whereIn('payment_allocations.payment_id', $paymentIds)
                 ->select(
                     'payment_allocations.*',
                     'accounts_receivable.doc_number as ar_number',
+                    DB::raw("COALESCE(accounts_receivable.ar_category, 'FISIK') as ar_category"),
+                    'accounts_receivable.deposit_type as ar_deposit_type',
                     'accounts_receivable.total_amount as invoice_total',
                     'accounts_receivable.status as ar_status',
                     'customers.name as customer_name',
                     'customers.code as customer_code',
-                    'sales_orders.doc_number as so_number',
-                    'sales_orders.channel as so_channel',
-                    'sales_orders.notes as so_notes',
+                    DB::raw('COALESCE(sales_orders.doc_number, deposits.doc_number, accounts_receivable.ref_doc_number) as so_number'),
+                    DB::raw("COALESCE(sales_orders.channel, deposits.channel, 'WEB_ADMIN') as so_channel"),
+                    DB::raw('COALESCE(sales_orders.notes, deposits.notes) as so_notes'),
                     'sales.name as sales_name'
                 )
                 ->get();
@@ -203,6 +222,8 @@ class FinanceController extends Controller
             ->select(
                 'bank_receipts.*',
                 'payments.doc_number as ttk_number',
+                DB::raw("COALESCE(payments.payment_category, 'FISIK') as payment_category"),
+                'payments.deposit_type as payment_deposit_type',
                 'payments.payment_method',
                 'payments.cashier_name',
                 'payments.notes as payment_notes',
@@ -273,24 +294,32 @@ class FinanceController extends Controller
             'sales.tap_id'
         )->get();
 
-        // 7. Daftar Seluruh Outstanding AR (Belum Lunas) terfilter TerritoryScope
+        // 7. Daftar Seluruh Outstanding AR (Belum Lunas: FISIK & DEPOSIT) terfilter TerritoryScope
         $unpaidArQuery = DB::table('accounts_receivable')
             ->join('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
-            ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
-            ->leftJoin('taps', 'sales.tap_id', '=', 'taps.id')
+            ->leftJoin('deposits', 'accounts_receivable.deposit_id', '=', 'deposits.id')
+            ->leftJoin('sales', function ($join) {
+                $join->on('sales.id', '=', DB::raw('COALESCE(accounts_receivable.sales_id, sales_orders.sales_id, deposits.sales_id)'));
+            })
+            ->leftJoin('taps', function ($join) {
+                $join->on('taps.id', '=', DB::raw('COALESCE(accounts_receivable.tap_id, sales.tap_id, customers.tap_id)'));
+            })
             ->where('accounts_receivable.status', '!=', 'PAID')
             ->where('accounts_receivable.balance_amount', '>', 0)
             ->select(
                 'accounts_receivable.*',
+                DB::raw("COALESCE(accounts_receivable.ar_category, 'FISIK') as ar_category"),
                 'customers.name as customer_name',
                 'customers.code as customer_code',
-                'sales_orders.doc_number as so_number',
-                'sales_orders.channel as so_channel',
-                'sales_orders.notes as so_notes',
+                DB::raw('COALESCE(deposits.nomor_rs, customers.nomor_rs) as customer_nomor_rs'),
+                DB::raw('COALESCE(deposits.digipos_id, customers.digipos_id) as customer_digipos_id'),
+                DB::raw('COALESCE(sales_orders.doc_number, deposits.doc_number, accounts_receivable.ref_doc_number) as so_number'),
+                DB::raw("COALESCE(sales_orders.channel, deposits.channel, 'WEB_ADMIN') as so_channel"),
+                DB::raw('COALESCE(sales_orders.notes, deposits.notes) as so_notes'),
                 'sales.id as sales_id',
                 'sales.name as sales_name',
-                'sales.tap_id as sales_tap_id',
+                DB::raw('COALESCE(accounts_receivable.tap_id, sales.tap_id, customers.tap_id) as sales_tap_id'),
                 'taps.name as tap_name'
             )
             ->orderBy('accounts_receivable.id', 'asc');
@@ -332,6 +361,17 @@ class FinanceController extends Controller
         $customerId = $request->input('customer_id') ? (int)$request->input('customer_id') : null;
         $paymentDate = $request->input('payment_date', date('Y-m-d'));
         $paymentMethod = $request->input('payment_method', 'CASH');
+        $paymentCategory = strtoupper((string) $request->input('payment_category', 'FISIK'));
+        if (!in_array($paymentCategory, ['FISIK', 'DEPOSIT'], true)) {
+            $paymentCategory = 'FISIK';
+        }
+        $depositType = $paymentCategory === 'DEPOSIT'
+            ? strtoupper((string) $request->input('deposit_type', ''))
+            : null;
+
+        if ($paymentCategory === 'DEPOSIT' && !in_array($depositType, ['LA', 'FINPAY'], true)) {
+            return redirect()->back()->withInput()->with('error', 'Untuk TTK Deposit, wajib memilih tipe Deposit (LA atau FINPAY) terlebih dahulu!');
+        }
 
         // Validasi tanggal pembayaran TTK: backdate maksimal 3 hari & tidak boleh tanggal masa depan
         try {
@@ -406,9 +446,17 @@ class FinanceController extends Controller
                 }
 
                 $ar = $arRecords[$arId];
-                $arTapId = $ar->so_tap_id ?: $ar->cust_tap_id;
+                $arTapId = $ar->tap_id ?: ($ar->so_tap_id ?: $ar->cust_tap_id);
                 if ($arTapId && !TerritoryScope::canAccessTap((int) $arTapId)) {
                     throw new \Exception("Akses ditolak: Faktur [{$ar->doc_number}] berada di luar cakupan wilayah/cluster Anda.");
+                }
+
+                $arCat = strtoupper((string) ($ar->ar_category ?? 'FISIK'));
+                if ($arCat !== $paymentCategory) {
+                    throw new \Exception("Faktur [{$ar->doc_number}] berjenis {$arCat} dan tidak dapat digabungkan ke dalam TTK {$paymentCategory}.");
+                }
+                if ($paymentCategory === 'DEPOSIT' && strtoupper((string) $ar->deposit_type) !== $depositType) {
+                    throw new \Exception("Faktur [{$ar->doc_number}] bertipe Deposit {$ar->deposit_type}, tidak sesuai dengan pilihan TTK Deposit {$depositType}.");
                 }
                 if ($ar->status === 'PAID' || (float)$ar->balance_amount <= 0) {
                     throw new \Exception("Faktur [{$ar->doc_number}] sudah lunas sebelumnya.");
@@ -430,6 +478,8 @@ class FinanceController extends Controller
 
             $paymentId = DB::table('payments')->insertGetId([
                 'doc_type' => 'TTK',
+                'payment_category' => $paymentCategory,
+                'deposit_type' => $depositType,
                 'doc_number' => $ttkNum,
                 'ref_doc_type' => 'AR',
                 'ref_doc_number' => count($validAllocations) === 1 ? $primaryAr->doc_number : 'MULTI-AR (' . count($validAllocations) . ' Faktur)',
@@ -646,16 +696,21 @@ class FinanceController extends Controller
         $allocations = DB::table('payment_allocations')
             ->join('accounts_receivable', 'payment_allocations.accounts_receivable_id', '=', 'accounts_receivable.id')
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
-            ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
+            ->leftJoin('deposits', 'accounts_receivable.deposit_id', '=', 'deposits.id')
+            ->leftJoin('sales', function ($join) {
+                $join->on('sales.id', '=', DB::raw('COALESCE(accounts_receivable.sales_id, sales_orders.sales_id, deposits.sales_id)'));
+            })
             ->where('payment_allocations.payment_id', $payment->id)
             ->select(
                 'payment_allocations.*',
                 'accounts_receivable.doc_number as ar_number',
+                DB::raw("COALESCE(accounts_receivable.ar_category, 'FISIK') as ar_category"),
+                'accounts_receivable.deposit_type as ar_deposit_type',
                 'accounts_receivable.due_date as ar_due_date',
                 'accounts_receivable.total_amount as invoice_total',
                 'accounts_receivable.status as ar_status',
-                'sales_orders.doc_number as so_number',
-                'sales_orders.channel as so_channel',
+                DB::raw('COALESCE(sales_orders.doc_number, deposits.doc_number, accounts_receivable.ref_doc_number) as so_number'),
+                DB::raw("COALESCE(sales_orders.channel, deposits.channel, 'WEB_ADMIN') as so_channel"),
                 'sales.name as sales_name'
             )
             ->get();

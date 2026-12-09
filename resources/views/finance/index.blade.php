@@ -16,10 +16,16 @@
             <div class="flex items-center gap-2">
                 @can('finance.create_ttk')
                 <button type="button" 
-                        @click="openTtkModal()"
-                        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer">
+                        @click="openTtkModal('FISIK')"
+                        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
                     <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                    <span>+ Buat TTK</span>
+                    <span>+ TTK Fisik</span>
+                </button>
+                <button type="button" 
+                        @click="openTtkModal('DEPOSIT')"
+                        class="px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
+                    <i data-lucide="wallet" class="w-4 h-4"></i>
+                    <span>+ TTK Deposit</span>
                 </button>
                 @endcan
 
@@ -182,6 +188,15 @@
                                             </td>
                                             <td class="py-2.5 px-3 font-mono font-bold text-emerald-800">
                                                 {{ $pct->doc_number }}
+                                                @if(($pct->payment_category ?? 'FISIK') === 'DEPOSIT')
+                                                    <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-sans font-extrabold {{ ($pct->deposit_type ?? '') === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200' }}">
+                                                        DEP {{ $pct->deposit_type }}
+                                                    </span>
+                                                @else
+                                                    <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-sans font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                                        FISIK
+                                                    </span>
+                                                @endif
                                             </td>
                                             <td class="py-2.5 px-3 text-slate-600">
                                                 {{ date('d M Y', strtotime($pct->payment_date)) }}
@@ -238,22 +253,50 @@
         </div>
 
         <!-- ============================================== -->
-        <!-- FORM PELUNASAN TTK (MULTI-AR SELECTION)        -->
+        <!-- FORM PELUNASAN TTK (FISIK & DEPOSIT LA/FINPAY) -->
         <!-- ============================================== -->
-        <div x-show="createTtkOpen" x-cloak x-transition class="mb-6 bg-white rounded-2xl border-2 border-emerald-500/40 p-5 shadow-xl">
-            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
-                <div class="flex items-center gap-2">
-                    <span class="p-1.5 bg-emerald-100 text-emerald-700 rounded-lg">
-                        <i data-lucide="badge-check" class="w-5 h-5"></i>
+        <div x-show="createTtkOpen" x-cloak x-transition
+             class="mb-6 bg-white rounded-2xl border-2 p-5 shadow-xl"
+             :class="ttkCategory === 'DEPOSIT' ? 'border-sky-500/50' : 'border-emerald-500/40'">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <span class="p-2 rounded-xl"
+                          :class="ttkCategory === 'DEPOSIT' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'">
+                        <i :data-lucide="ttkCategory === 'DEPOSIT' ? 'wallet' : 'badge-check'" class="w-5 h-5"></i>
                     </span>
                     <div>
-                        <h3 class="font-extrabold text-slate-900 text-sm">Formulir Tanda Terima Kasir (TTK Multi-AR per Sales)</h3>
-                        <p class="text-[11px] text-slate-500">Pilih TAP wewenang Anda, pilih Sales penanggung jawab, lalu centang dan masukkan nominal faktur AR yang disetor.</p>
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-extrabold text-slate-900 text-sm"
+                                x-text="ttkCategory === 'DEPOSIT' ? 'Formulir Tanda Terima Kasir — TTK DEPOSIT (LA / FINPAY)' : 'Formulir Tanda Terima Kasir — TTK FISIK (SO & Barang)'"></h3>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold"
+                                  :class="ttkCategory === 'DEPOSIT' ? 'bg-sky-100 text-sky-800 border border-sky-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'"
+                                  x-text="ttkCategory === 'DEPOSIT' ? (ttkDepositType ? 'DEPOSIT ' + ttkDepositType : 'PILIH TIPE DEPOSIT') : 'PIUTANG FISIK'"></span>
+                        </div>
+                        <p class="text-[11px] text-slate-500"
+                           x-text="ttkCategory === 'DEPOSIT' ? 'Pilih tipe Deposit (LA atau FINPAY), pilih TAP & Sales, lalu centang tagihan AR Deposit yang disetor.' : 'Pilih TAP wewenang Anda, pilih Sales penanggung jawab, lalu centang faktur AR Fisik yang disetor.'"></p>
                     </div>
                 </div>
-                <button @click="createTtkOpen = false" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg cursor-pointer">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
+
+                <div class="flex items-center gap-2">
+                    <!-- Quick Switcher Fisik <-> Deposit di dalam modal -->
+                    <div class="flex items-center bg-slate-100 p-1 rounded-xl text-[11px] font-extrabold">
+                        <button type="button"
+                                @click="switchTtkCategory('FISIK')"
+                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                                :class="ttkCategory === 'FISIK' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'">
+                            TTK Fisik
+                        </button>
+                        <button type="button"
+                                @click="switchTtkCategory('DEPOSIT')"
+                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                                :class="ttkCategory === 'DEPOSIT' ? 'bg-sky-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'">
+                            TTK Deposit
+                        </button>
+                    </div>
+                    <button type="button" @click="createTtkOpen = false" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
             </div>
 
             <form method="POST" action="{{ route('finance.store-ttk') }}" 
@@ -261,6 +304,50 @@
                   data-loading-sub="Menerbitkan TTK dan mengalokasikan saldo pelunasan AR..."
                   data-doctype="TTK">
                 @csrf
+                <input type="hidden" name="payment_category" :value="ttkCategory">
+                <input type="hidden" name="deposit_type" :value="ttkCategory === 'DEPOSIT' ? ttkDepositType : ''">
+
+                <!-- Pilihan Wajib Tipe Deposit (LA vs FINPAY) khusus TTK Deposit -->
+                <div x-show="ttkCategory === 'DEPOSIT'" class="mb-4 p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80">
+                    <label class="block text-xs font-extrabold text-slate-800 mb-2">
+                        Pilih Jenis Deposit yang Disetor <span class="text-rose-500">*</span>
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button type="button"
+                                @click="setDepositType('LA')"
+                                class="p-3 rounded-xl border-2 text-left transition-all cursor-pointer flex items-center justify-between"
+                                :class="ttkDepositType === 'LA' ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-800 border-slate-200 hover:border-sky-400'">
+                            <div class="flex items-center gap-2.5">
+                                <span class="px-2 py-1 rounded-lg font-mono text-xs font-extrabold"
+                                      :class="ttkDepositType === 'LA' ? 'bg-white/20 text-white' : 'bg-sky-100 text-sky-800'">LA</span>
+                                <div>
+                                    <span class="text-xs font-extrabold block">Deposit LinkAja (LA)</span>
+                                    <span class="text-[10px] opacity-80 block">Tarik tagihan AR dari transaksi DLA</span>
+                                </div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                                  :class="ttkDepositType === 'LA' ? 'bg-white text-sky-800' : 'bg-sky-100 text-sky-800'"
+                                  x-text="getDepositTypeUnpaidCount('LA') + ' Faktur'"></span>
+                        </button>
+
+                        <button type="button"
+                                @click="setDepositType('FINPAY')"
+                                class="p-3 rounded-xl border-2 text-left transition-all cursor-pointer flex items-center justify-between"
+                                :class="ttkDepositType === 'FINPAY' ? 'bg-violet-600 text-white border-violet-600 shadow-md' : 'bg-white text-slate-800 border-slate-200 hover:border-violet-400'">
+                            <div class="flex items-center gap-2.5">
+                                <span class="px-2 py-1 rounded-lg font-mono text-xs font-extrabold"
+                                      :class="ttkDepositType === 'FINPAY' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-800'">FINPAY</span>
+                                <div>
+                                    <span class="text-xs font-extrabold block">Deposit FINPAY</span>
+                                    <span class="text-[10px] opacity-80 block">Tarik tagihan AR dari transaksi DFP</span>
+                                </div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                                  :class="ttkDepositType === 'FINPAY' ? 'bg-white text-violet-800' : 'bg-violet-100 text-violet-800'"
+                                  x-text="getDepositTypeUnpaidCount('FINPAY') + ' Faktur'"></span>
+                        </button>
+                    </div>
+                </div>
 
                 <!-- Grid Baris 1: Filter TAP & Sales + Info Transaksi -->
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
@@ -273,9 +360,10 @@
                         <select name="tap_id" 
                                 x-model="selectedTapId" 
                                 @change="onTapChange()"
+                                :disabled="ttkCategory === 'DEPOSIT' && !ttkDepositType"
                                 required 
-                                class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
-                            <option value="">-- Pilih TAP Wewenang --</option>
+                                class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed">
+                            <option value="" x-text="(ttkCategory === 'DEPOSIT' && !ttkDepositType) ? '-- Pilih LA / FINPAY Dulu --' : '-- Pilih TAP Wewenang --'"></option>
                             <template x-for="t in accessibleTaps" :key="t.id">
                                 <option :value="t.id" x-text="`[${t.code || '-'}] ${t.name} (${t.cluster_name || 'Cluster'})`"></option>
                             </template>
@@ -290,7 +378,7 @@
                         <select name="sales_id" 
                                 x-model="selectedSalesId" 
                                 @change="onSalesChange()"
-                                :disabled="!selectedTapId"
+                                :disabled="!selectedTapId || (ttkCategory === 'DEPOSIT' && !ttkDepositType)"
                                 required 
                                 class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed">
                             <option value="">-- Pilih Sales --</option>
@@ -341,9 +429,9 @@
                                 <tr>
                                     <th class="py-2.5 px-3 w-10 text-center">Pilih</th>
                                     <th class="py-2.5 px-3">No. Faktur AR</th>
-                                    <th class="py-2.5 px-3">Outlet / Toko</th>
-                                    <th class="py-2.5 px-3">Ref SO & Channel</th>
-                                    <th class="py-2.5 px-3">Deskripsi / Catatan SO</th>
+                                    <th class="py-2.5 px-3">Outlet / RS / Digipos</th>
+                                    <th class="py-2.5 px-3">Ref Dokumen &amp; Kategori</th>
+                                    <th class="py-2.5 px-3">Deskripsi / Catatan</th>
                                     <th class="py-2.5 px-3 text-right">Total Tagihan</th>
                                     <th class="py-2.5 px-3 text-right">Sisa Piutang Awal</th>
                                     <th class="py-2.5 px-3 text-right w-44">Nominal Bayar (Rp)</th>
@@ -363,18 +451,23 @@
                                         <td class="py-2.5 px-3 font-mono font-bold text-amber-900" x-text="ar.doc_number"></td>
                                         <td class="py-2.5 px-3">
                                             <span class="font-bold text-slate-900 block" x-text="ar.customer_name"></span>
-                                            <span class="text-[10px] font-mono text-slate-400" x-text="ar.customer_code"></span>
+                                            <span class="text-[10px] font-mono text-slate-400" x-text="ar.customer_code + (ar.customer_nomor_rs ? ' • RS: ' + ar.customer_nomor_rs : '') + (ar.customer_digipos_id ? ' • Digi: ' + ar.customer_digipos_id : '')"></span>
                                         </td>
                                         <td class="py-2.5 px-3">
                                             <span class="font-mono text-slate-700" x-text="ar.so_number || '-'"></span>
-                                            <template x-if="ar.so_channel === 'MOBILE_SALES'">
+                                            <template x-if="ar.ar_category === 'DEPOSIT'">
+                                                <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-extrabold"
+                                                      :class="ar.deposit_type === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200'"
+                                                      x-text="'DEPOSIT ' + (ar.deposit_type || '')"></span>
+                                            </template>
+                                            <template x-if="ar.ar_category !== 'DEPOSIT' && ar.so_channel === 'MOBILE_SALES'">
                                                 <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-purple-100 text-purple-700 border border-purple-200">
-                                                    MOBILE SALES
+                                                    FISIK &bull; MOBILE
                                                 </span>
                                             </template>
-                                            <template x-if="ar.so_channel === 'WEB_ADMIN'">
+                                            <template x-if="ar.ar_category !== 'DEPOSIT' && ar.so_channel === 'WEB_ADMIN'">
                                                 <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                                    OFFICE
+                                                    FISIK &bull; OFFICE
                                                 </span>
                                             </template>
                                         </td>
@@ -524,11 +617,35 @@
         <!-- ============================================== -->
         <div x-show="activeTab === 'AR'" x-cloak>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-                <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
                     <h3 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                         <i data-lucide="receipt" class="w-4 h-4 text-amber-600"></i>
                         <span>Faktur Piutang Usaha (AR)</span>
                     </h3>
+
+                    <!-- Filter Kategori AR: Semua | Fisik | Deposit LA | Deposit FINPAY -->
+                    <div class="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl text-xs font-bold flex-wrap">
+                        <button type="button" @click="arFilter = 'ALL'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                :class="arFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                            Semua
+                        </button>
+                        <button type="button" @click="arFilter = 'FISIK'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                :class="arFilter === 'FISIK' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                            Fisik (SO)
+                        </button>
+                        <button type="button" @click="arFilter = 'DEPOSIT_LA'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                :class="arFilter === 'DEPOSIT_LA' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                            Deposit LA
+                        </button>
+                        <button type="button" @click="arFilter = 'DEPOSIT_FINPAY'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                :class="arFilter === 'DEPOSIT_FINPAY' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                            Deposit FINPAY
+                        </button>
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -536,7 +653,7 @@
                         <thead class="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
                             <tr>
                                 <th class="py-3 px-4">No. AR</th>
-                                <th class="py-3 px-4">Ref SO</th>
+                                <th class="py-3 px-4">Ref Dokumen &amp; Kategori</th>
                                 <th class="py-3 px-4">Customer</th>
                                 <th class="py-3 px-4">Sales</th>
                                 <th class="py-3 px-4">Jatuh Tempo</th>
@@ -549,7 +666,8 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
                             @forelse($receivables as $ar)
-                                <tr class="hover:bg-amber-50/40 transition-colors cursor-pointer"
+                                <tr x-show="matchesCategoryFilter(arFilter, '{{ $ar->ar_category ?? 'FISIK' }}', '{{ $ar->deposit_type ?? '' }}')"
+                                    class="hover:bg-amber-50/40 transition-colors cursor-pointer"
                                     :class="selectedAr?.id === {{ $ar->id }} ? 'bg-amber-50/70 border-l-4 border-amber-600' : ''"
                                     @click="selectAr({{ json_encode($ar) }})">
                                     <td class="py-3.5 px-4 font-mono font-bold text-amber-800">
@@ -557,13 +675,17 @@
                                     </td>
                                     <td class="py-3.5 px-4">
                                         <div class="font-mono text-slate-700 font-bold">{{ $ar->so_number ?? '-' }}</div>
-                                        @if($ar->so_channel === 'MOBILE_SALES')
+                                        @if(($ar->ar_category ?? 'FISIK') === 'DEPOSIT')
+                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-extrabold {{ ($ar->deposit_type ?? '') === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200' }}">
+                                                DEPOSIT {{ $ar->deposit_type }}
+                                            </span>
+                                        @elseif($ar->so_channel === 'MOBILE_SALES')
                                             <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-purple-100 text-purple-700 border border-purple-200">
-                                                MOBILE SALES
+                                                FISIK &bull; MOBILE
                                             </span>
                                         @else
                                             <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                                OFFICE
+                                                FISIK &bull; OFFICE
                                             </span>
                                         @endif
                                     </td>
@@ -665,11 +787,35 @@
         <!-- ============================================== -->
         <div x-show="activeTab === 'TTK'" x-cloak>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-                <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
                     <h3 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                         <i data-lucide="badge-check" class="w-4 h-4 text-emerald-600"></i>
                         <span>Tanda Terima Kasir (TTK)</span>
                     </h3>
+
+                    <!-- Filter Kategori TTK: Semua | TTK Fisik | TTK Deposit LA | TTK Deposit FINPAY -->
+                    <div class="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl text-xs font-bold flex-wrap">
+                        <button type="button" @click="ttkListFilter = 'ALL'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                :class="ttkListFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                            Semua
+                        </button>
+                        <button type="button" @click="ttkListFilter = 'FISIK'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                :class="ttkListFilter === 'FISIK' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                            TTK Fisik
+                        </button>
+                        <button type="button" @click="ttkListFilter = 'DEPOSIT_LA'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                :class="ttkListFilter === 'DEPOSIT_LA' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                            TTK Deposit LA
+                        </button>
+                        <button type="button" @click="ttkListFilter = 'DEPOSIT_FINPAY'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                :class="ttkListFilter === 'DEPOSIT_FINPAY' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                            TTK Deposit FINPAY
+                        </button>
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -689,11 +835,21 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
                             @forelse($payments as $p)
-                                <tr class="hover:bg-emerald-50/40 transition-colors cursor-pointer"
+                                <tr x-show="matchesCategoryFilter(ttkListFilter, '{{ $p->payment_category ?? 'FISIK' }}', '{{ $p->deposit_type ?? '' }}')"
+                                    class="hover:bg-emerald-50/40 transition-colors cursor-pointer"
                                     :class="selectedPayment?.id === {{ $p->id }} ? 'bg-emerald-50/70 border-l-4 border-emerald-600' : ''"
                                     @click="selectPayment({{ json_encode($p) }})">
                                     <td class="py-3.5 px-4 font-mono font-bold text-emerald-800">
-                                        {{ $p->doc_number }}
+                                        <div>{{ $p->doc_number }}</div>
+                                        @if(($p->payment_category ?? 'FISIK') === 'DEPOSIT')
+                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-sans font-extrabold {{ ($p->deposit_type ?? '') === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200' }}">
+                                                TTK DEPOSIT {{ $p->deposit_type }}
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-sans font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                                TTK FISIK
+                                            </span>
+                                        @endif
                                     </td>
                                     <td class="py-3.5 px-4 text-slate-600">
                                         {{ date('d M Y', strtotime($p->payment_date)) }}
@@ -973,7 +1129,17 @@
                                             </span>
                                         </template>
                                     </td>
-                                    <td class="py-3.5 px-4 font-mono text-emerald-700 font-bold" x-text="bbm.ttk_number || '-'"></td>
+                                    <td class="py-3.5 px-4 font-mono text-emerald-700 font-bold">
+                                        <span x-text="bbm.ttk_number || '-'" class="block"></span>
+                                        <template x-if="bbm.payment_category === 'DEPOSIT'">
+                                            <span class="inline-block px-1.5 py-0.2 rounded text-[9px] font-sans font-extrabold"
+                                                  :class="bbm.payment_deposit_type === 'FINPAY' ? 'bg-violet-100 text-violet-800' : 'bg-sky-100 text-sky-800'"
+                                                  x-text="'DEPOSIT ' + (bbm.payment_deposit_type || '')"></span>
+                                        </template>
+                                        <template x-if="bbm.payment_category !== 'DEPOSIT'">
+                                            <span class="inline-block px-1.5 py-0.2 rounded text-[9px] font-sans font-bold bg-slate-100 text-slate-600">FISIK</span>
+                                        </template>
+                                    </td>
                                     <td class="py-3.5 px-4 font-bold text-slate-900">
                                         <span x-text="bbm.customer_name || '-'"></span>
                                         <span class="block text-[11px] font-normal text-slate-400" x-text="'Sales: ' + (bbm.sales_summary || '-')"></span>
@@ -1103,9 +1269,13 @@
         function financeApp() {
             return {
                 activeTab: '{{ request('tab', 'AR') }}',
+                arFilter: 'ALL',
+                ttkListFilter: 'ALL',
                 bbmFilter: 'ALL',
                 createTtkOpen: false,
                 createBbmTunaiOpen: false,
+                ttkCategory: 'FISIK',
+                ttkDepositType: '',
 
                 // Selection Objects for inline detail view
                 selectedAr: null,
@@ -1291,13 +1461,55 @@
                     });
                 },
 
-                openTtkModal() {
+                matchesCategoryFilter(filterVal, category, depType) {
+                    const cat = (category || 'FISIK').toUpperCase();
+                    const dt = (depType || '').toUpperCase();
+                    if (filterVal === 'ALL') return true;
+                    if (filterVal === 'FISIK') return cat === 'FISIK';
+                    if (filterVal === 'DEPOSIT_LA') return cat === 'DEPOSIT' && dt === 'LA';
+                    if (filterVal === 'DEPOSIT_FINPAY') return cat === 'DEPOSIT' && dt === 'FINPAY';
+                    return true;
+                },
+
+                openTtkModal(category = 'FISIK') {
                     this.createTtkOpen = true;
                     this.createBbmTunaiOpen = false;
+                    this.switchTtkCategory(category);
                     this.$nextTick(() => {
                         lucide.createIcons();
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                     });
+                },
+
+                switchTtkCategory(category) {
+                    this.ttkCategory = category;
+                    if (category === 'FISIK') {
+                        this.ttkDepositType = '';
+                    }
+                    this.onSalesChange();
+                    this.$nextTick(() => {
+                        lucide.createIcons();
+                    });
+                },
+
+                setDepositType(depType) {
+                    this.ttkDepositType = depType;
+                    this.onSalesChange();
+                },
+
+                getDepositTypeUnpaidCount(depType) {
+                    return this.unpaidReceivables.filter(
+                        ar => (ar.ar_category || 'FISIK') === 'DEPOSIT' && ar.deposit_type === depType
+                    ).length;
+                },
+
+                isArMatchingTtkMode(ar) {
+                    const cat = (ar.ar_category || 'FISIK').toUpperCase();
+                    if (this.ttkCategory === 'FISIK') {
+                        return cat === 'FISIK';
+                    }
+                    if (!this.ttkDepositType) return false;
+                    return cat === 'DEPOSIT' && (ar.deposit_type || '').toUpperCase() === this.ttkDepositType;
                 },
 
                 get filteredSalesList() {
@@ -1306,7 +1518,9 @@
                 },
 
                 getSalesUnpaidCount(salesId) {
-                    return this.unpaidReceivables.filter(ar => ar.sales_id == salesId).length;
+                    return this.unpaidReceivables.filter(
+                        ar => ar.sales_id == salesId && this.isArMatchingTtkMode(ar)
+                    ).length;
                 },
 
                 onTapChange() {
@@ -1316,14 +1530,14 @@
                 },
 
                 onSalesChange() {
-                    if (!this.selectedSalesId) {
+                    if (!this.selectedSalesId || (this.ttkCategory === 'DEPOSIT' && !this.ttkDepositType)) {
                         this.salesArList = [];
                         this.selectedAllocations = {};
                         return;
                     }
 
                     this.salesArList = this.unpaidReceivables.filter(
-                        ar => ar.sales_id == this.selectedSalesId
+                        ar => ar.sales_id == this.selectedSalesId && this.isArMatchingTtkMode(ar)
                     );
 
                     // Inisialisasi map alokasi
@@ -1383,6 +1597,9 @@
                 quickPaySingleAr(ar) {
                     this.createTtkOpen = true;
                     this.createBbmTunaiOpen = false;
+                    const cat = (ar.ar_category || 'FISIK').toUpperCase();
+                    this.ttkCategory = cat === 'DEPOSIT' ? 'DEPOSIT' : 'FISIK';
+                    this.ttkDepositType = cat === 'DEPOSIT' ? (ar.deposit_type || 'LA') : '';
                     
                     // Set TAP & Sales sesuai data AR
                     if (ar.sales_tap_id) {
@@ -1399,7 +1616,9 @@
                         this.onSalesChange();
 
                         this.$nextTick(() => {
-                            this.payFullAr(ar);
+                            if (this.selectedAllocations[ar.id]) {
+                                this.payFullAr(ar);
+                            }
                             lucide.createIcons();
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                         });

@@ -488,7 +488,7 @@
                 @endcanany
 
                 <!-- Group: PENJUALAN (Collapsible Dropdown) -->
-                @canany(['so.view', 'delivery.view'])
+                @canany(['so.view', 'delivery.view', 'finance.view'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('sales')" 
                             :class="openMenus.sales ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -503,6 +503,7 @@
                     </button>
                     <!-- Sub-Menu (Tree View Indented) -->
                     <div x-show="openMenus.sales" x-collapse.duration.300ms class="ml-4 pl-3.5 my-1.5 space-y-1 border-l-2 border-slate-800">
+                        @canany(['so.view', 'delivery.view'])
                         <a href="{{ route('sales.index') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('sales.index*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('sales.index*') ? 'bg-amber-400 ring-2 ring-amber-400/40' : 'bg-slate-600' }}"></span>
@@ -510,6 +511,16 @@
                             </div>
                             <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono font-bold">SO-GD</span>
                         </a>
+                        @endcanany
+                        @canany(['so.view', 'finance.view'])
+                        <a href="{{ route('sales.deposits') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('sales.deposits*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('sales.deposits*') ? 'bg-sky-400 ring-2 ring-sky-400/40' : 'bg-slate-600' }}"></span>
+                                <span>Transaksi Deposit</span>
+                            </div>
+                            <span class="text-[9px] bg-sky-500/20 text-sky-400 px-1.5 py-0.5 rounded font-mono font-bold">LA/FP</span>
+                        </a>
+                        @endcanany
                         {{-- Hidden from sidebar per user request (masih bisa diakses via URL /sales/targets)
                         @can('so.view')
                         <a href="{{ route('sales.targets') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('sales.targets*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
