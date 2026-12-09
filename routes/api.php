@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\MobileAuthController;
+use App\Http\Controllers\Api\MobileDepositController;
 use App\Http\Controllers\Api\MobileOrderController;
 use App\Http\Middleware\MobileTokenAuth;
 use Illuminate\Support\Facades\Route;
@@ -25,5 +26,10 @@ Route::prefix('mobile')->group(function () {
         Route::post('/orders/submit', [MobileOrderController::class, 'submitOrder']);
         Route::get('/orders/history', [MobileOrderController::class, 'orderHistory']);
         Route::get('/activities', [MobileOrderController::class, 'activities']);
+
+        // Modul Order Deposit (LA & FINPAY) + Riwayat Deposit Mobile
+        Route::get('/deposits/init', [MobileDepositController::class, 'initDeposit']);
+        Route::post('/deposits/submit', [MobileDepositController::class, 'submitDeposit']);
+        Route::get('/deposits/history', [MobileDepositController::class, 'depositHistory']);
     });
 });

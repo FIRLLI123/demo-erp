@@ -67,6 +67,7 @@ class MobileOrderController extends Controller
                     'today_pjp_day' => $this->todayIndonesianDay(),
                 ],
                 'active_checkin' => $this->getActiveCheckinPayload((int) $ctx['sales']->id),
+                'print_config' => \App\Services\MobileSettingService::getPrintConfig(),
             ],
         ]);
     }
@@ -1388,6 +1389,7 @@ class MobileOrderController extends Controller
                     'grand_total' => (int) round($grandTotal),
                     'remaining_credit_limit' => (int) round((float) ($updatedCredit['remaining_limit'] ?? 0)),
                     'receipt_meta' => $receiptMeta,
+                    'print_config' => \App\Services\MobileSettingService::getPrintConfig(),
                     'items' => $receiptItems,
                 ],
             ]);
@@ -2088,6 +2090,7 @@ class MobileOrderController extends Controller
                     'tap_name' => $tapName,
                 ],
                 'product_types' => $productTypesPayload,
+                'print_config' => \App\Services\MobileSettingService::getPrintConfig(),
                 'orders' => $ordersPayload,
             ],
         ]);

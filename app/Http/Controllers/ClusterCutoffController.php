@@ -38,7 +38,38 @@ class ClusterCutoffController extends Controller
             $cutoffStatuses[$cluster->id] = $status;
         }
 
-        return view('master.cluster_cutoffs', compact('clusters', 'cutoffStatuses'));
+        $printConfig = \App\Services\MobileSettingService::getPrintConfig();
+
+        return view('master.cluster_cutoffs', compact('clusters', 'cutoffStatuses', 'printConfig'));
+    }
+
+    /**
+     * Simpan pengaturan aktif/nonaktif fitur Print Thermal APK Mobile (SO Fisik & Deposit).
+     */
+    public function updateMobilePrintSettings(Request $request)
+    {
+        $fisikEnabled = $request->boolean('print_so_fisik_enabled');
+        $depositEnabled = $request->boolean('print_deposit_enabled');
+
+        \App\Services\MobileSettingService::setBool(
+            \App\Services\MobileSettingService::KEY_PRINT_FISIK,
+            $fisikEnabled,
+            auth()->id()
+        );
+        \App\Services\MobileSettingService::setBool(
+            \App\Services\MobileSettingService::KEY_PRINT_DEPOSIT,
+            $depositEnabled,
+            auth()->id()
+        );
+
+        return redirect()->route('master.cluster-cutoffs.index')->with(
+            'success',
+            'Pengaturan Print Thermal APK Mobile berhasil disimpan (SO Fisik: '
+            . ($fisikEnabled ? 'AKTIF' : 'NONAKTIF')
+            . ', Deposit: '
+            . ($depositEnabled ? 'AKTIF' : 'NONAKTIF')
+            . ').'
+        );
     }
 
     /**

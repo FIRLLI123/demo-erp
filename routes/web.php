@@ -121,6 +121,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/users/update/{id}', [MasterController::class, 'updateUser'])->name('users.update');
             Route::post('/toggle-status', [MasterController::class, 'toggleStatus'])->name('toggle-status');
             Route::post('/clusters/update-doc-code/{id}', [MasterController::class, 'updateClusterDocCode'])->name('clusters.update-doc-code');
+            Route::post('/cluster-cutoffs/mobile-print-settings', [ClusterCutoffController::class, 'updateMobilePrintSettings'])->name('cluster-cutoffs.mobile-print-settings');
             Route::post('/cluster-cutoffs/{id}', [ClusterCutoffController::class, 'update'])->name('cluster-cutoffs.update');
             Route::post('/cluster-cutoffs/{id}/toggle-force', [ClusterCutoffController::class, 'toggleForceClose'])->name('cluster-cutoffs.toggle-force');
             Route::post('/mobile-menus/headers/update/{id}', [MobileMenuController::class, 'updateHeader'])->name('mobile-menus.headers.update');

@@ -37,6 +37,70 @@
         </div>
     @endif
 
+    <!-- Pengaturan Print Thermal APK Mobile (Remote Feature Flag) -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+                <span class="p-2 rounded-xl bg-sky-100 text-sky-700">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                </span>
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-900">Pengaturan Print Thermal APK Mobile</h2>
+                    <p class="text-[11px] text-slate-500">Kontrol aktif/nonaktif tombol cetak &amp; reprint struk thermal pada aplikasi mobile sales tanpa perlu update APK.</p>
+                </div>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ route('master.cluster-cutoffs.mobile-print-settings') }}" class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            @csrf
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 flex-1">
+                <!-- Toggle Print SO Fisik -->
+                <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 cursor-pointer">
+                    <div>
+                        <span class="text-xs font-extrabold text-slate-900 block">Print Struk SO Fisik</span>
+                        <span class="text-[11px] text-slate-500">Cetak &amp; reprint struk penjualan fisik (SA/Voucher/Produk)</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <input type="checkbox"
+                               name="print_so_fisik_enabled"
+                               value="1"
+                               {{ ($printConfig['fisik_enabled'] ?? true) ? 'checked' : '' }}
+                               class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold {{ ($printConfig['fisik_enabled'] ?? true) ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600' }}">
+                            {{ ($printConfig['fisik_enabled'] ?? true) ? 'AKTIF' : 'NONAKTIF' }}
+                        </span>
+                    </div>
+                </label>
+
+                <!-- Toggle Print Deposit -->
+                <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 cursor-pointer">
+                    <div>
+                        <span class="text-xs font-extrabold text-slate-900 block">Print Struk Deposit (LA &amp; FINPAY)</span>
+                        <span class="text-[11px] text-slate-500">Cetak &amp; reprint struk transaksi order deposit mobile</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <input type="checkbox"
+                               name="print_deposit_enabled"
+                               value="1"
+                               {{ ($printConfig['deposit_enabled'] ?? false) ? 'checked' : '' }}
+                               class="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold {{ ($printConfig['deposit_enabled'] ?? false) ? 'bg-sky-100 text-sky-800' : 'bg-slate-200 text-slate-600' }}">
+                            {{ ($printConfig['deposit_enabled'] ?? false) ? 'AKTIF' : 'NONAKTIF' }}
+                        </span>
+                    </div>
+                </label>
+            </div>
+
+            @can('master.edit')
+            <button type="submit"
+                    class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0">
+                <i data-lucide="save" class="w-3.5 h-3.5 text-sky-400"></i>
+                <span>Simpan Pengaturan Print</span>
+            </button>
+            @endcan
+        </form>
+    </div>
+
     <!-- Table Card -->
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" x-data="clusterCutoffManager()">
         <div class="overflow-x-auto">
