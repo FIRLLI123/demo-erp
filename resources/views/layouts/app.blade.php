@@ -447,6 +447,15 @@
                             <span class="text-[9px] bg-cyan-500/20 text-cyan-400 px-1.5 py-0.5 rounded font-mono font-bold">SM</span>
                         </a>
                         @endcan
+                        @canany(['stock_movement.view', 'inventory.view'])
+                        <a href="{{ route('inventory.stock-requests') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('inventory.stock-requests*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('inventory.stock-requests*') ? 'bg-sky-400 ring-2 ring-sky-400/40' : 'bg-slate-600' }}"></span>
+                                <span>Request Stok Sales</span>
+                            </div>
+                            <span class="text-[9px] bg-sky-500/20 text-sky-400 px-1.5 py-0.5 rounded font-mono font-bold">SRQ</span>
+                        </a>
+                        @endcanany
                         @canany(['stock_opname.view', 'stock_opname.create'])
                         <a href="{{ route('inventory.adjustment') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('inventory.adjustment*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">

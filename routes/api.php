@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\MobileAuthController;
 use App\Http\Controllers\Api\MobileDepositController;
 use App\Http\Controllers\Api\MobileOrderController;
+use App\Http\Controllers\Api\MobileStockRequestController;
 use App\Http\Middleware\MobileTokenAuth;
 use Illuminate\Support\Facades\Route;
 
@@ -31,5 +32,14 @@ Route::prefix('mobile')->group(function () {
         Route::get('/deposits/init', [MobileDepositController::class, 'initDeposit']);
         Route::post('/deposits/submit', [MobileDepositController::class, 'submitDeposit']);
         Route::get('/deposits/history', [MobileDepositController::class, 'depositHistory']);
+
+        // Modul Request Stok Sales & Approval SPV
+        Route::get('/stock-requests/products', [MobileStockRequestController::class, 'products']);
+        Route::get('/stock-requests/my', [MobileStockRequestController::class, 'myRequests']);
+        Route::post('/stock-requests/submit', [MobileStockRequestController::class, 'submit']);
+        Route::post('/stock-requests/{id}/resubmit', [MobileStockRequestController::class, 'resubmit']);
+        Route::post('/stock-requests/{id}/cancel', [MobileStockRequestController::class, 'cancel']);
+        Route::get('/stock-requests/spv-list', [MobileStockRequestController::class, 'spvList']);
+        Route::post('/stock-requests/{id}/spv-action', [MobileStockRequestController::class, 'spvAction']);
     });
 });

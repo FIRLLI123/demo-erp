@@ -1,0 +1,982 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Services\DocumentNumberService;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+
+class MobileStockRequestController extends Controller
+{
+    public const ACTIVE_STATUSES = [
+        'PENDING_SPV',
+        'RESUBMITTED',
+        'APPROVED_SPV',
+        'REJECTED_SPV',
+        'REJECTED_ADMIN',
+    ];
+
+    /**
+     * GET /api/mobile/stock-requests/products
+     * Katalog seluruh produk aktif + sisa stok sales saat ini + status request aktif sales.
+     */
+    public function products(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $sales = $ctx['sales'];
+        $salesWh = $this->resolveSalesWarehouse((int) $sales->id);
+        $supervisor = $sales->supervisor_id
+            ? DB::table('sales')->where('id', $sales->supervisor_id)->first()
+            : null;
+
+        // Sisa stok di gudang sales saat ini (hanya sebagai info bagi sales)
+        $stockByProduct = $salesWh
+            ? DB::table('stock_balances')
+                ->where('warehouse_id', $salesWh->id)
+                ->pluck('quantity', 'product_id')
+                ->all()
+            : [];
+
+        $masterCategories = Schema::hasTable('product_categories')
+            ? DB::table('product_categories')
+                ->where('status', 'ACTIVE')
+                ->orderBy('id')
+                ->get()
+            : collect();
+
+        $typeMap = [];
+        foreach ($masterCategories as $idx => $cat) {
+            $key = 'CAT_' . $cat->id;
+            $typeMap[$key] = [
+                'key' => $key,
+                'label' => (string) ($cat->name ?? $cat->code ?? 'Produk'),
+                'order' => $idx + 1,
+            ];
+        }
+
+        $productsRows = DB::table('products')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->where('products.status', 'ACTIVE')
+            ->select(
+                'products.id',
+                'products.sku',
+                'products.name',
+                'products.uom',
+                'products.type as raw_type',
+                'products.category_id',
+                'product_categories.name as category_name'
+            )
+            ->orderBy('products.category_id')
+            ->orderBy('products.name')
+            ->get();
+
+        $productsPayload = [];
+        foreach ($productsRows as $p) {
+            if ($p->category_id && isset($typeMap['CAT_' . $p->category_id])) {
+                $tKey = 'CAT_' . $p->category_id;
+                $tLabel = $typeMap[$tKey]['label'];
+            } else {
+                $tKey = 'OTHER';
+                $tLabel = (string) ($p->category_name ?: ($p->raw_type ?: 'Lainnya'));
+                if (!isset($typeMap[$tKey])) {
+                    $typeMap[$tKey] = ['key' => $tKey, 'label' => $tLabel, 'order' => 999];
+                }
+            }
+
+            $productsPayload[] = [
+                'id' => (int) $p->id,
+                'sku' => (string) ($p->sku ?? '-'),
+                'name' => (string) ($p->name ?? '-'),
+                'uom' => (string) ($p->uom ?? 'PCS'),
+                'type_key' => $tKey,
+                'type_label' => $tLabel,
+                'current_sales_stock' => (int) ($stockByProduct[$p->id] ?? 0),
+            ];
+        }
+
+        $activeRow = $this->findActiveRequestForSales((int) $sales->id);
+        $activePayload = $activeRow ? $this->formatRequestRow($activeRow) : null;
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'can_create_new' => $activePayload === null && $supervisor !== null && $salesWh !== null,
+                'block_reason' => $this->resolveBlockReason($activePayload, $supervisor, $salesWh),
+                'supervisor_name' => $supervisor ? (string) $supervisor->name : null,
+                'warehouse_name' => $salesWh ? (string) $salesWh->name : null,
+                'active_request' => $activePayload,
+                'product_types' => collect($typeMap)->sortBy('order')->values()->all(),
+                'products' => $productsPayload,
+            ],
+        ]);
+    }
+
+    /**
+     * GET /api/mobile/stock-requests/my
+     * Daftar riwayat & status request stok milik sales yang login.
+     */
+    public function myRequests(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $sales = $ctx['sales'];
+        $salesWh = $this->resolveSalesWarehouse((int) $sales->id);
+        $supervisor = $sales->supervisor_id
+            ? DB::table('sales')->where('id', $sales->supervisor_id)->first()
+            : null;
+
+        $rows = $this->baseRequestQuery()
+            ->where('stock_requests.sales_id', $sales->id)
+            ->orderByDesc('stock_requests.id')
+            ->limit(50)
+            ->get();
+
+        $formatted = $this->formatRequestCollection($rows);
+        $activePayload = collect($formatted)->first(
+            fn ($r) => in_array($r['status'], self::ACTIVE_STATUSES, true)
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'can_create_new' => $activePayload === null && $supervisor !== null && $salesWh !== null,
+                'block_reason' => $this->resolveBlockReason($activePayload, $supervisor, $salesWh),
+                'supervisor_name' => $supervisor ? (string) $supervisor->name : null,
+                'warehouse_name' => $salesWh ? (string) $salesWh->name : null,
+                'active_request' => $activePayload,
+                'requests' => $formatted,
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/mobile/stock-requests/submit
+     * Sales mengajukan request stok baru (status PENDING_SPV).
+     */
+    public function submit(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $user = $ctx['user'];
+        $sales = $ctx['sales'];
+
+        $validator = Validator::make($request->all(), [
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|integer|min:1|max:999999',
+            'notes' => 'nullable|string|max:255',
+        ], [
+            'items.required' => 'Pilih minimal 1 item produk untuk diajukan.',
+            'items.min' => 'Pilih minimal 1 item produk untuk diajukan.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        // Validasi prasyarat SPV & Gudang Sales
+        if (empty($sales->supervisor_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Anda belum memiliki SPV Sales. Hubungi Admin untuk mapping SPV terlebih dahulu.',
+            ], 422);
+        }
+        $supervisor = DB::table('sales')->where('id', $sales->supervisor_id)->first();
+        if (!$supervisor) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data SPV Sales tidak ditemukan. Hubungi Admin.',
+            ], 422);
+        }
+
+        $salesWh = $this->resolveSalesWarehouse((int) $sales->id);
+        if (!$salesWh) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gudang Sales aktif Anda belum terdaftar. Hubungi Admin Inventory.',
+            ], 422);
+        }
+
+        // Aturan ketat: 1 request aktif per sales sampai SENT atau CANCELLED
+        $existingActive = $this->findActiveRequestForSales((int) $sales->id);
+        if ($existingActive) {
+            return response()->json([
+                'success' => false,
+                'message' => "Anda masih memiliki Request Stok aktif [{$existingActive->doc_number}] dengan status {$this->statusLabel($existingActive->status)}. Selesaikan atau batalkan terlebih dahulu.",
+            ], 422);
+        }
+
+        $preparedItems = $this->prepareValidItems($request->input('items', []));
+        if (empty($preparedItems)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Item produk yang dipilih tidak valid atau tidak aktif.',
+            ], 422);
+        }
+
+        $todayStr = Carbon::today()->toDateString();
+        $now = now();
+        $notes = trim((string) $request->input('notes', ''));
+        $tapId = (int) ($sales->tap_id ?: $salesWh->tap_id);
+
+        DB::beginTransaction();
+        try {
+            $docNumber = DocumentNumberService::generate(
+                'SRQ',
+                'stock_requests',
+                ['tap_id' => $tapId, 'warehouse_id' => $salesWh->id],
+                $todayStr
+            );
+
+            $reqId = DB::table('stock_requests')->insertGetId([
+                'doc_type' => 'SRQ',
+                'doc_number' => $docNumber,
+                'tap_id' => $tapId ?: null,
+                'sales_id' => $sales->id,
+                'supervisor_id' => $supervisor->id,
+                'destination_warehouse_id' => $salesWh->id,
+                'request_date' => $todayStr,
+                'status' => 'PENDING_SPV',
+                'resubmit_count' => 0,
+                'notes' => $notes !== '' ? $notes : null,
+                'created_by' => $user->id ?? null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            foreach ($preparedItems as $it) {
+                DB::table('stock_request_items')->insert([
+                    'stock_request_id' => $reqId,
+                    'product_id' => $it['product_id'],
+                    'quantity' => $it['quantity'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            $itemSummary = $this->buildItemSummaryText($preparedItems);
+            $spvUserId = $this->resolveUserIdBySalesId((int) $supervisor->id);
+
+            // Notif ke Sales (info saja, tidak bisa diklik)
+            MobileOrderController::logSalesActivity([
+                'user_id' => (int) ($user->id ?? 0),
+                'sales_id' => (int) $sales->id,
+                'tap_id' => $tapId ?: null,
+                'activity_type' => 'STOCK_REQUEST_CREATED',
+                'title' => "Request Stok Diajukan • {$docNumber}",
+                'subtitle' => "Menunggu ACC SPV ({$supervisor->name}) • {$itemSummary}",
+                'badge_text' => 'PENDING SPV',
+                'badge_tone' => 'amber',
+                'reference_type' => 'STOCK_REQUEST',
+                'reference_id' => (int) $reqId,
+                'meta' => ['clickable' => false],
+                'occurred_at' => $now,
+            ]);
+
+            // Notif ke SPV (bisa diklik -> langsung ke menu Approval Stok)
+            MobileOrderController::logSalesActivity([
+                'user_id' => $spvUserId,
+                'sales_id' => (int) $supervisor->id,
+                'tap_id' => $tapId ?: null,
+                'activity_type' => 'STOCK_REQUEST_INCOMING',
+                'title' => "Request Stok Baru • {$sales->name}",
+                'subtitle' => "{$docNumber} • {$itemSummary}",
+                'badge_text' => 'PERLU ACC',
+                'badge_tone' => 'rose',
+                'reference_type' => 'STOCK_REQUEST',
+                'reference_id' => (int) $reqId,
+                'meta' => [
+                    'clickable' => true,
+                    'target' => 'stock_request_approval',
+                    'sales_name' => $sales->name,
+                ],
+                'occurred_at' => $now,
+            ]);
+
+            DB::commit();
+
+            $createdRow = $this->baseRequestQuery()->where('stock_requests.id', $reqId)->first();
+
+            return response()->json([
+                'success' => true,
+                'message' => "Request Stok [{$docNumber}] berhasil diajukan ke SPV ({$supervisor->name}).",
+                'data' => $createdRow ? $this->formatRequestRow($createdRow) : null,
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengajukan Request Stok: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * POST /api/mobile/stock-requests/{id}/resubmit
+     * Edit & Ajukan Ulang request yang ditolak (REJECTED_SPV / REJECTED_ADMIN) -> status RESUBMITTED.
+     */
+    public function resubmit(Request $request, int $id): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $user = $ctx['user'];
+        $sales = $ctx['sales'];
+
+        $row = DB::table('stock_requests')->where('id', $id)->first();
+        if (!$row || (int) $row->sales_id !== (int) $sales->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Dokumen Request Stok tidak ditemukan.',
+            ], 404);
+        }
+
+        if (!in_array($row->status, ['REJECTED_SPV', 'REJECTED_ADMIN'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Request Stok hanya dapat diedit & diajukan ulang apabila berstatus Ditolak (SPV / Admin). Request yang masih pending hanya dapat dibatalkan.',
+            ], 422);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|integer|min:1|max:999999',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $preparedItems = $this->prepareValidItems($request->input('items', []));
+        if (empty($preparedItems)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Item produk yang dipilih tidak valid atau tidak aktif.',
+            ], 422);
+        }
+
+        $supervisorId = (int) ($sales->supervisor_id ?: $row->supervisor_id);
+        $supervisor = $supervisorId ? DB::table('sales')->where('id', $supervisorId)->first() : null;
+        if (!$supervisor) {
+            return response()->json([
+                'success' => false,
+                'message' => 'SPV Sales tidak ditemukan. Hubungi Admin.',
+            ], 422);
+        }
+
+        $now = now();
+        $notes = trim((string) $request->input('notes', ''));
+        $newResubmitCount = ((int) $row->resubmit_count) + 1;
+
+        DB::beginTransaction();
+        try {
+            DB::table('stock_requests')->where('id', $row->id)->update([
+                'supervisor_id' => $supervisor->id,
+                'request_date' => Carbon::today()->toDateString(),
+                'status' => 'RESUBMITTED',
+                'resubmit_count' => $newResubmitCount,
+                'notes' => $notes !== '' ? $notes : null,
+                'updated_at' => $now,
+            ]);
+
+            DB::table('stock_request_items')->where('stock_request_id', $row->id)->delete();
+            foreach ($preparedItems as $it) {
+                DB::table('stock_request_items')->insert([
+                    'stock_request_id' => $row->id,
+                    'product_id' => $it['product_id'],
+                    'quantity' => $it['quantity'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            $itemSummary = $this->buildItemSummaryText($preparedItems);
+            $spvUserId = $this->resolveUserIdBySalesId((int) $supervisor->id);
+
+            // Notif ke Sales (info)
+            MobileOrderController::logSalesActivity([
+                'user_id' => (int) ($user->id ?? 0),
+                'sales_id' => (int) $sales->id,
+                'tap_id' => $row->tap_id,
+                'activity_type' => 'STOCK_REQUEST_RESUBMITTED',
+                'title' => "Pengajuan Ulang Stok • {$row->doc_number}",
+                'subtitle' => "Revisi ke-{$newResubmitCount} dikirim ke SPV ({$supervisor->name}) • {$itemSummary}",
+                'badge_text' => 'AJUAN ULANG',
+                'badge_tone' => 'amber',
+                'reference_type' => 'STOCK_REQUEST',
+                'reference_id' => (int) $row->id,
+                'meta' => ['clickable' => false],
+                'occurred_at' => $now,
+            ]);
+
+            // Notif ke SPV (clickable -> langsung ke Approval Stok)
+            MobileOrderController::logSalesActivity([
+                'user_id' => $spvUserId,
+                'sales_id' => (int) $supervisor->id,
+                'tap_id' => $row->tap_id,
+                'activity_type' => 'STOCK_REQUEST_RESUBMITTED_INCOMING',
+                'title' => "Pengajuan Ulang Stok • {$sales->name}",
+                'subtitle' => "{$row->doc_number} (Revisi ke-{$newResubmitCount}) • {$itemSummary}",
+                'badge_text' => 'AJUAN ULANG',
+                'badge_tone' => 'rose',
+                'reference_type' => 'STOCK_REQUEST',
+                'reference_id' => (int) $row->id,
+                'meta' => [
+                    'clickable' => true,
+                    'target' => 'stock_request_approval',
+                    'sales_name' => $sales->name,
+                ],
+                'occurred_at' => $now,
+            ]);
+
+            DB::commit();
+
+            $updatedRow = $this->baseRequestQuery()->where('stock_requests.id', $row->id)->first();
+
+            return response()->json([
+                'success' => true,
+                'message' => "Pengajuan ulang Request Stok [{$row->doc_number}] berhasil dikirim ke SPV ({$supervisor->name}).",
+                'data' => $updatedRow ? $this->formatRequestRow($updatedRow) : null,
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengajukan ulang Request Stok: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * POST /api/mobile/stock-requests/{id}/cancel
+     * Sales membatalkan request yang masih PENDING_SPV / RESUBMITTED / REJECTED_SPV / REJECTED_ADMIN.
+     */
+    public function cancel(Request $request, int $id): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $user = $ctx['user'];
+        $sales = $ctx['sales'];
+
+        $row = DB::table('stock_requests')->where('id', $id)->first();
+        if (!$row || (int) $row->sales_id !== (int) $sales->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Dokumen Request Stok tidak ditemukan.',
+            ], 404);
+        }
+
+        if (!in_array($row->status, ['PENDING_SPV', 'RESUBMITTED', 'REJECTED_SPV', 'REJECTED_ADMIN'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Request Stok yang sudah disetujui SPV atau sudah dikirim tidak dapat dibatalkan.',
+            ], 422);
+        }
+
+        $now = now();
+        DB::table('stock_requests')->where('id', $row->id)->update([
+            'status' => 'CANCELLED',
+            'updated_at' => $now,
+        ]);
+
+        MobileOrderController::logSalesActivity([
+            'user_id' => (int) ($user->id ?? 0),
+            'sales_id' => (int) $sales->id,
+            'tap_id' => $row->tap_id,
+            'activity_type' => 'STOCK_REQUEST_CANCELLED',
+            'title' => "Request Stok Dibatalkan • {$row->doc_number}",
+            'subtitle' => 'Pengajuan request stok dibatalkan oleh sales.',
+            'badge_text' => 'DIBATALKAN',
+            'badge_tone' => 'slate',
+            'reference_type' => 'STOCK_REQUEST',
+            'reference_id' => (int) $row->id,
+            'meta' => ['clickable' => false],
+            'occurred_at' => $now,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Request Stok [{$row->doc_number}] berhasil dibatalkan.",
+        ]);
+    }
+
+    /**
+     * GET /api/mobile/stock-requests/spv-list?tab=pending|history|all
+     * Khusus SPV: daftar request stok dari semua sales di bawahnya.
+     */
+    public function spvList(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $spv = $ctx['sales'];
+        $tab = strtolower(trim((string) $request->query('tab', 'pending')));
+
+        $pendingCount = DB::table('stock_requests')
+            ->where('supervisor_id', $spv->id)
+            ->whereIn('status', ['PENDING_SPV', 'RESUBMITTED'])
+            ->count();
+
+        $query = $this->baseRequestQuery()
+            ->where('stock_requests.supervisor_id', $spv->id);
+
+        if ($tab === 'pending') {
+            $query->whereIn('stock_requests.status', ['PENDING_SPV', 'RESUBMITTED']);
+        } elseif ($tab === 'history') {
+            $query->whereIn('stock_requests.status', ['APPROVED_SPV', 'REJECTED_SPV', 'REJECTED_ADMIN', 'SENT', 'CANCELLED']);
+        }
+
+        $rows = $query
+            ->orderByRaw("CASE WHEN stock_requests.status IN ('PENDING_SPV', 'RESUBMITTED') THEN 0 ELSE 1 END")
+            ->orderByDesc('stock_requests.updated_at')
+            ->limit(80)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'tab' => $tab,
+                'pending_count' => (int) $pendingCount,
+                'requests' => $this->formatRequestCollection($rows),
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/mobile/stock-requests/{id}/spv-action
+     * Khusus SPV: Accept (APPROVE) atau Tolak (REJECT dengan alasan wajib).
+     */
+    public function spvAction(Request $request, int $id): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $spvUser = $ctx['user'];
+        $spv = $ctx['sales'];
+
+        $validator = Validator::make($request->all(), [
+            'action' => 'required|string|in:APPROVE,REJECT',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $action = strtoupper((string) $request->input('action'));
+        $notes = trim((string) $request->input('notes', ''));
+
+        if ($action === 'REJECT' && $notes === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Alasan penolakan wajib diisi agar sales dapat melakukan revisi.',
+            ], 422);
+        }
+
+        $row = DB::table('stock_requests')->where('id', $id)->first();
+        if (!$row || (int) $row->supervisor_id !== (int) $spv->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Dokumen Request Stok tidak ditemukan atau bukan tanggung jawab SPV Anda.',
+            ], 404);
+        }
+
+        if (!in_array($row->status, ['PENDING_SPV', 'RESUBMITTED'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => "Request Stok [{$row->doc_number}] sudah diproses sebelumnya (Status: {$this->statusLabel($row->status)}).",
+            ], 422);
+        }
+
+        $salesRow = DB::table('sales')->where('id', $row->sales_id)->first();
+        $salesName = $salesRow ? (string) $salesRow->name : 'Sales';
+        $salesUserId = $this->resolveUserIdBySalesId((int) $row->sales_id);
+        $now = now();
+
+        DB::beginTransaction();
+        try {
+            if ($action === 'APPROVE') {
+                DB::table('stock_requests')->where('id', $row->id)->update([
+                    'status' => 'APPROVED_SPV',
+                    'spv_action_by' => $spv->id,
+                    'spv_action_by_name' => $spv->name,
+                    'spv_action_at' => $now,
+                    'spv_notes' => $notes !== '' ? $notes : null,
+                    'updated_at' => $now,
+                ]);
+
+                // Notif ke Sales (info)
+                MobileOrderController::logSalesActivity([
+                    'user_id' => $salesUserId,
+                    'sales_id' => (int) $row->sales_id,
+                    'tap_id' => $row->tap_id,
+                    'activity_type' => 'STOCK_REQUEST_APPROVED_SPV',
+                    'title' => "Request Stok Disetujui SPV • {$row->doc_number}",
+                    'subtitle' => "Disetujui oleh {$spv->name}. Menunggu pengiriman dari Admin Inventory.",
+                    'badge_text' => 'ACC SPV',
+                    'badge_tone' => 'emerald',
+                    'reference_type' => 'STOCK_REQUEST',
+                    'reference_id' => (int) $row->id,
+                    'meta' => ['clickable' => false],
+                    'occurred_at' => $now,
+                ]);
+
+                // Notif log ke SPV (info)
+                MobileOrderController::logSalesActivity([
+                    'user_id' => (int) ($spvUser->id ?? 0),
+                    'sales_id' => (int) $spv->id,
+                    'tap_id' => $row->tap_id,
+                    'activity_type' => 'STOCK_REQUEST_SPV_APPROVED_LOG',
+                    'title' => "Anda Menyetujui Request • {$salesName}",
+                    'subtitle' => "{$row->doc_number} diteruskan ke antrean kirim Admin Inventory.",
+                    'badge_text' => 'DISETUJUI',
+                    'badge_tone' => 'emerald',
+                    'reference_type' => 'STOCK_REQUEST',
+                    'reference_id' => (int) $row->id,
+                    'meta' => ['clickable' => false],
+                    'occurred_at' => $now,
+                ]);
+
+                $msg = "Request Stok [{$row->doc_number}] dari {$salesName} berhasil DISETUJUI dan diteruskan ke Admin Inventory.";
+            } else {
+                DB::table('stock_requests')->where('id', $row->id)->update([
+                    'status' => 'REJECTED_SPV',
+                    'spv_action_by' => $spv->id,
+                    'spv_action_by_name' => $spv->name,
+                    'spv_action_at' => $now,
+                    'spv_notes' => $notes,
+                    'updated_at' => $now,
+                ]);
+
+                // Notif ke Sales (info + alasan tolak)
+                MobileOrderController::logSalesActivity([
+                    'user_id' => $salesUserId,
+                    'sales_id' => (int) $row->sales_id,
+                    'tap_id' => $row->tap_id,
+                    'activity_type' => 'STOCK_REQUEST_REJECTED_SPV',
+                    'title' => "Request Stok Ditolak SPV • {$row->doc_number}",
+                    'subtitle' => "Ditolak {$spv->name}: {$notes}",
+                    'badge_text' => 'DITOLAK SPV',
+                    'badge_tone' => 'rose',
+                    'reference_type' => 'STOCK_REQUEST',
+                    'reference_id' => (int) $row->id,
+                    'meta' => ['clickable' => false],
+                    'occurred_at' => $now,
+                ]);
+
+                // Notif log ke SPV (info)
+                MobileOrderController::logSalesActivity([
+                    'user_id' => (int) ($spvUser->id ?? 0),
+                    'sales_id' => (int) $spv->id,
+                    'tap_id' => $row->tap_id,
+                    'activity_type' => 'STOCK_REQUEST_SPV_REJECTED_LOG',
+                    'title' => "Anda Menolak Request • {$salesName}",
+                    'subtitle' => "{$row->doc_number} • Alasan: {$notes}",
+                    'badge_text' => 'DITOLAK',
+                    'badge_tone' => 'rose',
+                    'reference_type' => 'STOCK_REQUEST',
+                    'reference_id' => (int) $row->id,
+                    'meta' => ['clickable' => false],
+                    'occurred_at' => $now,
+                ]);
+
+                $msg = "Request Stok [{$row->doc_number}] dari {$salesName} telah DITOLAK.";
+            }
+
+            DB::commit();
+
+            $updated = $this->baseRequestQuery()->where('stock_requests.id', $row->id)->first();
+            return response()->json([
+                'success' => true,
+                'message' => $msg,
+                'data' => $updated ? $this->formatRequestRow($updated) : null,
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memproses approval: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private function baseRequestQuery()
+    {
+        return DB::table('stock_requests')
+            ->join('sales', 'stock_requests.sales_id', '=', 'sales.id')
+            ->leftJoin('sales as spv', 'stock_requests.supervisor_id', '=', 'spv.id')
+            ->leftJoin('warehouses as dest_wh', 'stock_requests.destination_warehouse_id', '=', 'dest_wh.id')
+            ->leftJoin('warehouses as src_wh', 'stock_requests.source_warehouse_id', '=', 'src_wh.id')
+            ->leftJoin('stock_movements', 'stock_requests.stock_movement_id', '=', 'stock_movements.id')
+            ->select(
+                'stock_requests.*',
+                'sales.name as sales_name',
+                'sales.code as sales_code',
+                'spv.name as supervisor_name',
+                'dest_wh.name as dest_warehouse_name',
+                'src_wh.name as source_warehouse_name',
+                'stock_movements.doc_number as sm_number'
+            );
+    }
+
+    private function formatRequestCollection($rows): array
+    {
+        $ids = collect($rows)->pluck('id')->all();
+        $itemsByReq = !empty($ids)
+            ? DB::table('stock_request_items')
+                ->join('products', 'stock_request_items.product_id', '=', 'products.id')
+                ->whereIn('stock_request_items.stock_request_id', $ids)
+                ->select(
+                    'stock_request_items.stock_request_id',
+                    'stock_request_items.product_id',
+                    'stock_request_items.quantity',
+                    'products.sku',
+                    'products.name as product_name',
+                    'products.uom'
+                )
+                ->orderBy('stock_request_items.id')
+                ->get()
+                ->groupBy('stock_request_id')
+            : collect();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = $this->formatRequestRow($row, $itemsByReq->get($row->id, collect()));
+        }
+        return $out;
+    }
+
+    private function formatRequestRow(object $row, $preloadedItems = null): array
+    {
+        $rawItems = $preloadedItems ?? DB::table('stock_request_items')
+            ->join('products', 'stock_request_items.product_id', '=', 'products.id')
+            ->where('stock_request_items.stock_request_id', $row->id)
+            ->select(
+                'stock_request_items.product_id',
+                'stock_request_items.quantity',
+                'products.sku',
+                'products.name as product_name',
+                'products.uom'
+            )
+            ->orderBy('stock_request_items.id')
+            ->get();
+
+        $items = [];
+        $totalQty = 0;
+        foreach ($rawItems as $it) {
+            $qty = (int) $it->quantity;
+            $totalQty += $qty;
+            $items[] = [
+                'product_id' => (int) $it->product_id,
+                'sku' => (string) ($it->sku ?? '-'),
+                'product_name' => (string) ($it->product_name ?? '-'),
+                'uom' => (string) ($it->uom ?? 'PCS'),
+                'quantity' => $qty,
+            ];
+        }
+
+        $createdAt = $row->created_at ? Carbon::parse($row->created_at) : now();
+        $spvAt = $row->spv_action_at ? Carbon::parse($row->spv_action_at) : null;
+        $adminAt = $row->admin_action_at ? Carbon::parse($row->admin_action_at) : null;
+
+        $rejectionReason = null;
+        $rejectedBy = null;
+        if ($row->status === 'REJECTED_SPV') {
+            $rejectionReason = $row->spv_notes;
+            $rejectedBy = 'SPV ' . ($row->spv_action_by_name ?: ($row->supervisor_name ?? ''));
+        } elseif ($row->status === 'REJECTED_ADMIN') {
+            $rejectionReason = $row->admin_notes;
+            $rejectedBy = 'Admin ' . ($row->admin_action_by_name ?: 'Inventory');
+        }
+
+        return [
+            'id' => (int) $row->id,
+            'doc_number' => (string) $row->doc_number,
+            'request_date' => (string) $row->request_date,
+            'request_date_label' => $createdAt->format('d M Y'),
+            'request_time' => $createdAt->format('H:i'),
+            'status' => (string) $row->status,
+            'status_label' => $this->statusLabel((string) $row->status),
+            'is_resubmitted' => ((int) ($row->resubmit_count ?? 0)) > 0,
+            'resubmit_count' => (int) ($row->resubmit_count ?? 0),
+            'sales_id' => (int) $row->sales_id,
+            'sales_name' => (string) ($row->sales_name ?? '-'),
+            'sales_code' => (string) ($row->sales_code ?? '-'),
+            'supervisor_name' => (string) ($row->supervisor_name ?? '-'),
+            'dest_warehouse_name' => (string) ($row->dest_warehouse_name ?? '-'),
+            'source_warehouse_name' => $row->source_warehouse_name ? (string) $row->source_warehouse_name : null,
+            'sm_number' => $row->sm_number ? (string) $row->sm_number : null,
+            'notes' => $row->notes ? (string) $row->notes : null,
+            'spv_action_by_name' => $row->spv_action_by_name ? (string) $row->spv_action_by_name : null,
+            'spv_action_at_label' => $spvAt ? $spvAt->format('d M Y, H:i') : null,
+            'spv_notes' => $row->spv_notes ? (string) $row->spv_notes : null,
+            'admin_action_by_name' => $row->admin_action_by_name ? (string) $row->admin_action_by_name : null,
+            'admin_action_at_label' => $adminAt ? $adminAt->format('d M Y, H:i') : null,
+            'admin_notes' => $row->admin_notes ? (string) $row->admin_notes : null,
+            'rejection_reason' => $rejectionReason ? (string) $rejectionReason : null,
+            'rejected_by' => $rejectedBy ? trim((string) $rejectedBy) : null,
+            'can_edit' => in_array($row->status, ['REJECTED_SPV', 'REJECTED_ADMIN'], true),
+            'can_cancel' => in_array($row->status, ['PENDING_SPV', 'RESUBMITTED', 'REJECTED_SPV', 'REJECTED_ADMIN'], true),
+            'total_items' => count($items),
+            'total_qty' => $totalQty,
+            'items' => $items,
+        ];
+    }
+
+    private function findActiveRequestForSales(int $salesId): ?object
+    {
+        return $this->baseRequestQuery()
+            ->where('stock_requests.sales_id', $salesId)
+            ->whereIn('stock_requests.status', self::ACTIVE_STATUSES)
+            ->orderByDesc('stock_requests.id')
+            ->first();
+    }
+
+    private function resolveBlockReason(?array $activePayload, ?object $supervisor, ?object $salesWh): ?string
+    {
+        if (!$supervisor) {
+            return 'Akun Anda belum terhubung ke SPV Sales. Hubungi Admin.';
+        }
+        if (!$salesWh) {
+            return 'Gudang Sales aktif Anda belum terdaftar. Hubungi Admin.';
+        }
+        if ($activePayload !== null) {
+            return "Masih ada request aktif ({$activePayload['doc_number']} - {$activePayload['status_label']}).";
+        }
+        return null;
+    }
+
+    private function statusLabel(string $status): string
+    {
+        return match ($status) {
+            'PENDING_SPV' => 'Menunggu ACC SPV',
+            'RESUBMITTED' => 'Pengajuan Ulang',
+            'APPROVED_SPV' => 'Disetujui SPV (Menunggu Kirim)',
+            'REJECTED_SPV' => 'Ditolak SPV',
+            'REJECTED_ADMIN' => 'Ditolak Admin',
+            'SENT' => 'Sudah Dikirim (SM)',
+            'CANCELLED' => 'Dibatalkan',
+            default => $status,
+        };
+    }
+
+    private function prepareValidItems(array $rawItems): array
+    {
+        $grouped = [];
+        foreach ($rawItems as $it) {
+            $pid = (int) ($it['product_id'] ?? 0);
+            $qty = (int) ($it['quantity'] ?? 0);
+            if ($pid <= 0 || $qty <= 0) continue;
+            $grouped[$pid] = ($grouped[$pid] ?? 0) + $qty;
+        }
+        if (empty($grouped)) return [];
+
+        $products = DB::table('products')
+            ->whereIn('id', array_keys($grouped))
+            ->where('status', 'ACTIVE')
+            ->select('id', 'name', 'sku')
+            ->get()
+            ->keyBy('id');
+
+        $prepared = [];
+        foreach ($grouped as $pid => $qty) {
+            if (!isset($products[$pid])) continue;
+            $prepared[] = [
+                'product_id' => $pid,
+                'product_name' => (string) $products[$pid]->name,
+                'quantity' => $qty,
+            ];
+        }
+        return $prepared;
+    }
+
+    private function buildItemSummaryText(array $preparedItems): string
+    {
+        $parts = [];
+        $totalQty = 0;
+        foreach (array_slice($preparedItems, 0, 2) as $it) {
+            $parts[] = "{$it['product_name']} ({$it['quantity']} pcs)";
+        }
+        foreach ($preparedItems as $it) {
+            $totalQty += $it['quantity'];
+        }
+        $extra = count($preparedItems) > 2 ? ' +' . (count($preparedItems) - 2) . ' item lainnya' : '';
+        return implode(', ', $parts) . $extra . " • Total {$totalQty} pcs";
+    }
+
+    private function resolveSalesContext(Request $request): ?array
+    {
+        $user = $request->attributes->get('mobile_user');
+        if (!$user || empty($user->sales_id)) {
+            return null;
+        }
+
+        $sales = DB::table('sales')->where('id', $user->sales_id)->first();
+        if (!$sales) {
+            return null;
+        }
+
+        return ['user' => $user, 'sales' => $sales];
+    }
+
+    private function resolveSalesWarehouse(int $salesId): ?object
+    {
+        return DB::table('warehouses')
+            ->where('sales_id', $salesId)
+            ->where('status', 'ACTIVE')
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function resolveUserIdBySalesId(int $salesId): int
+    {
+        return (int) (DB::table('users')->where('sales_id', $salesId)->value('id') ?? 0);
+    }
+
+    private function salesNotFoundResponse(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'Profil Sales tidak ditemukan pada akun ini.',
+        ], 403);
+    }
+}

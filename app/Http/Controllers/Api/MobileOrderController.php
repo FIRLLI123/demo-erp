@@ -742,6 +742,10 @@ class MobileOrderController extends Controller
                     $timeLabel = $dt->format('d') . ' ' . $months[(int) $dt->month] . ', ' . $dt->format('H.i');
                 }
 
+                $metaArr = !empty($row->meta_json) ? (json_decode((string) $row->meta_json, true) ?: []) : [];
+                $isClickable = !empty($metaArr['clickable']);
+                $targetScreen = isset($metaArr['target']) ? (string) $metaArr['target'] : null;
+
                 return [
                     'id' => (int) $row->id,
                     'activity_type' => (string) $row->activity_type,
@@ -751,11 +755,22 @@ class MobileOrderController extends Controller
                     'time_label' => $timeLabel,
                     'badge_text' => (string) ($row->badge_text ?: $row->activity_type),
                     'badge_tone' => (string) ($row->badge_tone ?: 'maroon'),
+                    'reference_type' => $row->reference_type ? (string) $row->reference_type : null,
+                    'reference_id' => $row->reference_id !== null ? (int) $row->reference_id : null,
+                    'clickable' => $isClickable,
+                    'target' => $targetScreen,
                     'occurred_at' => $dt->toIso8601String(),
                 ];
             })
             ->values()
             ->all();
+
+        $spvPendingStockRequests = Schema::hasTable('stock_requests')
+            ? (int) DB::table('stock_requests')
+                ->where('supervisor_id', $sales->id)
+                ->whereIn('status', ['PENDING_SPV', 'RESUBMITTED'])
+                ->count()
+            : 0;
 
         return response()->json([
             'success' => true,
@@ -766,6 +781,7 @@ class MobileOrderController extends Controller
                     'yesterday' => $yesterdayCount,
                     '7days' => $sevenDaysCount,
                 ],
+                'spv_pending_stock_requests' => $spvPendingStockRequests,
                 'activities' => $items,
             ],
         ]);
