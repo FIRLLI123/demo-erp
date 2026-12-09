@@ -34,7 +34,7 @@
                         @click="openBbmTunaiModal()"
                         class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
                     <i data-lucide="landmark" class="w-4 h-4"></i>
-                    <span>+ Buat BBM Tunai</span>
+                    <span>+ BBM Tunai</span>
                     @if(count($pendingCashTtk) > 0)
                         <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-400 text-slate-900 font-extrabold">{{ count($pendingCashTtk) }}</span>
                     @endif
@@ -906,7 +906,7 @@
                                                     <button type="button" 
                                                             @click.stop="openBbmTunaiModal({{ $p->id }})"
                                                             class="text-[10px] font-extrabold text-indigo-600 hover:text-indigo-800 hover:underline inline-flex items-center gap-0.5">
-                                                        <span>+ Buat BBM Tunai</span>
+                                                        <span>+ BBM Tunai</span>
                                                         <i data-lucide="arrow-right" class="w-3 h-3"></i>
                                                     </button>
                                                 </div>
@@ -1063,7 +1063,7 @@
                                 @click="openBbmTunaiModal()"
                                 class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
                             <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                            <span>Buat BBM Tunai</span>
+                            <span>BBM Tunai</span>
                             @if(count($pendingCashTtk) > 0)
                                 <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-white text-indigo-800 font-extrabold">{{ count($pendingCashTtk) }}</span>
                             @endif
