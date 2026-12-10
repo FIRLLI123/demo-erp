@@ -194,6 +194,235 @@ class MobileOrderController extends Controller
     }
 
     /**
+     * GET /api/mobile/outlets
+     * Daftar Outlet berpaginasi sesuai cakupan level jabatan:
+     * - SALES : semua outlet pada PJP sales tersebut (bisa filter ALL / TODAY)
+     * - SPV   : semua outlet aktif dalam 1 TAP
+     * - BM    : semua outlet aktif dalam 1 TAP
+     * - GM    : semua outlet aktif dalam 1 Cluster
+     */
+    public function outletList(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveSalesContext($request);
+        if (!$ctx) {
+            return $this->salesNotFoundResponse();
+        }
+
+        $sales = $ctx['sales'];
+        $salesLevel = strtoupper(trim((string) ($sales->sales_level ?? 'SALES')));
+        $todayDay = $this->todayIndonesianDay();
+        $hasPjpTable = Schema::hasTable('customer_pjps');
+        $hasRsTable = Schema::hasTable('customer_rs_numbers');
+
+        $tapRow = DB::table('taps')
+            ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
+            ->where('taps.id', $sales->tap_id)
+            ->select(
+                'taps.id as tap_id',
+                'taps.name as tap_name',
+                'taps.cluster_id as cluster_id',
+                'clusters.name as cluster_name'
+            )
+            ->first();
+
+        $tapName = (string) ($tapRow->tap_name ?? '-');
+        $clusterId = $tapRow && $tapRow->cluster_id ? (int) $tapRow->cluster_id : null;
+        $clusterName = (string) ($tapRow->cluster_name ?? '-');
+
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = min(50, max(10, (int) $request->query('per_page', 20)));
+        $search = trim((string) $request->query('search', ''));
+        $pjpFilter = strtoupper(trim((string) $request->query('pjp_filter', 'ALL')));
+        if (!in_array($pjpFilter, ['ALL', 'TODAY'], true)) {
+            $pjpFilter = 'ALL';
+        }
+
+        $query = DB::table('customers')
+            ->leftJoin('taps', 'customers.tap_id', '=', 'taps.id')
+            ->where('customers.status', 'ACTIVE');
+
+        // Scope berdasarkan level jabatan
+        if ($salesLevel === 'SALES') {
+            if ($hasPjpTable) {
+                $query->whereExists(function ($sub) use ($sales, $pjpFilter, $todayDay) {
+                    $sub->select(DB::raw(1))
+                        ->from('customer_pjps')
+                        ->whereColumn('customer_pjps.customer_id', 'customers.id')
+                        ->where('customer_pjps.sales_id', (int) $sales->id);
+                    if ($pjpFilter === 'TODAY') {
+                        $sub->where('customer_pjps.day', $todayDay);
+                    }
+                });
+            } else {
+                // Fallback jika tabel customer_pjps tidak ada
+                $query->where('customers.tap_id', $sales->tap_id);
+            }
+            $scopeLabel = 'Outlet PJP Anda';
+            $scopeSummary = 'Menampilkan seluruh outlet yang masuk dalam jadwal PJP Anda.';
+        } elseif ($salesLevel === 'GM' && $clusterId) {
+            $query->where('taps.cluster_id', $clusterId);
+            $scopeLabel = '1 Cluster: ' . $clusterName;
+            $scopeSummary = 'Menampilkan seluruh outlet aktif dalam 1 Cluster (' . $clusterName . ').';
+        } elseif (in_array($salesLevel, ['SPV', 'BM'], true)) {
+            $query->where('customers.tap_id', $sales->tap_id);
+            $scopeLabel = '1 TAP: ' . $tapName;
+            $scopeSummary = 'Menampilkan seluruh outlet aktif dalam 1 TAP (' . $tapName . ').';
+        } else {
+            $query->where('customers.tap_id', $sales->tap_id);
+            $scopeLabel = '1 TAP: ' . $tapName;
+            $scopeSummary = 'Menampilkan seluruh outlet aktif dalam 1 TAP (' . $tapName . ').';
+        }
+
+        // Filter pencarian (opsional, dipicu saat user tekan Cari / Enter)
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function ($q) use ($like, $hasRsTable) {
+                $q->where('customers.name', 'like', $like)
+                  ->orWhere('customers.code', 'like', $like)
+                  ->orWhere('customers.nomor_rs', 'like', $like)
+                  ->orWhere('customers.digipos_id', 'like', $like)
+                  ->orWhere('customers.customer_pic', 'like', $like);
+
+                if ($hasRsTable) {
+                    $q->orWhereExists(function ($sub) use ($like) {
+                        $sub->select(DB::raw(1))
+                            ->from('customer_rs_numbers')
+                            ->whereColumn('customer_rs_numbers.customer_id', 'customers.id')
+                            ->where('customer_rs_numbers.status', 'ACTIVE')
+                            ->where('customer_rs_numbers.rs_number', 'like', $like);
+                    });
+                }
+            });
+        }
+
+        $total = (int) (clone $query)->count('customers.id');
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $offset = ($page - 1) * $perPage;
+
+        $rows = (clone $query)
+            ->select(
+                'customers.id',
+                'customers.code',
+                'customers.name',
+                'customers.customer_pic',
+                'customers.phone',
+                'customers.nomor_rs',
+                'customers.digipos_id',
+                'customers.hari_pjp',
+                'customers.address',
+                'customers.kecamatan_name',
+                'customers.kota_name',
+                'customers.credit_limit',
+                'customers.latitude',
+                'customers.longitude',
+                'customers.tap_id',
+                'taps.name as tap_name'
+            )
+            ->orderBy('customers.name')
+            ->orderBy('customers.id')
+            ->offset($offset)
+            ->limit($perPage)
+            ->get();
+
+        // Ambil hari PJP per outlet untuk page ini (khusus SALES)
+        $pjpDaysByCustomer = [];
+        if ($salesLevel === 'SALES' && $hasPjpTable && $rows->isNotEmpty()) {
+            $ids = $rows->pluck('id')->map(fn ($v) => (int) $v)->all();
+            $pjpRows = DB::table('customer_pjps')
+                ->where('sales_id', (int) $sales->id)
+                ->whereIn('customer_id', $ids)
+                ->select('customer_id', 'day')
+                ->get();
+            foreach ($pjpRows as $pr) {
+                $cid = (int) $pr->customer_id;
+                $dayStr = strtoupper(trim((string) $pr->day));
+                if ($dayStr !== '') {
+                    $pjpDaysByCustomer[$cid][] = $dayStr;
+                }
+            }
+        }
+
+        $activeCheckin = $salesLevel === 'SALES' ? $this->getActiveCheckinPayload((int) $sales->id) : null;
+        $activeCustomerId = $activeCheckin ? (int) $activeCheckin['customer_id'] : null;
+
+        $items = $rows->map(function ($c) use ($pjpDaysByCustomer, $todayDay, $activeCustomerId) {
+            $cid = (int) $c->id;
+            $days = array_values(array_unique($pjpDaysByCustomer[$cid] ?? []));
+            $isPjpToday = in_array($todayDay, $days, true);
+            if (!$isPjpToday && !empty($c->hari_pjp)) {
+                $isPjpToday = str_contains(strtoupper((string) $c->hari_pjp), $todayDay);
+            }
+
+            return [
+                'id' => $cid,
+                'code' => (string) ($c->code ?? '-'),
+                'name' => (string) ($c->name ?? '-'),
+                'owner_name' => (string) ($c->customer_pic ?? ''),
+                'phone' => (string) ($c->phone ?? ''),
+                'nomor_rs' => (string) ($c->nomor_rs ?? ''),
+                'digipos_id' => (string) ($c->digipos_id ?? ''),
+                'address' => $this->composeShortAddress($c),
+                'tap_id' => (int) ($c->tap_id ?? 0),
+                'tap_name' => (string) ($c->tap_name ?? '-'),
+                'credit_limit' => (int) round((float) ($c->credit_limit ?? 0)),
+                'pjp_days' => $days,
+                'is_pjp_today' => $isPjpToday,
+                'is_checked_in_here' => $activeCustomerId === $cid,
+                'latitude' => $c->latitude !== null ? (float) $c->latitude : null,
+                'longitude' => $c->longitude !== null ? (float) $c->longitude : null,
+            ];
+        })->values()->all();
+
+        $scopeRules = [
+            [
+                'level' => 'SALES',
+                'title' => 'Sales',
+                'description' => 'Melihat semua outlet yang terdaftar pada jadwal PJP Anda dan bisa langsung Check-in / Order.',
+            ],
+            [
+                'level' => 'SPV',
+                'title' => 'SPV',
+                'description' => 'Melihat seluruh outlet aktif dalam 1 TAP Anda (mode lihat saja).',
+            ],
+            [
+                'level' => 'BM',
+                'title' => 'BM',
+                'description' => 'Melihat seluruh outlet aktif dalam 1 TAP Anda (mode lihat saja).',
+            ],
+            [
+                'level' => 'GM',
+                'title' => 'GM',
+                'description' => 'Melihat seluruh outlet aktif dalam 1 Cluster Anda (mode lihat saja).',
+            ],
+        ];
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'items' => $items,
+                'pagination' => [
+                    'current_page' => $page,
+                    'per_page' => $perPage,
+                    'total' => $total,
+                    'last_page' => $lastPage,
+                    'has_more' => $page < $lastPage,
+                ],
+                'scope' => [
+                    'sales_level' => $salesLevel,
+                    'scope_label' => $scopeLabel,
+                    'scope_summary' => $scopeSummary,
+                    'tap_name' => $tapName,
+                    'cluster_name' => $clusterName,
+                    'rules' => $scopeRules,
+                ],
+                'can_transact' => $salesLevel === 'SALES',
+                'today_day' => $todayDay,
+                'active_checkin' => $activeCheckin,
+            ],
+        ]);
+    }
+
+    /**
      * GET /api/mobile/customers/{id}/dashboard
      * Mengambil data lengkap Dashboard Customer: profil toko (tanpa tipe retail/grosir),
      * sisa limit kredit, ringkasan piutang (AR), tren penjualan 6 bulan, 5 SO terakhir,
@@ -207,12 +436,25 @@ class MobileOrderController extends Controller
         }
 
         $sales = $ctx['sales'];
+        $salesLevel = strtoupper(trim((string) ($sales->sales_level ?? 'SALES')));
 
-        $customer = DB::table('customers')
+        $customerQuery = DB::table('customers')
             ->leftJoin('taps', 'customers.tap_id', '=', 'taps.id')
             ->where('customers.id', $id)
-            ->where('customers.tap_id', $sales->tap_id)
-            ->where('customers.status', 'ACTIVE')
+            ->where('customers.status', 'ACTIVE');
+
+        if ($salesLevel === 'GM') {
+            $salesClusterId = DB::table('taps')->where('id', $sales->tap_id)->value('cluster_id');
+            if ($salesClusterId) {
+                $customerQuery->where('taps.cluster_id', (int) $salesClusterId);
+            } else {
+                $customerQuery->where('customers.tap_id', $sales->tap_id);
+            }
+        } else {
+            $customerQuery->where('customers.tap_id', $sales->tap_id);
+        }
+
+        $customer = $customerQuery
             ->select(
                 'customers.*',
                 'taps.name as tap_name',
@@ -223,7 +465,7 @@ class MobileOrderController extends Controller
         if (!$customer) {
             return response()->json([
                 'success' => false,
-                'message' => 'Data outlet tidak ditemukan atau berada di luar wilayah TAP Anda.',
+                'message' => 'Data outlet tidak ditemukan atau berada di luar wilayah Anda.',
             ], 404);
         }
 
@@ -418,7 +660,9 @@ class MobileOrderController extends Controller
                     'open_invoices' => $openInvoices,
                 ],
                 'recent_orders' => $recentOrders,
-                'active_checkin' => $this->getActiveCheckinPayload((int) $sales->id),
+                'active_checkin' => $salesLevel === 'SALES' ? $this->getActiveCheckinPayload((int) $sales->id) : null,
+                'can_transact' => $salesLevel === 'SALES',
+                'sales_level' => $salesLevel,
             ],
         ]);
     }
