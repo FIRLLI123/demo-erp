@@ -3,8 +3,8 @@
     <x-slot name="headerTitle">Request Stok Sales</x-slot>
     <x-slot name="badge">SRQ &bull; Quick SM</x-slot>
 
-    <div x-data="stockRequestWebApp()">
-        <!-- Header & Tabs -->
+    <div x-data="stockRequestWebApp()" x-init="initIcons()">
+        <!-- Header & Instant Client-Side Tabs -->
         <div class="mb-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
                 <h2 class="text-lg font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
@@ -14,56 +14,68 @@
                 <p class="text-xs text-slate-500">Daftar permintaan stok dari sales yang sudah disetujui SPV. Pilih Gudang Sumber (MAIN / INVENTORY) untuk langsung kirim SM ke Gudang Sales.</p>
             </div>
 
-            <!-- Tabs -->
+            <!-- Instant Client-Side Tabs (Zero Reload!) -->
             <div class="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-2xl shrink-0 flex-wrap">
-                <a href="{{ route('inventory.stock-requests', ['tab' => 'READY', 'search' => $search]) }}"
-                   class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all {{ $tab === 'READY' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900' }}">
+                <button type="button"
+                        @click="setTab('READY')"
+                        class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer"
+                        :class="activeTab === 'READY' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
                     <span>Siap Kirim (ACC SPV)</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tab === 'READY' ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-900' }}">{{ $counts['ready'] }}</span>
-                </a>
-                <a href="{{ route('inventory.stock-requests', ['tab' => 'SENT', 'search' => $search]) }}"
-                   class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all {{ $tab === 'SENT' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900' }}">
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px]"
+                          :class="activeTab === 'READY' ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-900'"
+                          x-text="readyCount"></span>
+                </button>
+                <button type="button"
+                        @click="setTab('SENT')"
+                        class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer"
+                        :class="activeTab === 'SENT' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
                     <span>Sudah Dikirim</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tab === 'SENT' ? 'bg-white/25 text-white' : 'bg-slate-300/70 text-slate-700' }}">{{ $counts['sent'] }}</span>
-                </a>
-                <a href="{{ route('inventory.stock-requests', ['tab' => 'REJECTED', 'search' => $search]) }}"
-                   class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all {{ $tab === 'REJECTED' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900' }}">
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px]"
+                          :class="activeTab === 'SENT' ? 'bg-white/25 text-white' : 'bg-slate-300/70 text-slate-700'"
+                          x-text="sentCount"></span>
+                </button>
+                <button type="button"
+                        @click="setTab('REJECTED')"
+                        class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer"
+                        :class="activeTab === 'REJECTED' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
                     <span>Ditolak Admin</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tab === 'REJECTED' ? 'bg-white/25 text-white' : 'bg-slate-300/70 text-slate-700' }}">{{ $counts['rejected'] }}</span>
-                </a>
-                <a href="{{ route('inventory.stock-requests', ['tab' => 'ALL', 'search' => $search]) }}"
-                   class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all {{ $tab === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900' }}">
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px]"
+                          :class="activeTab === 'REJECTED' ? 'bg-white/25 text-white' : 'bg-slate-300/70 text-slate-700'"
+                          x-text="rejectedCount"></span>
+                </button>
+                <button type="button"
+                        @click="setTab('ALL')"
+                        class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer"
+                        :class="activeTab === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
                     <span>Semua</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tab === 'ALL' ? 'bg-white/25 text-white' : 'bg-slate-300/70 text-slate-700' }}">{{ $counts['all'] }}</span>
-                </a>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px]"
+                          :class="activeTab === 'ALL' ? 'bg-white/25 text-white' : 'bg-slate-300/70 text-slate-700'"
+                          x-text="allRequests.length"></span>
+                </button>
             </div>
         </div>
 
-        <!-- Search Bar -->
+        <!-- Instant Client-Side Search Bar (Zero Reload!) -->
         <div class="mb-4 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
-            <form method="GET" action="{{ route('inventory.stock-requests') }}" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                <input type="hidden" name="tab" value="{{ $tab }}">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                 <div class="relative flex-1">
                     <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
                     <input type="text"
-                           name="search"
-                           value="{{ $search }}"
-                           placeholder="Cari No. SRQ, Nama Sales, Nama SPV, Gudang Sales, atau No. SM..."
-                           class="w-full pl-9 pr-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-sky-500">
+                           x-model="searchQuery"
+                           placeholder="Ketik langsung untuk cari No. SRQ, Nama Sales, Nama SPV, Gudang Sales, Produk, atau No. SM..."
+                           class="w-full pl-9 pr-8 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-sky-500">
+                    <button type="button"
+                            x-show="searchQuery.trim() !== ''"
+                            @click="searchQuery = ''"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
                 </div>
-                <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
-                    <i data-lucide="search" class="w-3.5 h-3.5 text-sky-400"></i>
-                    <span>Cari</span>
-                </button>
-                @if($search !== '')
-                <a href="{{ route('inventory.stock-requests', ['tab' => $tab]) }}" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold text-center">
-                    Reset
-                </a>
-                @endif
-            </form>
+                <span class="text-xs text-slate-500 font-semibold px-2 shrink-0" x-text="'Menampilkan ' + filteredRequests.length + ' data'"></span>
+            </div>
         </div>
 
-        <!-- Tabel Antrean Request Stok -->
+        <!-- Tabel Antrean Request Stok (Client-Side Reactive) -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
@@ -78,140 +90,120 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-medium">
-                        @forelse($requests as $req)
-                            @php
-                                $reqItems = $itemsByReq[$req->id] ?? [];
-                                $totalQty = collect($reqItems)->sum('quantity');
-                                $payloadForModal = [
-                                    'id' => $req->id,
-                                    'doc_number' => $req->doc_number,
-                                    'sales_name' => $req->sales_name,
-                                    'sales_code' => $req->sales_code,
-                                    'dest_warehouse_name' => $req->dest_warehouse_name,
-                                    'cluster_area_id' => $req->cluster_area_id,
-                                    'spv_action_by_name' => $req->spv_action_by_name ?: $req->supervisor_name,
-                                    'spv_action_at' => $req->spv_action_at ? date('d M Y, H:i', strtotime($req->spv_action_at)) : '-',
-                                    'notes' => $req->notes,
-                                    'items' => collect($reqItems)->map(fn($it) => [
-                                        'product_id' => (int) $it->product_id,
-                                        'sku' => $it->sku,
-                                        'product_name' => $it->product_name,
-                                        'uom' => $it->uom ?? 'PCS',
-                                        'quantity' => (int) $it->quantity,
-                                    ])->values()->all(),
-                                ];
-                            @endphp
+                        <template x-for="req in filteredRequests" :key="req.id">
                             <tr class="hover:bg-slate-50/70 transition-colors">
                                 <td class="py-3.5 px-4 align-top whitespace-nowrap">
-                                    <div class="font-mono font-extrabold text-slate-900">{{ $req->doc_number }}</div>
-                                    <div class="text-[11px] text-slate-500 mt-0.5">{{ date('d M Y', strtotime($req->request_date)) }}</div>
-                                    @if((int)($req->resubmit_count ?? 0) > 0)
-                                        <span class="inline-flex items-center px-1.5 py-0.5 mt-1 rounded text-[9.5px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
-                                            PENGAJUAN ULANG #{{ $req->resubmit_count }}
-                                        </span>
-                                    @endif
+                                    <div class="font-mono font-extrabold text-slate-900" x-text="req.doc_number"></div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5" x-text="req.request_date_label"></div>
+                                    <template x-if="req.resubmit_count > 0">
+                                        <span class="inline-flex items-center px-1.5 py-0.5 mt-1 rounded text-[9.5px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300"
+                                              x-text="'PENGAJUAN ULANG #' + req.resubmit_count"></span>
+                                    </template>
                                 </td>
 
                                 <td class="py-3.5 px-4 align-top">
-                                    <div class="font-bold text-slate-900">{{ $req->sales_name }} <span class="font-mono text-[10px] text-slate-400">[{{ $req->sales_code }}]</span></div>
-                                    <div class="text-[11px] text-sky-800 font-semibold mt-0.5 flex items-center gap-1">
-                                        <i data-lucide="warehouse" class="w-3 h-3 text-sky-600"></i>
-                                        <span>Tujuan: {{ $req->dest_warehouse_name ?? '-' }}</span>
+                                    <div class="font-bold text-slate-900">
+                                        <span x-text="req.sales_name"></span>
+                                        <span class="font-mono text-[10px] text-slate-400" x-text="'[' + req.sales_code + ']'"></span>
                                     </div>
-                                    <div class="text-[10px] text-slate-400">{{ $req->tap_name ?? '-' }} &bull; {{ $req->cluster_name ?? '-' }}</div>
+                                    <div class="text-[11px] text-sky-800 font-semibold mt-0.5" x-text="'Tujuan: ' + req.dest_warehouse_name"></div>
+                                    <div class="text-[10px] text-slate-400" x-text="req.tap_name + ' • ' + req.cluster_name"></div>
                                 </td>
 
                                 <td class="py-3.5 px-4 align-top">
                                     <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-[11px]">
-                                        <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600"></i>
-                                        <span>{{ $req->spv_action_by_name ?: ($req->supervisor_name ?? '-') }}</span>
+                                        <span x-text="'✓ ' + req.spv_action_by_name"></span>
                                     </div>
-                                    <div class="text-[11px] text-slate-500 mt-1 font-mono">
-                                        {{ $req->spv_action_at ? date('d M Y • H:i', strtotime($req->spv_action_at)) . ' WIB' : '-' }}
-                                    </div>
-                                    @if($req->spv_notes)
-                                        <div class="text-[10px] italic text-slate-500 mt-0.5">"{{ $req->spv_notes }}"</div>
-                                    @endif
+                                    <div class="text-[11px] text-slate-500 mt-1 font-mono" x-text="req.spv_action_at"></div>
+                                    <template x-if="req.spv_notes">
+                                        <div class="text-[10px] italic text-slate-500 mt-0.5" x-text="'&quot;' + req.spv_notes + '&quot;'"></div>
+                                    </template>
                                 </td>
 
                                 <td class="py-3.5 px-4 align-top">
                                     <div class="space-y-1">
-                                        @foreach($reqItems as $it)
+                                        <template x-for="it in req.items" :key="it.product_id">
                                             <div class="flex items-center justify-between gap-3 text-[11px] bg-slate-50 px-2 py-1 rounded-lg border border-slate-100">
-                                                <span class="font-semibold text-slate-800">{{ $it->product_name }} <span class="font-mono text-[10px] text-slate-400">({{ $it->sku }})</span></span>
-                                                <span class="font-mono font-extrabold text-slate-900 shrink-0">{{ number_format($it->quantity) }} {{ $it->uom ?? 'pcs' }}</span>
+                                                <span class="font-semibold text-slate-800">
+                                                    <span x-text="it.product_name"></span>
+                                                    <span class="font-mono text-[10px] text-slate-400" x-text="'(' + it.sku + ')'"></span>
+                                                </span>
+                                                <span class="font-mono font-extrabold text-slate-900 shrink-0" x-text="Number(it.quantity).toLocaleString('id-ID') + ' ' + it.uom"></span>
                                             </div>
-                                        @endforeach
+                                        </template>
                                     </div>
                                     <div class="text-[10px] text-slate-500 mt-1.5 font-bold">
-                                        Total: {{ count($reqItems) }} item &bull; {{ number_format($totalQty) }} pcs
-                                        @if($req->notes)
-                                            <span class="block font-normal italic text-slate-500 mt-0.5">Catatan Sales: {{ $req->notes }}</span>
-                                        @endif
+                                        <span x-text="'Total: ' + req.items.length + ' item • ' + Number(req.total_qty).toLocaleString('id-ID') + ' pcs'"></span>
+                                        <template x-if="req.notes">
+                                            <span class="block font-normal italic text-slate-500 mt-0.5" x-text="'Catatan Sales: ' + req.notes"></span>
+                                        </template>
                                     </div>
                                 </td>
 
                                 <td class="py-3.5 px-4 align-top text-center whitespace-nowrap">
-                                    @if($req->status === 'APPROVED_SPV')
+                                    <template x-if="req.status === 'APPROVED_SPV'">
                                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300">
                                             SIAP KIRIM
                                         </span>
-                                    @elseif($req->status === 'SENT')
-                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 block mb-1">
-                                            TERKIRIM (SM)
-                                        </span>
-                                        <div class="font-mono text-[11px] font-bold text-cyan-800">{{ $req->sm_number ?? '-' }}</div>
-                                        <div class="text-[10px] text-slate-500">Dari: {{ $req->source_warehouse_name ?? '-' }}</div>
-                                        <div class="text-[10px] text-slate-400">{{ $req->admin_action_at ? date('d M Y H:i', strtotime($req->admin_action_at)) : '' }}</div>
-                                    @elseif($req->status === 'REJECTED_ADMIN')
-                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300 block mb-1">
-                                            DITOLAK ADMIN
-                                        </span>
-                                        <div class="text-[10px] text-rose-700 max-w-[180px] mx-auto whitespace-normal italic">"{{ $req->admin_notes }}"</div>
-                                    @endif
+                                    </template>
+                                    <template x-if="req.status === 'SENT'">
+                                        <div>
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 inline-block mb-1">
+                                                TERKIRIM (SM)
+                                            </span>
+                                            <div class="font-mono text-[11px] font-bold text-cyan-800" x-text="req.sm_number || '-'"></div>
+                                            <div class="text-[10px] text-slate-500" x-text="'Dari: ' + (req.source_warehouse_name || '-')"></div>
+                                            <div class="text-[10px] text-slate-400" x-text="req.admin_action_at || ''"></div>
+                                        </div>
+                                    </template>
+                                    <template x-if="req.status === 'REJECTED_ADMIN'">
+                                        <div>
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300 inline-block mb-1">
+                                                DITOLAK ADMIN
+                                            </span>
+                                            <div class="text-[10px] text-rose-700 max-w-[180px] mx-auto whitespace-normal italic" x-text="req.admin_notes ? ('&quot;' + req.admin_notes + '&quot;') : ''"></div>
+                                        </div>
+                                    </template>
                                 </td>
 
                                 <td class="py-3.5 px-4 align-top text-center">
-                                    @if($req->status === 'APPROVED_SPV')
-                                        @can('stock_movement.create')
-                                            <div class="flex items-center justify-center gap-1.5">
-                                                <button type="button"
-                                                        @click="openSendModal({{ json_encode($payloadForModal) }})"
-                                                        class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-[11px] font-extrabold flex items-center gap-1 shadow-xs cursor-pointer">
-                                                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                                                    <span>Kirim</span>
-                                                </button>
-                                                <button type="button"
-                                                        @click="openRejectModal({{ json_encode($payloadForModal) }})"
-                                                        class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer">
-                                                    <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
-                                                    <span>Tolak</span>
-                                                </button>
-                                            </div>
-                                        @else
-                                            <span class="text-slate-400 text-[11px]">View Only</span>
-                                        @endcan
-                                    @else
+                                    <template x-if="req.status === 'APPROVED_SPV'">
+                                        <div>
+                                            @can('stock_movement.create')
+                                                <div class="flex items-center justify-center gap-1.5">
+                                                    <button type="button"
+                                                            @click="openSendModal(req)"
+                                                            class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-[11px] font-extrabold flex items-center gap-1 shadow-xs cursor-pointer">
+                                                        <span>Kirim</span>
+                                                    </button>
+                                                    <button type="button"
+                                                            @click="openRejectModal(req)"
+                                                            class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer">
+                                                        <span>Tolak</span>
+                                                    </button>
+                                                </div>
+                                            @else
+                                                <span class="text-slate-400 text-[11px]">View Only</span>
+                                            @endcan
+                                        </div>
+                                    </template>
+                                    <template x-if="req.status !== 'APPROVED_SPV'">
                                         <span class="text-slate-400 text-[11px]">Selesai</span>
-                                    @endif
+                                    </template>
                                 </td>
                             </tr>
-                        @empty
+                        </template>
+
+                        <template x-if="filteredRequests.length === 0">
                             <tr>
                                 <td colspan="6" class="py-12 text-center text-slate-400">
-                                    Belum ada Request Stok Sales pada tab ini.
+                                    Belum ada Request Stok Sales pada tab / filter pencarian ini.
                                 </td>
                             </tr>
-                        @endforelse
+                        </template>
                     </tbody>
                 </table>
             </div>
-
-            @if($requests->hasPages())
-                <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50">
-                    {{ $requests->links() }}
-                </div>
-            @endif
         </div>
 
         <!-- ======================================================= -->
@@ -391,12 +383,58 @@
     <script>
         function stockRequestWebApp() {
             return {
+                activeTab: '{{ $initialTab ?? 'READY' }}',
+                searchQuery: @json($initialSearch ?? ''),
+                allRequests: @json($requestsList ?? []),
+
                 sendModalOpen: false,
                 rejectModalOpen: false,
                 activeReq: null,
                 selectedSourceWhId: '',
                 allSourceWarehouses: @json($sourceWarehouses ?? []),
                 stockBalancesMap: @json($stockBalancesMap ?? []),
+
+                initIcons() {
+                    this.$nextTick(() => {
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
+                },
+
+                setTab(tab) {
+                    this.activeTab = tab;
+                },
+
+                get readyCount() {
+                    return this.allRequests.filter(r => r.status === 'APPROVED_SPV').length;
+                },
+                get sentCount() {
+                    return this.allRequests.filter(r => r.status === 'SENT').length;
+                },
+                get rejectedCount() {
+                    return this.allRequests.filter(r => r.status === 'REJECTED_ADMIN').length;
+                },
+
+                get filteredRequests() {
+                    const q = (this.searchQuery || '').trim().toLowerCase();
+                    return this.allRequests.filter(r => {
+                        if (this.activeTab === 'READY' && r.status !== 'APPROVED_SPV') return false;
+                        if (this.activeTab === 'SENT' && r.status !== 'SENT') return false;
+                        if (this.activeTab === 'REJECTED' && r.status !== 'REJECTED_ADMIN') return false;
+                        if (!q) return true;
+                        const hay = [
+                            r.doc_number,
+                            r.sales_name,
+                            r.sales_code,
+                            r.spv_action_by_name,
+                            r.dest_warehouse_name,
+                            r.source_warehouse_name || '',
+                            r.sm_number || '',
+                            r.tap_name,
+                            ...(r.items || []).map(it => (it.product_name || '') + ' ' + (it.sku || ''))
+                        ].join(' ').toLowerCase();
+                        return hay.includes(q);
+                    });
+                },
 
                 get eligibleSourceWarehouses() {
                     if (!this.activeReq || !this.activeReq.cluster_area_id) {

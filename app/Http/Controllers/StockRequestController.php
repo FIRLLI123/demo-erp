@@ -12,7 +12,10 @@ class StockRequestController extends Controller
 {
     public function index(Request $request)
     {
-        $tab = $request->input('tab', 'READY'); // READY (APPROVED_SPV) | SENT | REJECTED | ALL
+        $tab = strtoupper((string) $request->input('tab', 'READY')); // READY | SENT | REJECTED | ALL
+        if (!in_array($tab, ['READY', 'SENT', 'REJECTED', 'ALL'], true)) {
+            $tab = 'READY';
+        }
         $search = trim((string) $request->input('search', ''));
 
         $baseQuery = DB::table('stock_requests')
@@ -22,51 +25,13 @@ class StockRequestController extends Controller
             ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
             ->leftJoin('warehouses as dest_wh', 'stock_requests.destination_warehouse_id', '=', 'dest_wh.id')
             ->leftJoin('warehouses as src_wh', 'stock_requests.source_warehouse_id', '=', 'src_wh.id')
-            ->leftJoin('stock_movements', 'stock_requests.stock_movement_id', '=', 'stock_movements.id');
+            ->leftJoin('stock_movements', 'stock_requests.stock_movement_id', '=', 'stock_movements.id')
+            ->whereIn('stock_requests.status', ['APPROVED_SPV', 'SENT', 'REJECTED_ADMIN']);
 
         TerritoryScope::applyTapScope($baseQuery, 'stock_requests.tap_id');
 
-        // Hitung badge jumlah per tab (hanya yang sudah lewat SPV / diproses admin)
-        $countsRow = (clone $baseQuery)
-            ->selectRaw("
-                SUM(CASE WHEN stock_requests.status = 'APPROVED_SPV' THEN 1 ELSE 0 END) as ready_count,
-                SUM(CASE WHEN stock_requests.status = 'SENT' THEN 1 ELSE 0 END) as sent_count,
-                SUM(CASE WHEN stock_requests.status = 'REJECTED_ADMIN' THEN 1 ELSE 0 END) as rejected_count,
-                SUM(CASE WHEN stock_requests.status IN ('APPROVED_SPV', 'SENT', 'REJECTED_ADMIN') THEN 1 ELSE 0 END) as all_web_count
-            ")
-            ->first();
-
-        $counts = [
-            'ready' => (int) ($countsRow->ready_count ?? 0),
-            'sent' => (int) ($countsRow->sent_count ?? 0),
-            'rejected' => (int) ($countsRow->rejected_count ?? 0),
-            'all' => (int) ($countsRow->all_web_count ?? 0),
-        ];
-
-        $listQuery = clone $baseQuery;
-        if ($tab === 'READY') {
-            $listQuery->where('stock_requests.status', 'APPROVED_SPV');
-        } elseif ($tab === 'SENT') {
-            $listQuery->where('stock_requests.status', 'SENT');
-        } elseif ($tab === 'REJECTED') {
-            $listQuery->where('stock_requests.status', 'REJECTED_ADMIN');
-        } else {
-            $listQuery->whereIn('stock_requests.status', ['APPROVED_SPV', 'SENT', 'REJECTED_ADMIN']);
-        }
-
-        if ($search !== '') {
-            $like = '%' . $search . '%';
-            $listQuery->where(function ($q) use ($like) {
-                $q->where('stock_requests.doc_number', 'like', $like)
-                  ->orWhere('sales.name', 'like', $like)
-                  ->orWhere('sales.code', 'like', $like)
-                  ->orWhere('stock_requests.spv_action_by_name', 'like', $like)
-                  ->orWhere('dest_wh.name', 'like', $like)
-                  ->orWhere('stock_movements.doc_number', 'like', $like);
-            });
-        }
-
-        $requests = $listQuery
+        // Ambil seluruh antrean relevan untuk filtering & tab switcher 100% client-side (instan tanpa reload)
+        $rawRequests = $baseQuery
             ->select(
                 'stock_requests.*',
                 'sales.name as sales_name',
@@ -83,11 +48,10 @@ class StockRequestController extends Controller
             ->orderByRaw("CASE WHEN stock_requests.status = 'APPROVED_SPV' THEN 0 ELSE 1 END")
             ->orderByDesc('stock_requests.spv_action_at')
             ->orderByDesc('stock_requests.id')
-            ->paginate(20)
-            ->withQueryString();
+            ->limit(500)
+            ->get();
 
-        // Ambil item detail untuk request di halaman ini
-        $reqIds = collect($requests->items())->pluck('id')->all();
+        $reqIds = $rawRequests->pluck('id')->all();
         $itemsByReq = [];
         if (!empty($reqIds)) {
             $rawItems = DB::table('stock_request_items')
@@ -103,9 +67,43 @@ class StockRequestController extends Controller
                 ->get();
 
             foreach ($rawItems as $it) {
-                $itemsByReq[$it->stock_request_id][] = $it;
+                $itemsByReq[$it->stock_request_id][] = [
+                    'product_id' => (int) $it->product_id,
+                    'sku' => (string) ($it->sku ?? '-'),
+                    'product_name' => (string) ($it->product_name ?? '-'),
+                    'uom' => (string) ($it->uom ?? 'PCS'),
+                    'quantity' => (int) $it->quantity,
+                ];
             }
         }
+
+        $requestsList = $rawRequests->map(function ($r) use ($itemsByReq) {
+            $items = $itemsByReq[$r->id] ?? [];
+            $totalQty = collect($items)->sum('quantity');
+            return [
+                'id' => (int) $r->id,
+                'doc_number' => (string) $r->doc_number,
+                'request_date_label' => $r->request_date ? date('d M Y', strtotime($r->request_date)) : '-',
+                'status' => (string) $r->status,
+                'resubmit_count' => (int) ($r->resubmit_count ?? 0),
+                'sales_name' => (string) ($r->sales_name ?? '-'),
+                'sales_code' => (string) ($r->sales_code ?? '-'),
+                'dest_warehouse_name' => (string) ($r->dest_warehouse_name ?? '-'),
+                'source_warehouse_name' => $r->source_warehouse_name ? (string) $r->source_warehouse_name : null,
+                'tap_name' => (string) ($r->tap_name ?? '-'),
+                'cluster_name' => (string) ($r->cluster_name ?? '-'),
+                'cluster_area_id' => $r->cluster_area_id ? (int) $r->cluster_area_id : null,
+                'spv_action_by_name' => (string) ($r->spv_action_by_name ?: ($r->supervisor_name ?? '-')),
+                'spv_action_at' => $r->spv_action_at ? date('d M Y • H:i', strtotime($r->spv_action_at)) . ' WIB' : '-',
+                'spv_notes' => $r->spv_notes ? (string) $r->spv_notes : null,
+                'admin_action_at' => $r->admin_action_at ? date('d M Y H:i', strtotime($r->admin_action_at)) : null,
+                'admin_notes' => $r->admin_notes ? (string) $r->admin_notes : null,
+                'sm_number' => $r->sm_number ? (string) $r->sm_number : null,
+                'notes' => $r->notes ? (string) $r->notes : null,
+                'total_qty' => (int) $totalQty,
+                'items' => $items,
+            ];
+        })->values()->all();
 
         // Daftar Gudang Sumber: HANYA MAIN & INVENTORY sesuai hak akses wilayah user (TIDAK menampilkan gudang SALES!)
         $sourceWarehouses = TerritoryScope::applyWarehouseScope(
@@ -145,11 +143,9 @@ class StockRequestController extends Controller
         }
 
         return view('inventory.stock-requests', [
-            'requests' => $requests,
-            'itemsByReq' => $itemsByReq,
-            'counts' => $counts,
-            'tab' => $tab,
-            'search' => $search,
+            'requestsList' => $requestsList,
+            'initialTab' => $tab,
+            'initialSearch' => $search,
             'sourceWarehouses' => $sourceWarehouses,
             'stockBalancesMap' => $stockBalancesMap,
         ]);
