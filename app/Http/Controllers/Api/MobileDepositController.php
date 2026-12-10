@@ -208,11 +208,12 @@ class MobileDepositController extends Controller
                 'updated_at' => $now,
             ]);
 
-            // 2. Terbitkan Faktur Piutang AR Deposit (AR/...)
-            $arNumber = DocumentNumberService::generate('AR', 'accounts_receivable', $docContext, $todayStr);
+            // 2. Terbitkan Faktur Piutang AR Deposit (DEPLA/... untuk LA, DEPFP/... untuk FINPAY)
+            $arPrefix = $depositType === 'FINPAY' ? 'DEPFP' : 'DEPLA';
+            $arNumber = DocumentNumberService::generate($arPrefix, 'accounts_receivable', $docContext, $todayStr);
 
             $arId = DB::table('accounts_receivable')->insertGetId([
-                'doc_type' => 'AR',
+                'doc_type' => $arPrefix,
                 'ar_category' => 'DEPOSIT',
                 'deposit_type' => $depositType,
                 'doc_number' => $arNumber,
