@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? 'Dashboard' }} | Telco Distribution Management</title>
+    <title>{{ $title ?? 'Dashboard' }} | Velo Dash</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logo_wahana.png') }}">
 
     <!-- Google Fonts: Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -211,16 +212,16 @@
             class="fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-300 transition-transform duration-300 ease-in-out flex flex-col shadow-2xl lg:shadow-none lg:static">
             
             <!-- Brand Header -->
-            <div class="h-20 flex items-center justify-between px-6 border-b border-slate-800/80 bg-slate-950/60">
+            <div class="h-20 flex items-center justify-between px-5 border-b border-slate-800/80 bg-slate-950/60">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-600 via-red-500 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-red-500/20">
-                        <i data-lucide="layers" class="w-6 h-6"></i>
+                    <div class="w-11 h-11 rounded-xl bg-white p-1 flex items-center justify-center shadow-lg shadow-red-500/15 shrink-0">
+                        <img src="{{ asset('images/logo_wahana.png') }}" alt="Velo Dash" class="w-full h-full object-contain">
                     </div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span class="font-extrabold text-sm text-white tracking-tight truncate max-w-[155px]">DISTRIBUTION ERP</span>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-extrabold text-base text-white tracking-tight truncate">Velo <span class="text-rose-400">Dash</span></span>
                         </div>
-                        <p class="text-[10px] text-rose-400 font-bold tracking-wide">TELKOMSEL AUTHORIZED PARTNER</p>
+                        <p class="text-[10px] text-slate-400 font-bold tracking-wide truncate">PT. WAHANA PUTRA YUDHA</p>
                     </div>
                 </div>
                 <button @click="sidebarOpen = false" class="lg:hidden text-slate-400 hover:text-white">

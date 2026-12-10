@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>Login Masuk &bull; DistriPOS ERP</title>
+    <title>Login Masuk &bull; Velo Dash</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logo_wahana.png') }}">
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -72,12 +73,12 @@
 
             <!-- Logo & Brand Header -->
             <div class="mb-6">
-                <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-rose-600 via-rose-500 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-rose-500/25 mx-auto mb-3.5 transition-transform hover:scale-105 duration-300">
-                    <i data-lucide="layers" class="w-7 h-7"></i>
+                <div class="w-20 h-20 rounded-2xl bg-white p-1.5 border border-slate-100 shadow-lg shadow-rose-500/10 mx-auto mb-3.5 flex items-center justify-center transition-transform hover:scale-105 duration-300">
+                    <img src="{{ asset('images/logo_wahana.png') }}" alt="Velo Dash" class="w-full h-full object-contain">
                 </div>
-                <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">DistriPOS ERP</h1>
-                <p class="text-xs text-slate-400 font-medium mt-1">
-                    Telkomsel Authorized Partner &bull; Enterprise ERP
+                <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Velo <span class="text-rose-600">Dash</span></h1>
+                <p class="text-xs text-slate-500 font-semibold mt-1">
+                    PT. Wahana Putra Yudha &bull; Telkomsel Authorized Partner
                 </p>
             </div>
 
@@ -177,7 +178,7 @@
 
             <!-- Footer -->
             <div class="mt-5 text-center text-[11px] text-slate-400">
-                &copy; 2026 Enterprise Distribution System
+                &copy; {{ date('Y') }} Velo Dash &bull; PT. Wahana Putra Yudha
             </div>
 
         </div>

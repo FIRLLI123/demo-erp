@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $title }} - PT Wahana Putra Yudha</title>
+    <title>{{ $title }} - Velo Dash | PT Wahana Putra Yudha</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logo_wahana.png') }}">
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @media print {
@@ -51,14 +52,17 @@
         
         <!-- Header Perusahaan Resmi -->
         <div class="flex items-start justify-between pb-4 mb-4 border-b-2 border-slate-900">
-            <div>
-                <div class="flex items-center gap-2">
-                    <span class="text-xl font-extrabold tracking-tight text-slate-900">WAHANA<span class="text-red-600">POS</span></span>
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700">TELKOMSEL AUTHORIZED PARTNER</span>
+            <div class="flex items-center gap-3.5">
+                <img src="{{ asset('images/logo_wahana.png') }}" alt="PT Wahana Putra Yudha" class="w-16 h-16 object-contain shrink-0">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xl font-extrabold tracking-tight text-slate-900">VELO <span class="text-red-600">DASH</span></span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700">TELKOMSEL AUTHORIZED PARTNER</span>
+                    </div>
+                    <h2 class="text-base font-extrabold text-slate-900 mt-0.5">PT WAHANA PUTRA YUDHA</h2>
+                    <p class="text-[11px] text-slate-500 font-medium">Mitra Distributor Resmi Telkomsel &bull; Operasional Wilayah Jabodetabek</p>
+                    <p class="text-[10px] text-slate-400">Divisi Logistik, Penjualan &amp; Keuangan TAP</p>
                 </div>
-                <h2 class="text-base font-extrabold text-slate-900 mt-1">PT WAHANA PUTRA YUDHA</h2>
-                <p class="text-[11px] text-slate-500 font-medium">Mitra Distributor Resmi Telkomsel &bull; Operasional Wilayah Jabodetabek</p>
-                <p class="text-[10px] text-slate-400">Divisi Logistik, Penjualan & Keuangan TAP</p>
             </div>
 
             <div class="text-right">
