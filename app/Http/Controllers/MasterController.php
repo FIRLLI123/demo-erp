@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class MasterController extends Controller
 {
@@ -1559,9 +1560,37 @@ class MasterController extends Controller
         $masterKotaKab = DB::table('master_kota_kab')->select('id', 'provinsi_id', 'name')->orderBy('name')->get();
         $masterKecamatan = DB::table('master_kecamatan')->select('id', 'kota_kab_id', 'name')->orderBy('name')->get();
 
+        // Pengajuan Outlet Baru dari Mobile (customer_requests)
+        $customerRequests = collect();
+        $pendingRequestsCount = 0;
+        if (Schema::hasTable('customer_requests')) {
+            $reqQuery = DB::table('customer_requests')
+                ->leftJoin('taps', 'customer_requests.tap_id', '=', 'taps.id')
+                ->leftJoin('sales', 'customer_requests.sales_id', '=', 'sales.id')
+                ->leftJoin('customers', 'customer_requests.approved_customer_id', '=', 'customers.id')
+                ->select(
+                    'customer_requests.*',
+                    'taps.name as tap_name',
+                    'sales.code as sales_code',
+                    'sales.name as sales_name',
+                    'customers.code as approved_customer_code'
+                );
+
+            TerritoryScope::applyTapScope($reqQuery, 'customer_requests.tap_id');
+
+            $customerRequests = $reqQuery
+                ->orderByRaw("CASE WHEN customer_requests.status = 'PENDING' THEN 0 WHEN customer_requests.status = 'REJECTED' THEN 1 ELSE 2 END")
+                ->orderByDesc('customer_requests.id')
+                ->limit(250)
+                ->get();
+
+            $pendingRequestsCount = $customerRequests->where('status', 'PENDING')->count();
+        }
+
         return view('master.customers', compact(
             'customers', 'areas', 'clusters', 'taps', 'salesList', 'perPage',
-            'masterProvinsi', 'masterKotaKab', 'masterKecamatan'
+            'masterProvinsi', 'masterKotaKab', 'masterKecamatan',
+            'customerRequests', 'pendingRequestsCount'
         ));
     }
 
@@ -1810,6 +1839,211 @@ class MasterController extends Controller
         ]);
 
         return redirect()->route('master.customers')->with('success', "Outlet / Toko [{$customerCode}] {$request->name} berhasil ditambahkan ke database.");
+    }
+
+    /**
+     * Approve pengajuan outlet baru dari sales mobile -> otomatis masuk ke master customers
+     */
+    public function approveCustomerRequest(Request $request, $id)
+    {
+        $request->validate([
+            'credit_limit' => 'nullable|numeric|min:0',
+            'hari_pjp' => 'nullable|in:SENIN,SELASA,RABU,KAMIS,JUMAT,SABTU,MINGGU',
+        ]);
+
+        $reqRow = DB::table('customer_requests')->where('id', (int) $id)->first();
+        if (!$reqRow) {
+            return redirect()->route('master.customers', ['tab' => 'requests'])
+                ->with('error', 'Data pengajuan outlet tidak ditemukan.');
+        }
+
+        if (!TerritoryScope::canAccessTap((int) $reqRow->tap_id)) {
+            return redirect()->route('master.customers', ['tab' => 'requests'])
+                ->with('error', 'Akses ditolak: Pengajuan outlet ini berada di luar wilayah TAP Anda.');
+        }
+
+        if ($reqRow->status !== 'PENDING') {
+            return redirect()->route('master.customers', ['tab' => 'requests'])
+                ->with('error', "Pengajuan [{$reqRow->request_code}] sudah diproses sebelumnya ({$reqRow->status}).");
+        }
+
+        $creditLimit = $request->filled('credit_limit') ? (float) $request->input('credit_limit') : 10000000;
+        $hariPjp = $request->filled('hari_pjp') ? strtoupper(trim((string) $request->input('hari_pjp'))) : null;
+        $reviewer = auth()->user();
+
+        DB::beginTransaction();
+        try {
+            $nextNum = ((int) DB::table('customers')->max('id')) + 1;
+            $customerCode = 'CST-' . str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+            while (DB::table('customers')->where('code', $customerCode)->exists()) {
+                $nextNum++;
+                $customerCode = 'CST-' . str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+            }
+
+            $customerId = DB::table('customers')->insertGetId([
+                'tap_id' => (int) $reqRow->tap_id,
+                'sales_id' => (int) $reqRow->sales_id,
+                'code' => $customerCode,
+                'is_digipos' => (bool) $reqRow->is_digipos,
+                'digipos_id' => $reqRow->is_digipos ? $reqRow->digipos_id : null,
+                'is_consignment' => true,
+                'nomor_rs' => $reqRow->nomor_rs ?: $reqRow->phone,
+                'name' => $reqRow->name,
+                'type' => 'RETAIL',
+                'phone' => $reqRow->phone,
+                'customer_pic' => $reqRow->customer_pic,
+                'customer_ktp' => $reqRow->customer_ktp,
+                'npwp' => $reqRow->npwp,
+                'alamat_npwp' => $reqRow->alamat_npwp,
+                'hari_pjp' => $hariPjp,
+                'address' => $reqRow->address,
+                'latitude' => $reqRow->latitude,
+                'longitude' => $reqRow->longitude,
+                'kecamatan_name' => $reqRow->kecamatan_name,
+                'kota_name' => $reqRow->kota_name,
+                'provinsi_name' => $reqRow->provinsi_name,
+                'credit_limit' => $creditLimit,
+                'status' => 'ACTIVE',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // Jika nomor RS diisi, masukkan juga ke customer_rs_numbers sebagai RS utama
+            if (!empty($reqRow->nomor_rs) && Schema::hasTable('customer_rs_numbers')) {
+                DB::table('customer_rs_numbers')->insert([
+                    'customer_id' => $customerId,
+                    'rs_number' => $reqRow->nomor_rs,
+                    'rs_name' => 'RS Utama',
+                    'chip_type' => 'ALL',
+                    'is_primary' => true,
+                    'status' => 'ACTIVE',
+                    'notes' => 'Dari pengajuan mobile ' . $reqRow->request_code,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            // Jika admin mengisi hari PJP saat approve, langsung daftarkan ke customer_pjps
+            if ($hariPjp && Schema::hasTable('customer_pjps')) {
+                $existsPjp = DB::table('customer_pjps')
+                    ->where('sales_id', (int) $reqRow->sales_id)
+                    ->where('customer_id', $customerId)
+                    ->where('day', $hariPjp)
+                    ->exists();
+                if (!$existsPjp) {
+                    DB::table('customer_pjps')->insert([
+                        'sales_id' => (int) $reqRow->sales_id,
+                        'customer_id' => $customerId,
+                        'day' => $hariPjp,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+
+            DB::table('customer_requests')->where('id', (int) $id)->update([
+                'status' => 'APPROVED',
+                'approved_customer_id' => $customerId,
+                'approved_credit_limit' => $creditLimit,
+                'approved_hari_pjp' => $hariPjp,
+                'reviewed_by' => $reviewer?->id,
+                'reviewed_by_name' => $reviewer?->name ?? 'Admin',
+                'reviewed_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            if (Schema::hasTable('sales_activities')) {
+                $salesUserId = (int) (DB::table('users')->where('sales_id', (int) $reqRow->sales_id)->value('id') ?? ($reviewer?->id ?? 1));
+                $pjpText = $hariPjp ? " • Jadwal PJP: {$hariPjp}" : ' • Jadwal PJP menyusul';
+                DB::table('sales_activities')->insert([
+                    'user_id' => $salesUserId,
+                    'sales_id' => (int) $reqRow->sales_id,
+                    'customer_id' => $customerId,
+                    'activity_type' => 'OUTLET_REQUEST_APPROVED',
+                    'title' => "Outlet Disetujui: {$reqRow->name}",
+                    'subtitle' => "Kode resmi {$customerCode} oleh " . ($reviewer?->name ?? 'Admin') . $pjpText,
+                    'badge_text' => 'DISETUJUI',
+                    'badge_tone' => 'emerald',
+                    'reference_type' => 'customer_requests',
+                    'reference_id' => (int) $id,
+                    'meta_json' => json_encode(['clickable' => false]),
+                    'occurred_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            DB::commit();
+            return redirect()->route('master.customers', ['tab' => 'requests'])
+                ->with('success', "Pengajuan [{$reqRow->request_code}] disetujui! Outlet [{$customerCode}] {$reqRow->name} kini aktif di Master Customers.");
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return redirect()->route('master.customers', ['tab' => 'requests'])
+                ->with('error', 'Gagal menyetujui pengajuan outlet: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Tolak pengajuan outlet baru dari sales mobile dengan catatan alasan
+     */
+    public function rejectCustomerRequest(Request $request, $id)
+    {
+        $request->validate([
+            'rejection_reason' => 'required|string|max:500',
+        ], [
+            'rejection_reason.required' => 'Alasan penolakan wajib diisi.',
+        ]);
+
+        $reqRow = DB::table('customer_requests')->where('id', (int) $id)->first();
+        if (!$reqRow) {
+            return redirect()->route('master.customers', ['tab' => 'requests'])
+                ->with('error', 'Data pengajuan outlet tidak ditemukan.');
+        }
+
+        if (!TerritoryScope::canAccessTap((int) $reqRow->tap_id)) {
+            return redirect()->route('master.customers', ['tab' => 'requests'])
+                ->with('error', 'Akses ditolak: Pengajuan outlet ini berada di luar wilayah TAP Anda.');
+        }
+
+        if ($reqRow->status !== 'PENDING') {
+            return redirect()->route('master.customers', ['tab' => 'requests'])
+                ->with('error', "Pengajuan [{$reqRow->request_code}] sudah diproses sebelumnya ({$reqRow->status}).");
+        }
+
+        $reason = trim((string) $request->input('rejection_reason'));
+        $reviewer = auth()->user();
+
+        DB::table('customer_requests')->where('id', (int) $id)->update([
+            'status' => 'REJECTED',
+            'rejection_reason' => $reason,
+            'reviewed_by' => $reviewer?->id,
+            'reviewed_by_name' => $reviewer?->name ?? 'Admin',
+            'reviewed_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        if (Schema::hasTable('sales_activities')) {
+            $salesUserId = (int) (DB::table('users')->where('sales_id', (int) $reqRow->sales_id)->value('id') ?? ($reviewer?->id ?? 1));
+            DB::table('sales_activities')->insert([
+                'user_id' => $salesUserId,
+                'sales_id' => (int) $reqRow->sales_id,
+                'customer_id' => null,
+                'activity_type' => 'OUTLET_REQUEST_REJECTED',
+                'title' => "Pengajuan Outlet Ditolak: {$reqRow->name}",
+                'subtitle' => "Alasan: {$reason}",
+                'badge_text' => 'DITOLAK',
+                'badge_tone' => 'rose',
+                'reference_type' => 'customer_requests',
+                'reference_id' => (int) $id,
+                'meta_json' => json_encode(['clickable' => false]),
+                'occurred_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        return redirect()->route('master.customers', ['tab' => 'requests'])
+            ->with('success', "Pengajuan [{$reqRow->request_code}] {$reqRow->name} telah ditolak.");
     }
 
     public function updateCustomer(Request $request, $id)

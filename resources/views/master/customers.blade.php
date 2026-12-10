@@ -5,24 +5,44 @@
 
     <div x-data="customerMasterApp()">
         
-        <!-- Top Action & Navigation Banner -->
-        <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-                <h2 class="text-lg font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-                    <span>Master Toko, Outlet & Sub Dealer</span>
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">PT WAHANA PUTRA YUDHA</span>
-                </h2>
-                <p class="text-xs text-slate-500">Database seluruh mitra toko konter, modern outlet, dan sub dealer resmi yang dilayani oleh armada penjualan</p>
-            </div>
+        <!-- Tab Navigation Bar -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs mb-5 overflow-hidden">
+            <div class="border-b border-slate-200/80 px-5 pt-3.5 flex items-center justify-between gap-4 flex-wrap">
+                <div class="flex gap-6 text-xs font-bold overflow-x-auto">
+                    <button type="button"
+                            @click="activeTab = 'customers'"
+                            :class="activeTab === 'customers' ? 'text-amber-600 border-b-2 border-amber-600 pb-3 font-extrabold' : 'text-slate-500 hover:text-slate-800 pb-3 cursor-pointer'"
+                            class="whitespace-nowrap">
+                        1. Data Master Outlet ({{ number_format($customers->total()) }})
+                    </button>
+                    <button type="button"
+                            @click="activeTab = 'requests'"
+                            :class="activeTab === 'requests' ? 'text-indigo-600 border-b-2 border-indigo-600 pb-3 font-extrabold' : 'text-slate-500 hover:text-slate-800 pb-3 cursor-pointer'"
+                            class="flex items-center gap-1.5 whitespace-nowrap">
+                        <span>2. Pengajuan Outlet Baru</span>
+                        @if(($pendingRequestsCount ?? 0) > 0)
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                                {{ $pendingRequestsCount }} Pending
+                            </span>
+                        @else
+                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-100 text-slate-600">
+                                {{ count($customerRequests ?? []) }}
+                            </span>
+                        @endif
+                    </button>
+                </div>
 
-            @can('master.create')
-            <button type="button" 
-                    @click="createOpen = !createOpen" 
-                    class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 shrink-0">
-                <i data-lucide="store" class="w-4 h-4 text-amber-400"></i>
-                <span x-text="createOpen ? 'Tutup Formulir' : '+ Tambah Toko Baru'"></span>
-            </button>
-            @endcan
+                @can('master.create')
+                <div class="pb-3" x-show="activeTab === 'customers'">
+                    <button type="button" 
+                            @click="createOpen = !createOpen" 
+                            class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 shrink-0 cursor-pointer">
+                        <i data-lucide="store" class="w-4 h-4 text-amber-400"></i>
+                        <span x-text="createOpen ? 'Tutup Formulir' : '+ Tambah Toko Baru'"></span>
+                    </button>
+                </div>
+                @endcan
+            </div>
         </div>
 
         @if(session('success'))
@@ -31,9 +51,21 @@
                     <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i>
                     {{ session('success') }}
                 </span>
-                <button onclick="this.parentElement.remove()" class="text-emerald-500 hover:text-emerald-800">&times;</button>
+                <button onclick="this.parentElement.remove()" class="text-emerald-500 hover:text-emerald-800 cursor-pointer">&times;</button>
             </div>
         @endif
+
+        @if(session('error'))
+            <div class="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between">
+                <span class="flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 text-rose-600"></i>
+                    {{ session('error') }}
+                </span>
+                <button onclick="this.parentElement.remove()" class="text-rose-500 hover:text-rose-800 cursor-pointer">&times;</button>
+            </div>
+        @endif
+
+        <div x-show="activeTab === 'customers'">
 
         <!-- ============================================== -->
         <!-- FORM TAMBAH TOKO BARU (INLINE CARD)            -->
@@ -732,6 +764,265 @@
                 @endif
             </div>
         </div>
+        </div><!-- End Tab 1: customers -->
+
+        <!-- ============================================== -->
+        <!-- TAB 2: PENGAJUAN OUTLET BARU DARI MOBILE       -->
+        <!-- ============================================== -->
+        <div x-show="activeTab === 'requests'" x-cloak class="space-y-4">
+            <!-- Filter Bar Client-Side -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                    <button type="button" @click="reqStatusFilter = 'PENDING'"
+                            :class="reqStatusFilter === 'PENDING' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                            class="px-3 py-1.5 rounded-xl transition cursor-pointer">
+                        Pending (<span x-text="reqCounts.pending"></span>)
+                    </button>
+                    <button type="button" @click="reqStatusFilter = 'APPROVED'"
+                            :class="reqStatusFilter === 'APPROVED' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                            class="px-3 py-1.5 rounded-xl transition cursor-pointer">
+                        Disetujui (<span x-text="reqCounts.approved"></span>)
+                    </button>
+                    <button type="button" @click="reqStatusFilter = 'REJECTED'"
+                            :class="reqStatusFilter === 'REJECTED' ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                            class="px-3 py-1.5 rounded-xl transition cursor-pointer">
+                        Ditolak (<span x-text="reqCounts.rejected"></span>)
+                    </button>
+                    <button type="button" @click="reqStatusFilter = 'ALL'"
+                            :class="reqStatusFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                            class="px-3 py-1.5 rounded-xl transition cursor-pointer">
+                        Semua (<span x-text="allRequests.length"></span>)
+                    </button>
+                </div>
+
+                <div class="relative w-full sm:w-72">
+                    <input type="text"
+                           x-model="reqSearch"
+                           placeholder="Cari nama outlet, kode ORQ, sales, TAP..."
+                           class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                </div>
+            </div>
+
+            <!-- Tabel Pengajuan -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                            <tr>
+                                <th class="py-3 px-4 font-bold">Kode &amp; Outlet</th>
+                                <th class="py-3 px-4 font-bold">PIC &amp; Kontak</th>
+                                <th class="py-3 px-4 font-bold">Sales &amp; TAP</th>
+                                <th class="py-3 px-4 font-bold">Wilayah &amp; Lokasi</th>
+                                <th class="py-3 px-4 font-bold text-center">Status</th>
+                                <th class="py-3 px-4 font-bold text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <template x-for="r in filteredRequests" :key="'oreq-' + r.id">
+                                <tr class="hover:bg-slate-50/70 transition-colors">
+                                    <td class="py-3.5 px-4 align-top">
+                                        <div class="font-mono text-[10px] font-bold text-indigo-700" x-text="r.request_code"></div>
+                                        <div class="font-extrabold text-slate-900 text-xs mt-0.5" x-text="r.name"></div>
+                                        <div class="flex flex-wrap gap-1 mt-1">
+                                            <template x-if="r.is_digipos">
+                                                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200"
+                                                      x-text="'DigiPOS: ' + (r.digipos_id || '-')"></span>
+                                            </template>
+                                            <template x-if="!r.is_digipos">
+                                                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500">Non-DigiPOS</span>
+                                            </template>
+                                            <template x-if="r.nomor_rs">
+                                                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                                                      x-text="'RS: ' + r.nomor_rs"></span>
+                                            </template>
+                                        </div>
+                                        <template x-if="r.approved_customer_code">
+                                            <div class="mt-1 text-[10px] font-mono font-bold text-emerald-700"
+                                                 x-text="'Kode Resmi: ' + r.approved_customer_code"></div>
+                                        </template>
+                                    </td>
+                                    <td class="py-3.5 px-4 align-top">
+                                        <div class="font-bold text-slate-800" x-text="r.customer_pic"></div>
+                                        <div class="font-mono text-[11px] text-slate-600 mt-0.5" x-text="r.phone"></div>
+                                        <template x-if="r.customer_ktp">
+                                            <div class="text-[10px] text-slate-400 font-mono mt-0.5" x-text="'KTP: ' + r.customer_ktp"></div>
+                                        </template>
+                                        <template x-if="r.npwp">
+                                            <div class="text-[10px] text-slate-400 font-mono" x-text="'NPWP: ' + r.npwp"></div>
+                                        </template>
+                                    </td>
+                                    <td class="py-3.5 px-4 align-top">
+                                        <div class="font-bold text-slate-900" x-text="r.sales_name || '-'"></div>
+                                        <div class="text-[10px] font-mono text-slate-500" x-text="r.sales_code || ''"></div>
+                                        <span class="mt-1 inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100"
+                                              x-text="r.tap_name || '-'"></span>
+                                        <div class="text-[10px] text-slate-400 mt-1" x-text="formatDateShort(r.created_at)"></div>
+                                    </td>
+                                    <td class="py-3.5 px-4 align-top max-w-xs">
+                                        <div class="font-semibold text-slate-800"
+                                             x-text="'Kec. ' + (r.kecamatan_name || '-') + ', ' + (r.kota_name || '-')"></div>
+                                        <div class="text-[10px] text-slate-500" x-text="r.provinsi_name || ''"></div>
+                                        <div class="text-[11px] text-slate-600 mt-0.5 line-clamp-2" x-text="r.address"></div>
+                                        <div class="mt-1.5 flex items-center gap-2 flex-wrap">
+                                            <button type="button"
+                                                    @click="openMapPreview(r)"
+                                                    class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer">
+                                                <i data-lucide="map-pin" class="w-3 h-3"></i>
+                                                <span>Lihat Peta</span>
+                                            </button>
+                                            <span class="text-[10px] font-mono text-slate-400"
+                                                  x-text="Number(r.latitude).toFixed(5) + ', ' + Number(r.longitude).toFixed(5)"></span>
+                                        </div>
+                                    </td>
+                                    <td class="py-3.5 px-4 align-top text-center">
+                                        <template x-if="r.status === 'PENDING'">
+                                            <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">PENDING</span>
+                                        </template>
+                                        <template x-if="r.status === 'APPROVED'">
+                                            <div>
+                                                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">DISETUJUI</span>
+                                                <div class="text-[10px] text-slate-500 mt-1" x-text="'Oleh: ' + (r.reviewed_by_name || '-')"></div>
+                                                <template x-if="r.approved_hari_pjp">
+                                                    <div class="text-[10px] font-bold text-amber-700" x-text="'PJP: ' + r.approved_hari_pjp"></div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <template x-if="r.status === 'REJECTED'">
+                                            <div>
+                                                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">DITOLAK</span>
+                                                <div class="text-[10px] text-rose-600 mt-1 max-w-[160px] mx-auto" x-text="r.rejection_reason || '-'"></div>
+                                            </div>
+                                        </template>
+                                    </td>
+                                    <td class="py-3.5 px-4 align-top text-center">
+                                        @can('master.customers.approve')
+                                        <template x-if="r.status === 'PENDING'">
+                                            <div class="flex items-center justify-center gap-1.5">
+                                                <button type="button"
+                                                        @click="openApproveModal(r)"
+                                                        class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer transition">
+                                                    Setujui
+                                                </button>
+                                                <button type="button"
+                                                        @click="openRejectModal(r)"
+                                                        class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] cursor-pointer transition">
+                                                    Tolak
+                                                </button>
+                                            </div>
+                                        </template>
+                                        <template x-if="r.status !== 'PENDING'">
+                                            <span class="text-[10px] text-slate-400">Selesai</span>
+                                        </template>
+                                        @else
+                                        <span class="text-[10px] text-slate-400 italic">Hanya lihat</span>
+                                        @endcan
+                                    </td>
+                                </tr>
+                            </template>
+                            <template x-if="filteredRequests.length === 0">
+                                <tr>
+                                    <td colspan="6" class="py-10 text-center text-xs text-slate-400 italic">
+                                        Tidak ada data pengajuan outlet pada filter ini.
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL PREVIEW PETA (OPENSTREETMAP / LEAFLET GRATIS) -->
+        <template x-if="mapModalOpen && mapTarget">
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="closeMapPreview()">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-5 shadow-2xl" @click.stop>
+                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-sm" x-text="'Lokasi Outlet: ' + mapTarget.name"></h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5" x-text="mapTarget.address"></p>
+                        </div>
+                        <button type="button" @click="closeMapPreview()" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+                    </div>
+                    <div id="outletRequestLeafletMap" class="w-full h-72 rounded-xl border border-slate-200 overflow-hidden bg-slate-100"></div>
+                    <div class="mt-3 flex items-center justify-between gap-2 text-xs">
+                        <span class="font-mono text-slate-600" x-text="'Lat: ' + mapTarget.latitude + ' • Lng: ' + mapTarget.longitude"></span>
+                        <a :href="'https://maps.google.com/?q=' + mapTarget.latitude + ',' + mapTarget.longitude"
+                           target="_blank"
+                           class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold border border-indigo-200">
+                            Buka di Google Maps
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- MODAL APPROVE PENGAJUAN OUTLET -->
+        <template x-if="approveModalOpen && approveTarget">
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="approveModalOpen = false">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 shadow-2xl" @click.stop>
+                    <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-sm">Setujui Pengajuan Outlet</h3>
+                            <p class="text-[11px] text-slate-500" x-text="approveTarget.request_code + ' • ' + approveTarget.name"></p>
+                        </div>
+                        <button type="button" @click="approveModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+                    </div>
+                    <form :action="'/master/customers/requests/' + approveTarget.id + '/approve'" method="POST" class="space-y-3.5">
+                        @csrf
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Limit Plafon Piutang (Rp)</label>
+                            <input type="number" name="credit_limit" value="10000000" min="0" step="500000"
+                                   class="w-full text-xs font-mono font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Hari Kunjungan PJP (Opsional)</label>
+                            <select name="hari_pjp" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
+                                <option value="">-- Belum Ditentukan (Atur nanti di Master PJP) --</option>
+                                <option value="SENIN">SENIN</option>
+                                <option value="SELASA">SELASA</option>
+                                <option value="RABU">RABU</option>
+                                <option value="KAMIS">KAMIS</option>
+                                <option value="JUMAT">JUMAT</option>
+                                <option value="SABTU">SABTU</option>
+                                <option value="MINGGU">MINGGU</option>
+                            </select>
+                            <p class="text-[10px] text-slate-500 mt-1">Jika dipilih, outlet otomatis masuk jadwal PJP sales pengaju.</p>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" @click="approveModalOpen = false" class="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">Batal</button>
+                            <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs cursor-pointer">Setujui &amp; Aktifkan Outlet</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
+
+        <!-- MODAL TOLAK PENGAJUAN OUTLET -->
+        <template x-if="rejectModalOpen && rejectTarget">
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="rejectModalOpen = false">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 shadow-2xl" @click.stop>
+                    <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                        <div>
+                            <h3 class="font-extrabold text-rose-700 text-sm">Tolak Pengajuan Outlet</h3>
+                            <p class="text-[11px] text-slate-500" x-text="rejectTarget.request_code + ' • ' + rejectTarget.name"></p>
+                        </div>
+                        <button type="button" @click="rejectModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+                    </div>
+                    <form :action="'/master/customers/requests/' + rejectTarget.id + '/reject'" method="POST" class="space-y-3.5">
+                        @csrf
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Alasan Penolakan <span class="text-rose-500">*</span></label>
+                            <textarea name="rejection_reason" rows="3" required placeholder="Contoh: Outlet sudah terdaftar sebelumnya / titik lokasi tidak sesuai"
+                                      class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:outline-none"></textarea>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" @click="rejectModalOpen = false" class="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">Batal</button>
+                            <button type="submit" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer">Tolak Pengajuan</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
 
         <!-- ============================================== -->
         <!-- MODAL KELOLA MULTI NOMOR RS CUSTOMER           -->
@@ -998,6 +1289,116 @@
                 },
 
                 // Cascading Filter & Pagination Server-Side (Sinkron dengan x-filter-territory)
+                activeTab: '{{ request('tab', 'customers') }}',
+                allRequests: @json($customerRequests ?? []),
+                reqStatusFilter: 'PENDING',
+                reqSearch: '',
+                mapModalOpen: false,
+                mapTarget: null,
+                leafletMap: null,
+                approveModalOpen: false,
+                approveTarget: null,
+                rejectModalOpen: false,
+                rejectTarget: null,
+
+                get reqCounts() {
+                    return {
+                        pending: this.allRequests.filter(x => x.status === 'PENDING').length,
+                        approved: this.allRequests.filter(x => x.status === 'APPROVED').length,
+                        rejected: this.allRequests.filter(x => x.status === 'REJECTED').length,
+                    };
+                },
+
+                get filteredRequests() {
+                    const q = (this.reqSearch || '').trim().toLowerCase();
+                    return this.allRequests.filter(r => {
+                        if (this.reqStatusFilter !== 'ALL' && r.status !== this.reqStatusFilter) return false;
+                        if (!q) return true;
+                        return (r.name && r.name.toLowerCase().includes(q)) ||
+                               (r.request_code && r.request_code.toLowerCase().includes(q)) ||
+                               (r.sales_name && r.sales_name.toLowerCase().includes(q)) ||
+                               (r.tap_name && r.tap_name.toLowerCase().includes(q)) ||
+                               (r.customer_pic && r.customer_pic.toLowerCase().includes(q)) ||
+                               (r.digipos_id && r.digipos_id.toLowerCase().includes(q));
+                    });
+                },
+
+                formatDateShort(val) {
+                    if (!val) return '-';
+                    try {
+                        const d = new Date(val.replace(' ', 'T'));
+                        return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                    } catch (_) {
+                        return val;
+                    }
+                },
+
+                openApproveModal(r) {
+                    this.approveTarget = r;
+                    this.approveModalOpen = true;
+                },
+
+                openRejectModal(r) {
+                    this.rejectTarget = r;
+                    this.rejectModalOpen = true;
+                },
+
+                openMapPreview(r) {
+                    this.mapTarget = r;
+                    this.mapModalOpen = true;
+                    this.$nextTick(() => {
+                        this.ensureLeafletAndRender(Number(r.latitude), Number(r.longitude), r.name);
+                    });
+                },
+
+                closeMapPreview() {
+                    if (this.leafletMap) {
+                        this.leafletMap.remove();
+                        this.leafletMap = null;
+                    }
+                    this.mapModalOpen = false;
+                },
+
+                ensureLeafletAndRender(lat, lng, label) {
+                    const render = () => {
+                        const el = document.getElementById('outletRequestLeafletMap');
+                        if (!el || typeof L === 'undefined') return;
+                        if (this.leafletMap) {
+                            this.leafletMap.remove();
+                            this.leafletMap = null;
+                        }
+                        this.leafletMap = L.map(el).setView([lat, lng], 16);
+                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                            maxZoom: 19,
+                            attribution: '&copy; OpenStreetMap contributors'
+                        }).addTo(this.leafletMap);
+                        L.marker([lat, lng]).addTo(this.leafletMap).bindPopup(label || 'Lokasi Outlet').openPopup();
+                    };
+
+                    if (typeof L !== 'undefined') {
+                        render();
+                        return;
+                    }
+
+                    if (!document.getElementById('leaflet-css-cdn')) {
+                        const link = document.createElement('link');
+                        link.id = 'leaflet-css-cdn';
+                        link.rel = 'stylesheet';
+                        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+                        document.head.appendChild(link);
+                    }
+
+                    if (!document.getElementById('leaflet-js-cdn')) {
+                        const script = document.createElement('script');
+                        script.id = 'leaflet-js-cdn';
+                        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+                        script.onload = render;
+                        document.head.appendChild(script);
+                    } else {
+                        setTimeout(render, 300);
+                    }
+                },
+
                 isLoadingCustomers: false,
                 pageCustomers: @json($customers->items()),
                 allClusters: @json($clusters),

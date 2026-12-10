@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\MobileAuthController;
 use App\Http\Controllers\Api\MobileDepositController;
 use App\Http\Controllers\Api\MobileOrderController;
+use App\Http\Controllers\Api\MobileOutletRequestController;
 use App\Http\Controllers\Api\MobileStockRequestController;
 use App\Http\Middleware\MobileTokenAuth;
 use Illuminate\Support\Facades\Route;
@@ -42,5 +43,12 @@ Route::prefix('mobile')->group(function () {
         Route::post('/stock-requests/{id}/cancel', [MobileStockRequestController::class, 'cancel']);
         Route::get('/stock-requests/spv-list', [MobileStockRequestController::class, 'spvList']);
         Route::post('/stock-requests/{id}/spv-action', [MobileStockRequestController::class, 'spvAction']);
+
+        // Modul Pengajuan Outlet Baru (Khusus SALES -> Pending -> Approval Web)
+        Route::get('/outlet-requests/provinces', [MobileOutletRequestController::class, 'provinces']);
+        Route::get('/outlet-requests/cities', [MobileOutletRequestController::class, 'cities']);
+        Route::get('/outlet-requests/districts', [MobileOutletRequestController::class, 'districts']);
+        Route::get('/outlet-requests/my', [MobileOutletRequestController::class, 'myRequests']);
+        Route::post('/outlet-requests/submit', [MobileOutletRequestController::class, 'submit']);
     });
 });

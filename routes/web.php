@@ -132,6 +132,12 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/mobile-menus/details/delete/{id}', [MobileMenuController::class, 'deleteDetail'])->name('mobile-menus.details.delete');
         });
 
+        // Approval Pengajuan Outlet Baru dari Mobile (permission khusus: master.customers.approve)
+        Route::middleware(['perm:master.customers.approve'])->group(function () {
+            Route::post('/customers/requests/{id}/approve', [MasterController::class, 'approveCustomerRequest'])->name('customers.requests.approve');
+            Route::post('/customers/requests/{id}/reject', [MasterController::class, 'rejectCustomerRequest'])->name('customers.requests.reject');
+        });
+
         // Manajemen Matriks Role & Permissions (Spatie - wajib roles.manage)
         Route::middleware(['perm:roles.manage'])->group(function () {
             Route::get('/roles-matrix', [\App\Http\Controllers\RolePermissionController::class, 'index'])->name('roles.matrix');
