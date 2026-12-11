@@ -149,7 +149,7 @@
                     </h4>
                     <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama PIC / Pemilik Toko</label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Pemilik (Sesuai KTP)</label>
                             <input type="text" name="customer_pic" placeholder="" class="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
                         </div>
 
@@ -364,7 +364,7 @@
                                 </h4>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                                     <div>
-                                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama PIC / Pemilik Toko</label>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Pemilik (Sesuai KTP)</label>
                                         <input type="text" name="customer_pic" x-model="editData.customer_pic" placeholder="" class="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2">
                                     </div>
                                     <div>

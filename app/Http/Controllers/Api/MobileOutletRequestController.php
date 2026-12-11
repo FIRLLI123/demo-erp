@@ -241,7 +241,7 @@ class MobileOutletRequestController extends Controller
         ], [
             'name.required' => 'Nama outlet wajib diisi.',
             'digipos_id.required' => 'ID DigiPOS wajib diisi jika Outlet DigiPOS dicentang.',
-            'customer_pic.required' => 'Nama pemilik / PIC wajib diisi.',
+            'customer_pic.required' => 'Nama Pemilik (Sesuai KTP) wajib diisi.',
             'phone.required' => 'Nomor HP / WA wajib diisi.',
             'provinsi_name.required' => 'Provinsi wajib dipilih.',
             'kota_name.required' => 'Kota / Kabupaten wajib dipilih.',
