@@ -20,7 +20,7 @@ Route::prefix('mobile')->group(function () {
 
         // Modul Order Fisik, Pencarian & Dashboard Customer, Check-in/Checkout, dan Aktivitas Sales
         Route::get('/order/init', [MobileOrderController::class, 'initOrderFlow']);
-        Route::get('/customers/search', [MobileOrderController::class, 'searchCustomers']);
+        Route::get('/customers/search', [MobileOrderController::class, 'searchCustomers'])->middleware('throttle:30,1');
         Route::get('/outlets', [MobileOrderController::class, 'outletList'])->middleware('throttle:30,1');
         Route::get('/customers/{id}/dashboard', [MobileOrderController::class, 'customerDashboard']);
         Route::post('/checkins/check-in', [MobileOrderController::class, 'checkIn']);

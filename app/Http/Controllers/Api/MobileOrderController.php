@@ -86,21 +86,24 @@ class MobileOrderController extends Controller
 
         $sales = $ctx['sales'];
         $keyword = trim((string) $request->query('q', ''));
+        $pjpTodayOnly = filter_var($request->query('pjp_today', false), FILTER_VALIDATE_BOOLEAN);
 
-        if (mb_strlen($keyword) < self::MIN_SEARCH_CHARS) {
+        $todayDay = $this->todayIndonesianDay();
+        $hasPjpTable = Schema::hasTable('customer_pjps');
+        $hasRsTable = Schema::hasTable('customer_rs_numbers');
+
+        if (!$pjpTodayOnly && mb_strlen($keyword) < 2) {
             return response()->json([
                 'success' => true,
                 'data' => [
-                    'min_search_chars' => self::MIN_SEARCH_CHARS,
+                    'min_search_chars' => 2,
+                    'today_day' => $todayDay,
+                    'mode' => 'search',
                     'customers' => [],
                     'active_checkin' => $this->getActiveCheckinPayload((int) $sales->id),
                 ],
             ]);
         }
-
-        $todayDay = $this->todayIndonesianDay();
-        $hasPjpTable = Schema::hasTable('customer_pjps');
-        $hasRsTable = Schema::hasTable('customer_rs_numbers');
 
         $pjpCustomerIds = [];
         if ($hasPjpTable) {
@@ -112,12 +115,21 @@ class MobileOrderController extends Controller
                 ->all();
         }
 
-        $like = '%' . $keyword . '%';
-
-        $rows = DB::table('customers')
+        $query = DB::table('customers')
             ->where('customers.tap_id', $sales->tap_id)
-            ->where('customers.status', 'ACTIVE')
-            ->where(function ($q) use ($like, $hasRsTable) {
+            ->where('customers.status', 'ACTIVE');
+
+        if ($pjpTodayOnly) {
+            if ($hasPjpTable) {
+                $query->whereIn('customers.id', !empty($pjpCustomerIds) ? $pjpCustomerIds : [0]);
+            } else {
+                $query->where('customers.hari_pjp', 'like', '%' . $todayDay . '%');
+            }
+        }
+
+        if ($keyword !== '') {
+            $like = '%' . $keyword . '%';
+            $query->where(function ($q) use ($like, $hasRsTable) {
                 $q->where('customers.name', 'like', $like)
                   ->orWhere('customers.code', 'like', $like)
                   ->orWhere('customers.nomor_rs', 'like', $like)
@@ -132,7 +144,10 @@ class MobileOrderController extends Controller
                             ->where('customer_rs_numbers.rs_number', 'like', $like);
                     });
                 }
-            })
+            });
+        }
+
+        $rows = $query
             ->select(
                 'customers.id',
                 'customers.code',
@@ -150,7 +165,7 @@ class MobileOrderController extends Controller
                 'customers.longitude'
             )
             ->orderBy('customers.name')
-            ->limit(35)
+            ->limit($pjpTodayOnly ? 100 : 40)
             ->get();
 
         $activeCheckin = $this->getActiveCheckinPayload((int) $sales->id);
@@ -243,22 +258,9 @@ class MobileOrderController extends Controller
 
         // Scope berdasarkan level jabatan
         if ($salesLevel === 'SALES') {
-            if ($hasPjpTable) {
-                $query->whereExists(function ($sub) use ($sales, $pjpFilter, $todayDay) {
-                    $sub->select(DB::raw(1))
-                        ->from('customer_pjps')
-                        ->whereColumn('customer_pjps.customer_id', 'customers.id')
-                        ->where('customer_pjps.sales_id', (int) $sales->id);
-                    if ($pjpFilter === 'TODAY') {
-                        $sub->where('customer_pjps.day', $todayDay);
-                    }
-                });
-            } else {
-                // Fallback jika tabel customer_pjps tidak ada
-                $query->where('customers.tap_id', $sales->tap_id);
-            }
-            $scopeLabel = 'Outlet PJP Anda';
-            $scopeSummary = 'Menampilkan seluruh outlet yang masuk dalam jadwal PJP Anda.';
+            $query->where('customers.tap_id', $sales->tap_id);
+            $scopeLabel = '1 TAP: ' . $tapName;
+            $scopeSummary = 'Menampilkan seluruh outlet aktif dalam 1 TAP (' . $tapName . ').';
         } elseif ($salesLevel === 'GM' && $clusterId) {
             $query->where('taps.cluster_id', $clusterId);
             $scopeLabel = '1 Cluster: ' . $clusterName;
@@ -377,7 +379,7 @@ class MobileOrderController extends Controller
             [
                 'level' => 'SALES',
                 'title' => 'Sales',
-                'description' => 'Melihat semua outlet yang terdaftar pada jadwal PJP Anda dan bisa langsung Check-in / Order.',
+                'description' => 'Melihat seluruh outlet aktif dalam 1 TAP Anda, bisa Check-in / Order, serta mengajukan outlet baru.',
             ],
             [
                 'level' => 'SPV',
