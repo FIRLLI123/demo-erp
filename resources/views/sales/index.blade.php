@@ -67,7 +67,8 @@
                             <input type="text"
                                    x-model="customerSearchText"
                                    @focus="customerDropdownOpen = true"
-                                   @input="customerDropdownOpen = true; if (!customerSearchText) clearCustomer()"
+                                   @click="customerDropdownOpen = true"
+                                   @input="customerDropdownOpen = true; if (!customerSearchText) { selectedCustomerId = ''; creditInfo = null; }"
                                    placeholder="Ketik nama / kode customer..."
                                    autocomplete="off"
                                    class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500">
@@ -78,17 +79,23 @@
                                     title="Hapus pilihan customer">
                                 <i data-lucide="x" class="w-3.5 h-3.5"></i>
                             </button>
+                            <button type="button"
+                                    x-show="!selectedCustomerId && !customerSearchText"
+                                    @click="customerDropdownOpen = !customerDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
                         </div>
                         <div x-show="customerDropdownOpen"
                              x-cloak
                              class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
-                            <template x-for="c in filteredCustomerOptions" :key="c.id">
+                            <template x-for="(c, cIdx) in filteredCustomerOptions" :key="'cust-' + c.id + '-' + cIdx">
                                 <button type="button"
                                         @click="selectCustomer(c)"
                                         class="w-full text-left px-3 py-2 hover:bg-amber-50 transition-colors cursor-pointer"
                                         :class="String(selectedCustomerId) === String(c.id) ? 'bg-amber-50/70' : ''">
                                     <span class="font-bold text-slate-900 block text-xs truncate" x-text="c.name"></span>
-                                    <span class="font-mono text-[10px] text-slate-500" x-text="`${c.code || '-'} • ${c.type || 'RETAIL'}`"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="(c.code || '-') + ' • ' + (c.type || 'RETAIL')"></span>
                                 </button>
                             </template>
                             <div x-show="filteredCustomerOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
@@ -105,7 +112,8 @@
                             <input type="text"
                                    x-model="salesSearchText"
                                    @focus="salesDropdownOpen = true"
-                                   @input="salesDropdownOpen = true; if (!salesSearchText) clearSales()"
+                                   @click="salesDropdownOpen = true"
+                                   @input="salesDropdownOpen = true; if (!salesSearchText) { selectedSalesId = ''; }"
                                    placeholder="Ketik nama / kode sales..."
                                    autocomplete="off"
                                    class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500">
@@ -116,17 +124,23 @@
                                     title="Hapus pilihan sales">
                                 <i data-lucide="x" class="w-3.5 h-3.5"></i>
                             </button>
+                            <button type="button"
+                                    x-show="!selectedSalesId && !salesSearchText"
+                                    @click="salesDropdownOpen = !salesDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
                         </div>
                         <div x-show="salesDropdownOpen"
                              x-cloak
                              class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
-                            <template x-for="s in filteredSalesOptions" :key="s.id">
+                            <template x-for="(s, sIdx) in filteredSalesOptions" :key="'sls-' + s.id + '-' + sIdx">
                                 <button type="button"
                                         @click="selectSales(s)"
                                         class="w-full text-left px-3 py-2 hover:bg-amber-50 transition-colors cursor-pointer"
                                         :class="String(selectedSalesId) === String(s.id) ? 'bg-amber-50/70' : ''">
                                     <span class="font-bold text-slate-900 block text-xs truncate" x-text="s.name"></span>
-                                    <span class="font-mono text-[10px] text-slate-500" x-text="`${s.code || '-'}${s.warehouse_name ? ' • ' + s.warehouse_name : ''}`"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="(s.code || '-') + (s.warehouse_name ? ' • ' + s.warehouse_name : '')"></span>
                                 </button>
                             </template>
                             <div x-show="filteredSalesOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
@@ -145,7 +159,8 @@
                             <input type="text"
                                    x-model="warehouseSearchText"
                                    @focus="warehouseDropdownOpen = true"
-                                   @input="warehouseDropdownOpen = true; if (!warehouseSearchText) clearWarehouse()"
+                                   @click="warehouseDropdownOpen = true"
+                                   @input="warehouseDropdownOpen = true; if (!warehouseSearchText) { selectedWarehouseId = ''; onWarehouseChange(); }"
                                    placeholder="Ketik nama / tipe gudang..."
                                    autocomplete="off"
                                    class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 shadow-2xs">
@@ -156,17 +171,23 @@
                                     title="Hapus pilihan gudang">
                                 <i data-lucide="x" class="w-3.5 h-3.5"></i>
                             </button>
+                            <button type="button"
+                                    x-show="!selectedWarehouseId && !warehouseSearchText"
+                                    @click="warehouseDropdownOpen = !warehouseDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
                         </div>
                         <div x-show="warehouseDropdownOpen"
                              x-cloak
                              class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
-                            <template x-for="wh in filteredWarehouseOptions" :key="wh.id">
+                            <template x-for="(wh, wIdx) in filteredWarehouseOptions" :key="'wh-' + wh.id + '-' + wIdx">
                                 <button type="button"
                                         @click="selectWarehouse(wh)"
                                         class="w-full text-left px-3 py-2 hover:bg-amber-50 transition-colors cursor-pointer"
                                         :class="String(selectedWarehouseId) === String(wh.id) ? 'bg-amber-50/70' : ''">
                                     <span class="font-bold text-slate-900 block text-xs truncate" x-text="wh.name"></span>
-                                    <span class="font-mono text-[10px] text-slate-500" x-text="`[${wh.type}] ${wh.tap_name || ''}`"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="'[' + (wh.type || '-') + '] ' + (wh.tap_name || '')"></span>
                                 </button>
                             </template>
                             <div x-show="filteredWarehouseOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
@@ -1157,12 +1178,13 @@
                 availableIccids: @json($availableIccids),
 
                 get filteredCustomerOptions() {
-                    const q = (this.customerSearchText || '').trim().toLowerCase();
-                    if (!q) return this.customersList.slice(0, 80);
-                    return this.customersList.filter(c =>
-                        (c.name && c.name.toLowerCase().includes(q)) ||
-                        (c.code && c.code.toLowerCase().includes(q)) ||
-                        (c.type && c.type.toLowerCase().includes(q))
+                    const list = Array.isArray(this.customersList) ? this.customersList : Object.values(this.customersList || {});
+                    const q = String(this.customerSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(c =>
+                        String(c.name || '').toLowerCase().includes(q) ||
+                        String(c.code || '').toLowerCase().includes(q) ||
+                        String(c.type || '').toLowerCase().includes(q)
                     ).slice(0, 80);
                 },
 
@@ -1177,16 +1199,24 @@
                     this.selectedCustomerId = '';
                     this.customerSearchText = '';
                     this.creditInfo = null;
-                    this.customerDropdownOpen = false;
+                    this.customerDropdownOpen = true;
                 },
 
                 get filteredSalesOptions() {
-                    const q = (this.salesSearchText || '').trim().toLowerCase();
-                    if (!q) return this.salesList.slice(0, 80);
-                    return this.salesList.filter(s =>
-                        (s.name && s.name.toLowerCase().includes(q)) ||
-                        (s.code && s.code.toLowerCase().includes(q)) ||
-                        (s.warehouse_name && s.warehouse_name.toLowerCase().includes(q))
+                    const raw = Array.isArray(this.salesList) ? this.salesList : Object.values(this.salesList || {});
+                    // Deduplikasi berdasarkan sales.id agar tidak bentrok jika sales punya >1 gudang aktif
+                    const seen = new Set();
+                    const list = raw.filter(s => {
+                        if (!s || seen.has(s.id)) return false;
+                        seen.add(s.id);
+                        return true;
+                    });
+                    const q = String(this.salesSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(s =>
+                        String(s.name || '').toLowerCase().includes(q) ||
+                        String(s.code || '').toLowerCase().includes(q) ||
+                        String(s.warehouse_name || '').toLowerCase().includes(q)
                     ).slice(0, 80);
                 },
 
@@ -1200,16 +1230,17 @@
                 clearSales() {
                     this.selectedSalesId = '';
                     this.salesSearchText = '';
-                    this.salesDropdownOpen = false;
+                    this.salesDropdownOpen = true;
                 },
 
                 get filteredWarehouseOptions() {
-                    const q = (this.warehouseSearchText || '').trim().toLowerCase();
-                    if (!q) return this.warehouses.slice(0, 80);
-                    return this.warehouses.filter(w =>
-                        (w.name && w.name.toLowerCase().includes(q)) ||
-                        (w.type && w.type.toLowerCase().includes(q)) ||
-                        (w.tap_name && w.tap_name.toLowerCase().includes(q))
+                    const list = Array.isArray(this.warehouses) ? this.warehouses : Object.values(this.warehouses || {});
+                    const q = String(this.warehouseSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(w =>
+                        String(w.name || '').toLowerCase().includes(q) ||
+                        String(w.type || '').toLowerCase().includes(q) ||
+                        String(w.tap_name || '').toLowerCase().includes(q)
                     ).slice(0, 80);
                 },
 
@@ -1223,7 +1254,7 @@
                 clearWarehouse() {
                     this.selectedWarehouseId = '';
                     this.warehouseSearchText = '';
-                    this.warehouseDropdownOpen = false;
+                    this.warehouseDropdownOpen = true;
                     this.onWarehouseChange();
                 },
 
