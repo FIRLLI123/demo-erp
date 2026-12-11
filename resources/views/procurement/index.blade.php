@@ -63,13 +63,49 @@
 
                 <!-- Header Info -->
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-                    <div>
+                    <!-- Searchable TAP Pemesan -->
+                    <div class="relative" @click.outside="tapDropdownOpen = false">
                         <label class="block text-xs font-bold text-slate-700 mb-1">TAP Pemesan <span class="text-rose-500">*</span></label>
-                        <select name="tap_id" x-model="formTapId" required class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
-                            @foreach($taps as $tap)
-                                <option value="{{ $tap->id }}">{{ $tap->name }}</option>
-                            @endforeach
-                        </select>
+                        <input type="hidden" name="tap_id" :value="formTapId" required>
+                        <div class="relative flex items-center">
+                            <input type="text"
+                                   x-model="tapSearchText"
+                                   @focus="tapDropdownOpen = true"
+                                   @click="tapDropdownOpen = true"
+                                   @input="tapDropdownOpen = true; if (!tapSearchText) { formTapId = ''; }"
+                                   placeholder="Ketik nama / kode TAP..."
+                                   autocomplete="off"
+                                   class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                            <button type="button"
+                                    x-show="formTapId || tapSearchText"
+                                    @click="clearFormTap()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Hapus pilihan TAP">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button"
+                                    x-show="!formTapId && !tapSearchText"
+                                    @click="tapDropdownOpen = !tapDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="tapDropdownOpen"
+                             x-cloak
+                             class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                            <template x-for="(t, tIdx) in filteredFormTaps" :key="'po-tap-' + t.id + '-' + tIdx">
+                                <button type="button"
+                                        @click="selectFormTap(t)"
+                                        class="w-full text-left px-3 py-2 hover:bg-emerald-50 transition-colors cursor-pointer"
+                                        :class="String(formTapId) === String(t.id) ? 'bg-emerald-50/70' : ''">
+                                    <span class="font-bold text-slate-900 block text-xs truncate" x-text="t.name"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="(t.code || '-') + (t.main_warehouse_name ? ' • ' + t.main_warehouse_name : '')"></span>
+                                </button>
+                            </template>
+                            <div x-show="filteredFormTaps.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
+                                TAP tidak ditemukan.
+                            </div>
+                        </div>
                         <p class="text-[10px] text-emerald-700 font-semibold mt-1 flex items-center gap-1" x-show="selectedTapMainWh">
                             <i data-lucide="warehouse" class="w-3 h-3"></i>
                             <span>Tujuan Default GR: <strong x-text="selectedTapMainWh"></strong></span>
@@ -1142,6 +1178,8 @@
 
                 // Form Create PO
                 formTapId: '{{ $taps->first()->id ?? '' }}',
+                tapSearchText: @json($taps->first()->name ?? ''),
+                tapDropdownOpen: false,
                 items: [
                     { product_id: '', searchText: '', dropdownOpen: false, tracking_method: 'QUANTITY', cost_price: 0, quantity: 100 }
                 ],
@@ -1171,6 +1209,29 @@
                 get selectedTapMainWh() {
                     const t = this.allTaps.find(x => String(x.id) === String(this.formTapId));
                     return t ? t.main_warehouse_name : '';
+                },
+
+                get filteredFormTaps() {
+                    const list = Array.isArray(this.allTaps) ? this.allTaps : Object.values(this.allTaps || {});
+                    const q = String(this.tapSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(t =>
+                        String(t.name || '').toLowerCase().includes(q) ||
+                        String(t.code || '').toLowerCase().includes(q) ||
+                        String(t.main_warehouse_name || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectFormTap(t) {
+                    this.formTapId = String(t.id);
+                    this.tapSearchText = t.name || '';
+                    this.tapDropdownOpen = false;
+                },
+
+                clearFormTap() {
+                    this.formTapId = '';
+                    this.tapSearchText = '';
+                    this.tapDropdownOpen = true;
                 },
 
                 get totalQty() {

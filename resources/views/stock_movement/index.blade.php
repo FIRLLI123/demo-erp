@@ -158,20 +158,51 @@
 
                 <!-- Header Info (Rute & Tanggal) -->
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-                    <div>
+                    <!-- 1. Searchable Gudang Asal (Source) -->
+                    <div class="relative" @click.outside="sourceWhDropdownOpen = false">
                         <label class="block text-xs font-bold text-slate-700 mb-1">
                             Gudang Asal (Source) <span class="text-rose-500">*</span>
                         </label>
-                        <select name="source_warehouse_id" 
-                                x-model="sourceWhId" 
-                                @change="onSourceWarehouseChange()"
-                                required 
-                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 cursor-pointer shadow-2xs">
-                            <option value="">-- Pilih Gudang Asal --</option>
-                            <template x-for="wh in allWarehouses" :key="wh.id">
-                                <option :value="wh.id" x-text="`[${wh.type}] ${wh.name} (${wh.tap_name} - ${wh.cluster_name || ''})`"></option>
+                        <input type="hidden" name="source_warehouse_id" :value="sourceWhId" required>
+                        <div class="relative flex items-center">
+                            <input type="text"
+                                   x-model="sourceWhSearchText"
+                                   @focus="sourceWhDropdownOpen = true"
+                                   @click="sourceWhDropdownOpen = true"
+                                   @input="sourceWhDropdownOpen = true; if (!sourceWhSearchText) { sourceWhId = ''; onSourceWarehouseChange(); }"
+                                   placeholder="Ketik nama / tipe gudang asal..."
+                                   autocomplete="off"
+                                   class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 shadow-2xs">
+                            <button type="button"
+                                    x-show="sourceWhId || sourceWhSearchText"
+                                    @click="clearSourceWh()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Hapus pilihan gudang asal">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button"
+                                    x-show="!sourceWhId && !sourceWhSearchText"
+                                    @click="sourceWhDropdownOpen = !sourceWhDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="sourceWhDropdownOpen"
+                             x-cloak
+                             class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                            <template x-for="(wh, wIdx) in filteredSourceWarehouses" :key="'sm-src-' + wh.id + '-' + wIdx">
+                                <button type="button"
+                                        @click="selectSourceWh(wh)"
+                                        class="w-full text-left px-3 py-2 hover:bg-cyan-50 transition-colors cursor-pointer"
+                                        :class="String(sourceWhId) === String(wh.id) ? 'bg-cyan-50/70' : ''">
+                                    <span class="font-bold text-slate-900 block text-xs truncate" x-text="wh.name"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="'[' + (wh.type || '-') + '] ' + (wh.tap_name || '') + (wh.cluster_name ? ' - ' + wh.cluster_name : '')"></span>
+                                </button>
                             </template>
-                        </select>
+                            <div x-show="filteredSourceWarehouses.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
+                                Gudang asal tidak ditemukan.
+                            </div>
+                        </div>
                         <template x-if="sourceWhClusterName">
                             <span class="text-[10px] text-cyan-700 font-bold mt-1 block">
                                 Wilayah Cluster: <span x-text="sourceWhClusterName"></span> (<span x-text="sourceWhAreaName"></span>)
@@ -179,25 +210,52 @@
                         </template>
                     </div>
 
-                    <div>
+                    <!-- 2. Searchable Gudang Tujuan (Destination) -->
+                    <div class="relative" @click.outside="destWhDropdownOpen = false">
                         <label class="block text-xs font-bold text-slate-700 mb-1">
                             Gudang Tujuan (Destination) <span class="text-rose-500">*</span>
                         </label>
-                        <select name="destination_warehouse_id" 
-                                x-model="destWhId" 
-                                required 
-                                :disabled="!sourceWhId"
-                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 cursor-pointer shadow-2xs disabled:bg-slate-100 disabled:text-slate-400">
-                            <option value="" x-text="sourceWhId ? '-- Pilih Gudang Tujuan (1 Area yang Sama) --' : '-- Pilih Gudang Asal Dulu --'"></option>
-                            <template x-for="wh in availableDestinationWarehouses" :key="wh.id">
-                                <option :value="wh.id" :disabled="wh.id == sourceWhId" x-text="`[${wh.type}] ${wh.name} (${wh.tap_name} - ${wh.cluster_name})`"></option>
+                        <input type="hidden" name="destination_warehouse_id" :value="destWhId" required>
+                        <div class="relative flex items-center">
+                            <input type="text"
+                                   x-model="destWhSearchText"
+                                   @focus="if (sourceWhId) destWhDropdownOpen = true"
+                                   @click="if (sourceWhId) destWhDropdownOpen = true"
+                                   @input="destWhDropdownOpen = true; if (!destWhSearchText) { destWhId = ''; }"
+                                   :disabled="!sourceWhId"
+                                   :placeholder="sourceWhId ? 'Ketik nama / tipe gudang tujuan...' : 'Pilih Gudang Asal Dulu...'"
+                                   autocomplete="off"
+                                   class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 shadow-2xs disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed">
+                            <button type="button"
+                                    x-show="(destWhId || destWhSearchText) && sourceWhId"
+                                    @click="clearDestWh()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Hapus pilihan gudang tujuan">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button"
+                                    x-show="!destWhId && !destWhSearchText && sourceWhId"
+                                    @click="destWhDropdownOpen = !destWhDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="destWhDropdownOpen && sourceWhId"
+                             x-cloak
+                             class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                            <template x-for="(wh, wIdx) in filteredDestWarehouses" :key="'sm-dst-' + wh.id + '-' + wIdx">
+                                <button type="button"
+                                        @click="selectDestWh(wh)"
+                                        class="w-full text-left px-3 py-2 hover:bg-cyan-50 transition-colors cursor-pointer"
+                                        :class="String(destWhId) === String(wh.id) ? 'bg-cyan-50/70' : ''">
+                                    <span class="font-bold text-slate-900 block text-xs truncate" x-text="wh.name"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="'[' + (wh.type || '-') + '] ' + (wh.tap_name || '') + (wh.cluster_name ? ' - ' + wh.cluster_name : '')"></span>
+                                </button>
                             </template>
-                        </select>
-                        <template x-if="sourceWhId">
-                            <!-- <span class="text-[10px] text-slate-500 font-medium mt-1 block">
-                                Menampilkan <strong class="text-slate-800" x-text="availableDestinationWarehouses.length"></strong> gudang tujuan dalam Area <strong class="text-cyan-800" x-text="sourceWhAreaName"></strong> (termasuk seluruh Cluster)
-                            </span> -->
-                        </template>
+                            <div x-show="filteredDestWarehouses.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
+                                Gudang tujuan tidak ditemukan.
+                            </div>
+                        </div>
                     </div>
 
                     <div>
@@ -949,6 +1007,10 @@
                 selectedSm: null,
                 sourceWhId: '',
                 destWhId: '',
+                sourceWhSearchText: '',
+                sourceWhDropdownOpen: false,
+                destWhSearchText: '',
+                destWhDropdownOpen: false,
 
                 // Master Data
                 allWarehouses: @json($warehouses ?? []),
@@ -1264,6 +1326,56 @@
                     }
                 },
 
+                get filteredSourceWarehouses() {
+                    const list = Array.isArray(this.allWarehouses) ? this.allWarehouses : Object.values(this.allWarehouses || {});
+                    const q = String(this.sourceWhSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(w =>
+                        String(w.name || '').toLowerCase().includes(q) ||
+                        String(w.type || '').toLowerCase().includes(q) ||
+                        String(w.tap_name || '').toLowerCase().includes(q) ||
+                        String(w.cluster_name || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectSourceWh(wh) {
+                    this.sourceWhId = String(wh.id);
+                    this.sourceWhSearchText = `[${wh.type}] ${wh.name}`;
+                    this.sourceWhDropdownOpen = false;
+                    this.onSourceWarehouseChange();
+                },
+
+                clearSourceWh() {
+                    this.sourceWhId = '';
+                    this.sourceWhSearchText = '';
+                    this.sourceWhDropdownOpen = true;
+                    this.onSourceWarehouseChange();
+                },
+
+                get filteredDestWarehouses() {
+                    const list = this.availableDestinationWarehouses;
+                    const q = String(this.destWhSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(w =>
+                        String(w.name || '').toLowerCase().includes(q) ||
+                        String(w.type || '').toLowerCase().includes(q) ||
+                        String(w.tap_name || '').toLowerCase().includes(q) ||
+                        String(w.cluster_name || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectDestWh(wh) {
+                    this.destWhId = String(wh.id);
+                    this.destWhSearchText = `[${wh.type}] ${wh.name}`;
+                    this.destWhDropdownOpen = false;
+                },
+
+                clearDestWh() {
+                    this.destWhId = '';
+                    this.destWhSearchText = '';
+                    this.destWhDropdownOpen = true;
+                },
+
                 onSourceWarehouseChange() {
                     const self = this;
                     // Reset tujuan jika tidak satu area dengan sumber yang baru dipilih
@@ -1272,9 +1384,11 @@
                         const dstWh = this.destinationWarehouses.find(w => w.id == self.destWhId);
                         if (!srcWh || !dstWh || srcWh.area_id !== dstWh.area_id || self.sourceWhId == self.destWhId) {
                             this.destWhId = '';
+                            this.destWhSearchText = '';
                         }
                     } else {
                         this.destWhId = '';
+                        this.destWhSearchText = '';
                     }
 
                     this.items.forEach(function(row) {

@@ -252,14 +252,55 @@
                         <!-- Form Body -->
                         <div class="p-6 space-y-4 text-xs">
                             <!-- 1. Pilihan Gudang -->
+                            <!-- 1. Pilihan Gudang (Searchable) -->
                             <div>
                                 <label class="block font-bold text-slate-700 mb-1">Gudang <span class="text-rose-500">*</span></label>
-                                <select name="warehouse_id" x-model="formWarehouse" @change="updateCurrentStock()" required class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
-                                    <option value="">-- Pilih Gudang Fisik --</option>
-                                    @foreach ($warehouses as $wh)
-                                        <option value="{{ $wh->id }}">{{ $wh->name }} ({{ $wh->type }})</option>
-                                    @endforeach
-                                </select>
+                                <input type="hidden" name="warehouse_id" :value="formWarehouse" required>
+                                <div class="relative" @click.outside="whDropdownOpen = false">
+                                    <div class="relative flex items-center">
+                                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                        <input type="text"
+                                               x-model="whSearchText"
+                                               @focus="whDropdownOpen = true"
+                                               @click="whDropdownOpen = true"
+                                               @input="whDropdownOpen = true; if (!whSearchText) { formWarehouse = ''; currentStock = 0; }"
+                                               placeholder="Ketik cari nama / tipe gudang..."
+                                               autocomplete="off"
+                                               class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl pl-8 pr-8 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
+                                        <button type="button"
+                                                x-show="formWarehouse || whSearchText"
+                                                x-cloak
+                                                @click="clearWarehouse()"
+                                                class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                title="Ganti gudang">
+                                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                        <button type="button"
+                                                x-show="!formWarehouse && !whSearchText"
+                                                @click="whDropdownOpen = !whDropdownOpen"
+                                                class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
+                                    <div x-show="whDropdownOpen"
+                                         x-cloak
+                                         class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                        <template x-for="(wh, wIdx) in filteredWarehouseOptions" :key="'adj-wh-' + wh.id + '-' + wIdx">
+                                            <button type="button"
+                                                    @click="selectWarehouse(wh)"
+                                                    :class="String(formWarehouse) === String(wh.id) ? 'bg-purple-50' : 'hover:bg-slate-50'"
+                                                    class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                                <span class="text-xs font-bold text-slate-900 truncate" x-text="wh.name"></span>
+                                                <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-600" x-text="wh.type"></span>
+                                            </button>
+                                        </template>
+                                        <template x-if="filteredWarehouseOptions.length === 0">
+                                            <div class="px-3 py-4 text-center text-xs text-slate-400 italic">
+                                                Gudang tidak ditemukan.
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
                             </div>
 
                             <!-- 2. Pilihan Produk (Searchable seperti PO & SM) -->
@@ -380,8 +421,8 @@
                                 Batal
                             </button>
                             <button type="submit" 
-                                    :disabled="isSubmitting || !formProduct || (formType === 'MINUS' && formQty > currentStock)"
-                                    :class="(isSubmitting || !formProduct || (formType === 'MINUS' && formQty > currentStock)) ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-slate-900 hover:bg-slate-800'"
+                                    :disabled="isSubmitting || !formWarehouse || !formProduct || (formType === 'MINUS' && formQty > currentStock)"
+                                    :class="(isSubmitting || !formWarehouse || !formProduct || (formType === 'MINUS' && formQty > currentStock)) ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-slate-900 hover:bg-slate-800'"
                                     class="px-5 py-2 rounded-xl text-xs font-bold text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
                                 <i x-show="!isSubmitting" data-lucide="check" class="w-4 h-4 text-emerald-400"></i>
                                 <span x-show="isSubmitting" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
@@ -407,15 +448,42 @@
                 adjustments: @json($adjustments),
                 balances: @json($balances),
                 allProducts: @json($products),
+                allWarehouses: @json($warehouses),
 
                 // Form states
                 formWarehouse: '',
+                whSearchText: '',
+                whDropdownOpen: false,
                 formProduct: '',
                 productSearchText: '',
                 productDropdownOpen: false,
                 formType: 'PLUS',
                 formQty: 1,
                 currentStock: 0,
+
+                get filteredWarehouseOptions() {
+                    const list = Array.isArray(this.allWarehouses) ? this.allWarehouses : Object.values(this.allWarehouses || {});
+                    const q = String(this.whSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(w =>
+                        String(w.name || '').toLowerCase().includes(q) ||
+                        String(w.type || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectWarehouse(wh) {
+                    this.formWarehouse = String(wh.id);
+                    this.whSearchText = wh.name + ' (' + wh.type + ')';
+                    this.whDropdownOpen = false;
+                    this.updateCurrentStock();
+                },
+
+                clearWarehouse() {
+                    this.formWarehouse = '';
+                    this.whSearchText = '';
+                    this.currentStock = 0;
+                    this.whDropdownOpen = true;
+                },
 
                 get filteredProductOptions() {
                     const q = (this.productSearchText || '').trim().toLowerCase();
