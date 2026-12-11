@@ -154,7 +154,7 @@
                         <input type="checkbox" name="remember" class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500/20 cursor-pointer">
                         <span class="text-slate-600 font-medium">Ingat saya</span>
                     </label>
-                    <span class="text-slate-400 font-mono text-[11px]">Pass: password123</span>
+                    <!-- <span class="text-slate-400 font-mono text-[11px]">Pass: password123</span> -->
                 </div>
 
                 <!-- Submit Button -->
