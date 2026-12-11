@@ -59,54 +59,120 @@
 
                 <!-- Header Info -->
                 <div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-3">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Outlet / Customer</label>
-                        <select name="customer_id" 
-                                x-model="selectedCustomerId" 
-                                @change="onCustomerChange()"
-                                required 
-                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
-                            <option value="">-- Pilih Customer --</option>
-                            @foreach($customers as $c)
-                                <option value="{{ $c->id }}">
-                                    [{{ $c->code }}] {{ $c->name }} ({{ $c->type }})
-                                </option>
-                            @endforeach
-                        </select>
+                    <!-- 1. Searchable Outlet / Customer -->
+                    <div class="relative" @click.outside="customerDropdownOpen = false">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Outlet / Customer <span class="text-rose-500">*</span></label>
+                        <input type="hidden" name="customer_id" :value="selectedCustomerId" required>
+                        <div class="relative flex items-center">
+                            <input type="text"
+                                   x-model="customerSearchText"
+                                   @focus="customerDropdownOpen = true"
+                                   @input="customerDropdownOpen = true; if (!customerSearchText) clearCustomer()"
+                                   placeholder="Ketik nama / kode customer..."
+                                   autocomplete="off"
+                                   class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500">
+                            <button type="button"
+                                    x-show="selectedCustomerId || customerSearchText"
+                                    @click="clearCustomer()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Hapus pilihan customer">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="customerDropdownOpen"
+                             x-cloak
+                             class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                            <template x-for="c in filteredCustomerOptions" :key="c.id">
+                                <button type="button"
+                                        @click="selectCustomer(c)"
+                                        class="w-full text-left px-3 py-2 hover:bg-amber-50 transition-colors cursor-pointer"
+                                        :class="String(selectedCustomerId) === String(c.id) ? 'bg-amber-50/70' : ''">
+                                    <span class="font-bold text-slate-900 block text-xs truncate" x-text="c.name"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="`${c.code || '-'} • ${c.type || 'RETAIL'}`"></span>
+                                </button>
+                            </template>
+                            <div x-show="filteredCustomerOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
+                                Customer tidak ditemukan.
+                            </div>
+                        </div>
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Sales Kanvaser / PIC</label>
-                        <select name="sales_id" 
-                                x-model="selectedSalesId"
-                                @change="onSalesChange()"
-                                required 
-                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
-                            <option value="">-- Pilih Sales --</option>
-                            @foreach($salesList as $s)
-                                <option value="{{ $s->id }}" 
-                                        data-wh-id="{{ $s->warehouse_id }}" 
-                                        data-wh-name="{{ $s->warehouse_name }}">
-                                    [{{ $s->code }}] {{ $s->name }}
-                                </option>
-                            @endforeach
-                        </select>
+                    <!-- 2. Searchable Sales Kanvaser / PIC -->
+                    <div class="relative" @click.outside="salesDropdownOpen = false">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Sales Kanvaser / PIC <span class="text-rose-500">*</span></label>
+                        <input type="hidden" name="sales_id" :value="selectedSalesId" required>
+                        <div class="relative flex items-center">
+                            <input type="text"
+                                   x-model="salesSearchText"
+                                   @focus="salesDropdownOpen = true"
+                                   @input="salesDropdownOpen = true; if (!salesSearchText) clearSales()"
+                                   placeholder="Ketik nama / kode sales..."
+                                   autocomplete="off"
+                                   class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500">
+                            <button type="button"
+                                    x-show="selectedSalesId || salesSearchText"
+                                    @click="clearSales()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Hapus pilihan sales">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="salesDropdownOpen"
+                             x-cloak
+                             class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                            <template x-for="s in filteredSalesOptions" :key="s.id">
+                                <button type="button"
+                                        @click="selectSales(s)"
+                                        class="w-full text-left px-3 py-2 hover:bg-amber-50 transition-colors cursor-pointer"
+                                        :class="String(selectedSalesId) === String(s.id) ? 'bg-amber-50/70' : ''">
+                                    <span class="font-bold text-slate-900 block text-xs truncate" x-text="s.name"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="`${s.code || '-'}${s.warehouse_name ? ' • ' + s.warehouse_name : ''}`"></span>
+                                </button>
+                            </template>
+                            <div x-show="filteredSalesOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
+                                Sales tidak ditemukan.
+                            </div>
+                        </div>
                     </div>
 
-                    <div>
+                    <!-- 3. Searchable Gudang Sumber Stok -->
+                    <div class="relative" @click.outside="warehouseDropdownOpen = false">
                         <label class="block text-xs font-bold text-slate-700 mb-1">
                             Gudang Sumber Stok <span class="text-rose-500">*</span>
                         </label>
-                        <select name="warehouse_id" 
-                                x-model="selectedWarehouseId"
-                                @change="onWarehouseChange()"
-                                required
-                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 cursor-pointer shadow-2xs">
-                            <option value="">-- Pilih Gudang Sumber --</option>
-                            <template x-for="wh in warehouses" :key="wh.id">
-                                <option :value="wh.id" x-text="`[${wh.type}] ${wh.name} (${wh.tap_name || ''})`"></option>
+                        <input type="hidden" name="warehouse_id" :value="selectedWarehouseId" required>
+                        <div class="relative flex items-center">
+                            <input type="text"
+                                   x-model="warehouseSearchText"
+                                   @focus="warehouseDropdownOpen = true"
+                                   @input="warehouseDropdownOpen = true; if (!warehouseSearchText) clearWarehouse()"
+                                   placeholder="Ketik nama / tipe gudang..."
+                                   autocomplete="off"
+                                   class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 shadow-2xs">
+                            <button type="button"
+                                    x-show="selectedWarehouseId || warehouseSearchText"
+                                    @click="clearWarehouse()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Hapus pilihan gudang">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="warehouseDropdownOpen"
+                             x-cloak
+                             class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                            <template x-for="wh in filteredWarehouseOptions" :key="wh.id">
+                                <button type="button"
+                                        @click="selectWarehouse(wh)"
+                                        class="w-full text-left px-3 py-2 hover:bg-amber-50 transition-colors cursor-pointer"
+                                        :class="String(selectedWarehouseId) === String(wh.id) ? 'bg-amber-50/70' : ''">
+                                    <span class="font-bold text-slate-900 block text-xs truncate" x-text="wh.name"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="`[${wh.type}] ${wh.tap_name || ''}`"></span>
+                                </button>
                             </template>
-                        </select>
+                            <div x-show="filteredWarehouseOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
+                                Gudang tidak ditemukan.
+                            </div>
+                        </div>
                         <template x-if="selectedWarehouseInfo">
                             <span class="text-[10px] text-amber-700 font-bold mt-1 block truncate" x-text="selectedWarehouseInfo"></span>
                         </template>
@@ -1041,6 +1107,14 @@
                 selectedCustomerId: '',
                 creditInfo: null,
 
+                // Searchable Combobox State (Customer, Sales, Gudang Sumber)
+                customerSearchText: '',
+                customerDropdownOpen: false,
+                salesSearchText: '',
+                salesDropdownOpen: false,
+                warehouseSearchText: '',
+                warehouseDropdownOpen: false,
+
                 // Data Records
                 allOrders: rawOrders,
                 allClusters: @json($clusters ?? []),
@@ -1075,11 +1149,83 @@
                     }
                 ],
 
+                customersList: @json($customers),
                 salesList: @json($salesList),
                 warehouses: @json($warehouses ?? []),
                 products: @json($products),
                 stockBalances: @json($stockBalances),
                 availableIccids: @json($availableIccids),
+
+                get filteredCustomerOptions() {
+                    const q = (this.customerSearchText || '').trim().toLowerCase();
+                    if (!q) return this.customersList.slice(0, 80);
+                    return this.customersList.filter(c =>
+                        (c.name && c.name.toLowerCase().includes(q)) ||
+                        (c.code && c.code.toLowerCase().includes(q)) ||
+                        (c.type && c.type.toLowerCase().includes(q))
+                    ).slice(0, 80);
+                },
+
+                selectCustomer(c) {
+                    this.selectedCustomerId = c.id;
+                    this.customerSearchText = `[${c.code || '-'}] ${c.name}`;
+                    this.customerDropdownOpen = false;
+                    this.onCustomerChange();
+                },
+
+                clearCustomer() {
+                    this.selectedCustomerId = '';
+                    this.customerSearchText = '';
+                    this.creditInfo = null;
+                    this.customerDropdownOpen = false;
+                },
+
+                get filteredSalesOptions() {
+                    const q = (this.salesSearchText || '').trim().toLowerCase();
+                    if (!q) return this.salesList.slice(0, 80);
+                    return this.salesList.filter(s =>
+                        (s.name && s.name.toLowerCase().includes(q)) ||
+                        (s.code && s.code.toLowerCase().includes(q)) ||
+                        (s.warehouse_name && s.warehouse_name.toLowerCase().includes(q))
+                    ).slice(0, 80);
+                },
+
+                selectSales(s) {
+                    this.selectedSalesId = s.id;
+                    this.salesSearchText = `[${s.code || '-'}] ${s.name}`;
+                    this.salesDropdownOpen = false;
+                    this.onSalesChange();
+                },
+
+                clearSales() {
+                    this.selectedSalesId = '';
+                    this.salesSearchText = '';
+                    this.salesDropdownOpen = false;
+                },
+
+                get filteredWarehouseOptions() {
+                    const q = (this.warehouseSearchText || '').trim().toLowerCase();
+                    if (!q) return this.warehouses.slice(0, 80);
+                    return this.warehouses.filter(w =>
+                        (w.name && w.name.toLowerCase().includes(q)) ||
+                        (w.type && w.type.toLowerCase().includes(q)) ||
+                        (w.tap_name && w.tap_name.toLowerCase().includes(q))
+                    ).slice(0, 80);
+                },
+
+                selectWarehouse(wh) {
+                    this.selectedWarehouseId = wh.id;
+                    this.warehouseSearchText = `[${wh.type}] ${wh.name}`;
+                    this.warehouseDropdownOpen = false;
+                    this.onWarehouseChange();
+                },
+
+                clearWarehouse() {
+                    this.selectedWarehouseId = '';
+                    this.warehouseSearchText = '';
+                    this.warehouseDropdownOpen = false;
+                    this.onWarehouseChange();
+                },
 
                 get voidCount() {
                     return this.allOrders.filter(so => so.status === 'VOID').length;
@@ -1398,9 +1544,10 @@
                     if (this.selectedSalesId && !this.selectedWarehouseId) {
                         const sales = this.salesList.find(s => s.id == this.selectedSalesId);
                         if (sales && sales.warehouse_id) {
-                            const whExists = this.warehouses.some(w => w.id == sales.warehouse_id);
-                            if (whExists) {
-                                this.selectedWarehouseId = sales.warehouse_id;
+                            const matchedWh = this.warehouses.find(w => w.id == sales.warehouse_id);
+                            if (matchedWh) {
+                                this.selectedWarehouseId = matchedWh.id;
+                                this.warehouseSearchText = `[${matchedWh.type}] ${matchedWh.name}`;
                                 this.onWarehouseChange();
                             }
                         }
