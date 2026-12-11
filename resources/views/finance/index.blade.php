@@ -352,40 +352,105 @@
                 <!-- Grid Baris 1: Filter TAP & Sales + Info Transaksi -->
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
                     
-                    <!-- 1. Pilih TAP (Sesuai Hak Akses User) -->
-                    <div>
+                    <!-- 1. Searchable Pilih TAP (Sesuai Hak Akses User) -->
+                    <div class="relative" @click.outside="tapDropdownOpen = false">
                         <label class="block text-xs font-bold text-slate-700 mb-1">
                             Pilih TAP <span class="text-rose-500">*</span>
                         </label>
-                        <select name="tap_id" 
-                                x-model="selectedTapId" 
-                                @change="onTapChange()"
-                                :disabled="ttkCategory === 'DEPOSIT' && !ttkDepositType"
-                                required 
-                                class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed">
-                            <option value="" x-text="(ttkCategory === 'DEPOSIT' && !ttkDepositType) ? '-- Pilih LA / FINPAY Dulu --' : '-- Pilih TAP Wewenang --'"></option>
-                            <template x-for="t in accessibleTaps" :key="t.id">
-                                <option :value="t.id" x-text="`[${t.code || '-'}] ${t.name} (${t.cluster_name || 'Cluster'})`"></option>
+                        <input type="hidden" name="tap_id" :value="selectedTapId" required>
+                        <div class="relative flex items-center">
+                            <input type="text"
+                                   x-model="tapSearchText"
+                                   @focus="if (!(ttkCategory === 'DEPOSIT' && !ttkDepositType)) tapDropdownOpen = true"
+                                   @click="if (!(ttkCategory === 'DEPOSIT' && !ttkDepositType)) tapDropdownOpen = true"
+                                   @input="tapDropdownOpen = true; if (!tapSearchText) { selectedTapId = ''; onTapChange(); }"
+                                   :disabled="ttkCategory === 'DEPOSIT' && !ttkDepositType"
+                                   :placeholder="(ttkCategory === 'DEPOSIT' && !ttkDepositType) ? 'Pilih LA / FINPAY Dulu...' : 'Ketik nama / kode TAP...'"
+                                   autocomplete="off"
+                                   class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed">
+                            <button type="button"
+                                    x-show="(selectedTapId || tapSearchText) && !(ttkCategory === 'DEPOSIT' && !ttkDepositType)"
+                                    @click="clearTtkTap()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Hapus pilihan TAP">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button"
+                                    x-show="!selectedTapId && !tapSearchText && !(ttkCategory === 'DEPOSIT' && !ttkDepositType)"
+                                    @click="tapDropdownOpen = !tapDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="tapDropdownOpen && !(ttkCategory === 'DEPOSIT' && !ttkDepositType)"
+                             x-cloak
+                             class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                            <template x-for="(t, tIdx) in filteredTapOptions" :key="'ttk-tap-' + t.id + '-' + tIdx">
+                                <button type="button"
+                                        @click="selectTtkTap(t)"
+                                        class="w-full text-left px-3 py-2 hover:bg-emerald-50 transition-colors cursor-pointer"
+                                        :class="String(selectedTapId) === String(t.id) ? 'bg-emerald-50/70' : ''">
+                                    <span class="font-bold text-slate-900 block text-xs truncate" x-text="t.name"></span>
+                                    <span class="font-mono text-[10px] text-slate-500" x-text="'[' + (t.code || '-') + '] ' + (t.cluster_name || 'Cluster')"></span>
+                                </button>
                             </template>
-                        </select>
+                            <div x-show="filteredTapOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
+                                TAP tidak ditemukan.
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- 2. Pilih Sales (Per Sales di TAP Terpilih) -->
-                    <div>
+                    <!-- 2. Searchable Pilih Sales (Per Sales di TAP Terpilih) -->
+                    <div class="relative" @click.outside="salesDropdownOpen = false">
                         <label class="block text-xs font-bold text-slate-700 mb-1">
                             Pilih Sales Penanggung Jawab <span class="text-rose-500">*</span>
                         </label>
-                        <select name="sales_id" 
-                                x-model="selectedSalesId" 
-                                @change="onSalesChange()"
-                                :disabled="!selectedTapId || (ttkCategory === 'DEPOSIT' && !ttkDepositType)"
-                                required 
-                                class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed">
-                            <option value="">-- Pilih Sales --</option>
-                            <template x-for="s in filteredSalesList" :key="s.id">
-                                <option :value="s.id" x-text="`[${s.code || '-'}] ${s.name} (${getSalesUnpaidCount(s.id)} Faktur)`"></option>
+                        <input type="hidden" name="sales_id" :value="selectedSalesId" required>
+                        <div class="relative flex items-center">
+                            <input type="text"
+                                   x-model="salesSearchText"
+                                   @focus="if (selectedTapId && !(ttkCategory === 'DEPOSIT' && !ttkDepositType)) salesDropdownOpen = true"
+                                   @click="if (selectedTapId && !(ttkCategory === 'DEPOSIT' && !ttkDepositType)) salesDropdownOpen = true"
+                                   @input="salesDropdownOpen = true; if (!salesSearchText) { selectedSalesId = ''; onSalesChange(); }"
+                                   :disabled="!selectedTapId || (ttkCategory === 'DEPOSIT' && !ttkDepositType)"
+                                   :placeholder="!selectedTapId ? 'Pilih TAP terlebih dahulu...' : 'Ketik nama / kode sales...'"
+                                   autocomplete="off"
+                                   class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed">
+                            <button type="button"
+                                    x-show="(selectedSalesId || salesSearchText) && selectedTapId"
+                                    @click="clearTtkSales()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Hapus pilihan sales">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button"
+                                    x-show="!selectedSalesId && !salesSearchText && selectedTapId"
+                                    @click="salesDropdownOpen = !salesDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="salesDropdownOpen && selectedTapId && !(ttkCategory === 'DEPOSIT' && !ttkDepositType)"
+                             x-cloak
+                             class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                            <template x-for="(s, sIdx) in filteredSalesSearchOptions" :key="'ttk-sls-' + s.id + '-' + sIdx">
+                                <button type="button"
+                                        @click="selectTtkSales(s)"
+                                        class="w-full text-left px-3 py-2 hover:bg-emerald-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                                        :class="String(selectedSalesId) === String(s.id) ? 'bg-emerald-50/70' : ''">
+                                    <div class="min-w-0">
+                                        <span class="font-bold text-slate-900 block text-xs truncate" x-text="s.name"></span>
+                                        <span class="font-mono text-[10px] text-slate-500" x-text="s.code || '-'"></span>
+                                    </div>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                                          :class="getSalesUnpaidCount(s.id) > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-400'"
+                                          x-text="getSalesUnpaidCount(s.id) + ' Faktur'"></span>
+                                </button>
                             </template>
-                        </select>
+                            <div x-show="filteredSalesSearchOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs">
+                                Sales tidak ditemukan di TAP ini.
+                            </div>
+                        </div>
                     </div>
 
                     <div>
@@ -414,11 +479,13 @@
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800" x-text="salesArList.length + ' Faktur Belum Lunas'"></span>
                         </div>
                         <div class="flex items-center gap-2">
-                            <button type="button" @click="selectAllAr()" class="px-2.5 py-1 text-[11px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-all cursor-pointer">
-                                Pilih Semua & Lunasi
+                            <button type="button" @click="selectAllAr()" class="px-3 py-1.5 text-[11px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-all cursor-pointer inline-flex items-center gap-1">
+                                <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+                                <span>Pilih Semua</span>
                             </button>
-                            <button type="button" @click="deselectAllAr()" class="px-2.5 py-1 text-[11px] font-bold bg-slate-50 text-slate-600 hover:bg-slate-100 rounded-lg border border-slate-200 transition-all cursor-pointer">
-                                Reset Pilihan
+                            <button type="button" @click="deselectAllAr()" class="px-3 py-1.5 text-[11px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg border border-rose-200 transition-all cursor-pointer inline-flex items-center gap-1">
+                                <i data-lucide="x-square" class="w-3.5 h-3.5"></i>
+                                <span>Hapus Semua</span>
                             </button>
                         </div>
                     </div>
@@ -427,7 +494,13 @@
                         <table class="w-full text-left text-xs">
                             <thead class="bg-slate-100/80 text-slate-600 font-bold border-b border-slate-200">
                                 <tr>
-                                    <th class="py-2.5 px-3 w-10 text-center">Pilih</th>
+                                    <th class="py-2.5 px-3 w-10 text-center">
+                                        <input type="checkbox"
+                                               :checked="isAllArSelected"
+                                               @change="toggleAllAr($event.target.checked)"
+                                               title="Pilih Semua / Hapus Semua"
+                                               class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer">
+                                    </th>
                                     <th class="py-2.5 px-3">No. Faktur AR</th>
                                     <th class="py-2.5 px-3">Outlet / RS / Digipos</th>
                                     <th class="py-2.5 px-3">Ref Dokumen &amp; Kategori</th>
@@ -1311,6 +1384,10 @@
                 // TTK Multi-AR Form State (Berdasarkan TAP & Sales)
                 selectedTapId: '',
                 selectedSalesId: '',
+                tapSearchText: '',
+                tapDropdownOpen: false,
+                salesSearchText: '',
+                salesDropdownOpen: false,
                 paymentMethod: 'CASH',
                 accessibleTaps: @json($accessibleTaps ?? []),
                 accessibleSales: @json($accessibleSales ?? []),
@@ -1538,9 +1615,64 @@
                     return cat === 'DEPOSIT' && (ar.deposit_type || '').toUpperCase() === this.ttkDepositType;
                 },
 
+                get filteredTapOptions() {
+                    const list = Array.isArray(this.accessibleTaps) ? this.accessibleTaps : Object.values(this.accessibleTaps || {});
+                    const q = String(this.tapSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(t =>
+                        String(t.name || '').toLowerCase().includes(q) ||
+                        String(t.code || '').toLowerCase().includes(q) ||
+                        String(t.cluster_name || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectTtkTap(t) {
+                    this.selectedTapId = t.id;
+                    this.tapSearchText = `[${t.code || '-'}] ${t.name}`;
+                    this.tapDropdownOpen = false;
+                    this.onTapChange();
+                },
+
+                clearTtkTap() {
+                    this.selectedTapId = '';
+                    this.tapSearchText = '';
+                    this.tapDropdownOpen = true;
+                    this.onTapChange();
+                },
+
                 get filteredSalesList() {
                     if (!this.selectedTapId) return [];
-                    return this.accessibleSales.filter(s => s.tap_id == this.selectedTapId);
+                    const raw = Array.isArray(this.accessibleSales) ? this.accessibleSales : Object.values(this.accessibleSales || {});
+                    const seen = new Set();
+                    return raw.filter(s => {
+                        if (!s || s.tap_id != this.selectedTapId || seen.has(s.id)) return false;
+                        seen.add(s.id);
+                        return true;
+                    });
+                },
+
+                get filteredSalesSearchOptions() {
+                    const list = this.filteredSalesList;
+                    const q = String(this.salesSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(s =>
+                        String(s.name || '').toLowerCase().includes(q) ||
+                        String(s.code || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectTtkSales(s) {
+                    this.selectedSalesId = s.id;
+                    this.salesSearchText = `[${s.code || '-'}] ${s.name}`;
+                    this.salesDropdownOpen = false;
+                    this.onSalesChange();
+                },
+
+                clearTtkSales() {
+                    this.selectedSalesId = '';
+                    this.salesSearchText = '';
+                    this.salesDropdownOpen = true;
+                    this.onSalesChange();
                 },
 
                 getSalesUnpaidCount(salesId) {
@@ -1551,6 +1683,8 @@
 
                 onTapChange() {
                     this.selectedSalesId = '';
+                    this.salesSearchText = '';
+                    this.salesDropdownOpen = false;
                     this.salesArList = [];
                     this.selectedAllocations = {};
                 },
@@ -1602,22 +1736,39 @@
                     }
                 },
 
+                get isAllArSelected() {
+                    if (!this.salesArList || this.salesArList.length === 0) return false;
+                    return this.salesArList.every(ar => Boolean(this.selectedAllocations[ar.id]?.selected));
+                },
+
+                toggleAllAr(checked) {
+                    if (checked) {
+                        this.selectAllAr();
+                    } else {
+                        this.deselectAllAr();
+                    }
+                },
+
                 selectAllAr() {
+                    const updated = { ...this.selectedAllocations };
                     this.salesArList.forEach(ar => {
-                        this.selectedAllocations[ar.id] = {
+                        updated[ar.id] = {
                             selected: true,
                             amount: parseFloat(ar.balance_amount) || 0
                         };
                     });
+                    this.selectedAllocations = updated;
                 },
 
                 deselectAllAr() {
+                    const updated = { ...this.selectedAllocations };
                     this.salesArList.forEach(ar => {
-                        this.selectedAllocations[ar.id] = {
+                        updated[ar.id] = {
                             selected: false,
                             amount: 0
                         };
                     });
+                    this.selectedAllocations = updated;
                 },
 
                 quickPaySingleAr(ar) {
@@ -1627,7 +1778,7 @@
                     this.ttkCategory = cat === 'DEPOSIT' ? 'DEPOSIT' : 'FISIK';
                     this.ttkDepositType = cat === 'DEPOSIT' ? (ar.deposit_type || 'LA') : '';
                     
-                    // Set TAP & Sales sesuai data AR
+                    // Set TAP & Sales sesuai data AR (sinkron dengan combobox search)
                     if (ar.sales_tap_id) {
                         this.selectedTapId = ar.sales_tap_id;
                     } else {
@@ -1637,8 +1788,15 @@
                         }
                     }
 
+                    const foundTap = this.accessibleTaps.find(t => t.id == this.selectedTapId);
+                    this.tapSearchText = foundTap ? `[${foundTap.code || '-'}] ${foundTap.name}` : '';
+                    this.tapDropdownOpen = false;
+
                     this.$nextTick(() => {
                         this.selectedSalesId = ar.sales_id;
+                        const foundSalesObj = this.accessibleSales.find(s => s.id == ar.sales_id);
+                        this.salesSearchText = foundSalesObj ? `[${foundSalesObj.code || '-'}] ${foundSalesObj.name}` : '';
+                        this.salesDropdownOpen = false;
                         this.onSalesChange();
 
                         this.$nextTick(() => {
