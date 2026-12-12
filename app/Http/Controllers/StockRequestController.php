@@ -90,6 +90,7 @@ class StockRequestController extends Controller
                 'sales_code' => (string) ($r->sales_code ?? '-'),
                 'dest_warehouse_name' => (string) ($r->dest_warehouse_name ?? '-'),
                 'source_warehouse_name' => $r->source_warehouse_name ? (string) $r->source_warehouse_name : null,
+                'tap_id' => $r->tap_id ? (int) $r->tap_id : null,
                 'tap_name' => (string) ($r->tap_name ?? '-'),
                 'cluster_name' => (string) ($r->cluster_name ?? '-'),
                 'cluster_area_id' => $r->cluster_area_id ? (int) $r->cluster_area_id : null,
@@ -203,8 +204,8 @@ class StockRequestController extends Controller
             return redirect()->back()->with('error', 'Gudang Tujuan (Gudang Sales) tidak ditemukan!');
         }
 
-        if ((int) $sourceWh->area_id !== (int) $destWh->area_id) {
-            return redirect()->back()->with('error', 'Gudang Sumber harus berada dalam Area wilayah yang sama dengan Gudang Sales tujuan!');
+        if ((int) $sourceWh->tap_id !== (int) $destWh->tap_id) {
+            return redirect()->back()->with('error', 'Gudang Sumber (MAIN / INVENTORY) wajib berasal dari TAP yang sama dengan Sales pemohon!');
         }
 
         $reqItems = DB::table('stock_request_items')

@@ -248,7 +248,12 @@
                                         <option :value="wh.id" x-text="`[${wh.type}] ${wh.name} (${wh.tap_name})`"></option>
                                     </template>
                                 </select>
-                                <span class="text-[10px] text-slate-400 block mt-1">Hanya menampilkan gudang MAIN &amp; INVENTORY dalam wilayah akses Anda.</span>
+                                <span class="text-[10px] text-slate-500 block mt-1" x-show="eligibleSourceWarehouses.length > 0">
+                                    Khusus gudang MAIN &amp; INVENTORY dari TAP <strong class="text-slate-700" x-text="activeReq ? activeReq.tap_name : '-'"></strong>.
+                                </span>
+                                <span class="text-[10px] text-rose-600 font-bold block mt-1" x-show="activeReq && eligibleSourceWarehouses.length === 0">
+                                    Belum ada gudang MAIN / INVENTORY aktif di TAP <span x-text="activeReq ? activeReq.tap_name : '-'"></span>.
+                                </span>
                             </div>
 
                             <div>
@@ -437,12 +442,11 @@
                 },
 
                 get eligibleSourceWarehouses() {
-                    if (!this.activeReq || !this.activeReq.cluster_area_id) {
-                        return this.allSourceWarehouses;
+                    if (!this.activeReq || !this.activeReq.tap_id) {
+                        return [];
                     }
-                    const areaId = String(this.activeReq.cluster_area_id);
-                    const filtered = this.allSourceWarehouses.filter(w => String(w.area_id) === areaId);
-                    return filtered.length > 0 ? filtered : this.allSourceWarehouses;
+                    const tapId = String(this.activeReq.tap_id);
+                    return this.allSourceWarehouses.filter(w => String(w.tap_id) === tapId);
                 },
 
                 getAvailableStock(productId) {
