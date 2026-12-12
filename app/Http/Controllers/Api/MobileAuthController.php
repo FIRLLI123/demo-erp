@@ -573,6 +573,9 @@ class MobileAuthController extends Controller
         // 7. Daftar Program Event Aktif sesuai wilayah (TAP / Cluster / Area / Nasional) untuk Banner Bergerak
         $activePrograms = $this->getActiveProgramsForBanner($salesId, $todayStr);
 
+        // 8. Rincian Penjualan Hari Ini (Fisik, Deposit LA, Deposit Finpay & Perbandingan Kemarin) untuk 3D Flip Card
+        $todayBreakdown = $this->computeTodaySalesBreakdown($salesId, $today, $todayStr, $excludedStatuses);
+
         return [
             'company_name' => 'PT Wahana Putra Yudha',
             'sales_name' => (string) ($salesProfile['name'] ?? '-'),
@@ -589,6 +592,13 @@ class MobileAuthController extends Controller
             'visit_percent' => $visitProgress['visit_percent'],
             'visit_day_label' => $visitProgress['day_label'],
             'visit_is_team' => $visitProgress['is_team'],
+            'today_fisik_amount' => $todayBreakdown['fisik_amount'],
+            'today_fisik_count' => $todayBreakdown['fisik_count'],
+            'today_deposit_la_amount' => $todayBreakdown['deposit_la_amount'],
+            'today_deposit_la_count' => $todayBreakdown['deposit_la_count'],
+            'today_deposit_finpay_amount' => $todayBreakdown['deposit_finpay_amount'],
+            'today_deposit_finpay_count' => $todayBreakdown['deposit_finpay_count'],
+            'yesterday_total_amount' => $todayBreakdown['yesterday_total_amount'],
             'active_programs' => $activePrograms,
             'low_stock' => $lowStock,
             'recent_transactions' => $recentTransactions,
@@ -855,5 +865,69 @@ class MobileAuthController extends Controller
                 'item_names_preview' => $preview,
             ];
         })->values()->all();
+    }
+
+    /**
+     * Menghitung rincian penjualan hari ini (SO Fisik, Deposit LA, Deposit Finpay) & total kemarin
+     * untuk sisi belakang 3D Flip Card pada Dashboard Mobile.
+     */
+    private function computeTodaySalesBreakdown(int $salesId, \Carbon\Carbon $today, string $todayStr, array $excludedStatuses): array
+    {
+        $yesterdayStr = $today->copy()->subDay()->toDateString();
+
+        $fisikToday = DB::table('sales_orders')
+            ->where('sales_id', $salesId)
+            ->whereDate('order_date', $todayStr)
+            ->whereNotIn('status', $excludedStatuses)
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(grand_total), 0) as amt')
+            ->first();
+
+        $fisikYesterday = (float) DB::table('sales_orders')
+            ->where('sales_id', $salesId)
+            ->whereDate('order_date', $yesterdayStr)
+            ->whereNotIn('status', $excludedStatuses)
+            ->sum('grand_total');
+
+        $laAmount = 0;
+        $laCount = 0;
+        $finpayAmount = 0;
+        $finpayCount = 0;
+        $depYesterday = 0.0;
+
+        if (Schema::hasTable('deposits')) {
+            $depTodayRows = DB::table('deposits')
+                ->where('sales_id', $salesId)
+                ->whereDate('deposit_date', $todayStr)
+                ->where('status', '!=', 'CANCELLED')
+                ->selectRaw("UPPER(TRIM(deposit_type)) as dep_type, COUNT(*) as cnt, COALESCE(SUM(amount), 0) as amt")
+                ->groupBy(DB::raw('UPPER(TRIM(deposit_type))'))
+                ->get();
+
+            foreach ($depTodayRows as $d) {
+                if ($d->dep_type === 'LA') {
+                    $laCount = (int) $d->cnt;
+                    $laAmount = (int) round((float) $d->amt);
+                } elseif ($d->dep_type === 'FINPAY') {
+                    $finpayCount = (int) $d->cnt;
+                    $finpayAmount = (int) round((float) $d->amt);
+                }
+            }
+
+            $depYesterday = (float) DB::table('deposits')
+                ->where('sales_id', $salesId)
+                ->whereDate('deposit_date', $yesterdayStr)
+                ->where('status', '!=', 'CANCELLED')
+                ->sum('amount');
+        }
+
+        return [
+            'fisik_amount' => (int) round((float) ($fisikToday->amt ?? 0)),
+            'fisik_count' => (int) ($fisikToday->cnt ?? 0),
+            'deposit_la_amount' => $laAmount,
+            'deposit_la_count' => $laCount,
+            'deposit_finpay_amount' => $finpayAmount,
+            'deposit_finpay_count' => $finpayCount,
+            'yesterday_total_amount' => (int) round($fisikYesterday + $depYesterday),
+        ];
     }
 }
