@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\MobileAuthController;
 use App\Http\Controllers\Api\MobileDepositController;
 use App\Http\Controllers\Api\MobileOrderController;
 use App\Http\Controllers\Api\MobileOutletRequestController;
+use App\Http\Controllers\Api\MobileStockMutationController;
 use App\Http\Controllers\Api\MobileStockRequestController;
 use App\Http\Controllers\Api\MobileVisitController;
 use App\Http\Middleware\MobileTokenAuth;
@@ -54,5 +55,9 @@ Route::prefix('mobile')->group(function () {
 
         // Modul Kunjungan (Call Plan / PJP + Rekap Tim SPV/BM/GM)
         Route::get('/visits/call-plan', [MobileVisitController::class, 'callPlan'])->middleware('throttle:30,1');
+
+        // Modul Mutasi Stok Gudang (Scoped SALES / SPV / BM / GM)
+        Route::get('/stock-mutations/filters', [MobileStockMutationController::class, 'filters']);
+        Route::get('/stock-mutations', [MobileStockMutationController::class, 'index'])->middleware('throttle:30,1');
     });
 });
