@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\MobileAuthController;
 use App\Http\Controllers\Api\MobileDepositController;
 use App\Http\Controllers\Api\MobileOrderController;
 use App\Http\Controllers\Api\MobileOutletRequestController;
+use App\Http\Controllers\Api\MobileReceivableController;
 use App\Http\Controllers\Api\MobileStockMutationController;
 use App\Http\Controllers\Api\MobileStockRequestController;
 use App\Http\Controllers\Api\MobileVisitController;
@@ -60,5 +61,8 @@ Route::prefix('mobile')->group(function () {
         Route::get('/stock-mutations/filters', [MobileStockMutationController::class, 'filters']);
         Route::get('/stock-mutations', [MobileStockMutationController::class, 'index'])->middleware('throttle:30,1');
         Route::get('/stock-balances', [MobileStockMutationController::class, 'balances'])->middleware('throttle:30,1');
+
+        // Modul Piutang / Outstanding AR (Scoped SALES / SPV / BM / GM)
+        Route::get('/receivables', [MobileReceivableController::class, 'index'])->middleware('throttle:30,1');
     });
 });
