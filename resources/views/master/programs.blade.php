@@ -183,8 +183,12 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
+                            @php($todayStr = now()->toDateString())
                             @forelse($programs as $prg)
-                                <tr x-show="paginatedProgramIds.includes({{ $prg->id }})" class="hover:bg-slate-50/70">
+                                @php($isExpired = !empty($prg->end_date) && $prg->end_date < $todayStr)
+                                @php($isUpcoming = !$isExpired && !empty($prg->start_date) && $prg->start_date > $todayStr)
+                                @php($isInactive = $prg->status !== 'ACTIVE')
+                                <tr x-show="paginatedProgramIds.includes({{ $prg->id }})" class="{{ $isExpired ? 'bg-rose-50/35 hover:bg-rose-50/60' : 'hover:bg-slate-50/70' }}">
                                     <td class="py-3.5 px-4">
                                         <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200">{{ $prg->code }}</span>
                                         <span class="font-extrabold text-slate-900 block text-xs mt-1">{{ $prg->name }}</span>
@@ -207,13 +211,36 @@
                                     </td>
                                     <td class="py-3.5 px-4 font-mono text-[11px]">
                                         @if($prg->start_date || $prg->end_date)
-                                            <span class="text-slate-700 font-bold">
+                                            <span class="{{ $isExpired ? 'text-rose-700 line-through' : 'text-slate-700' }} font-bold block">
                                                 {{ $prg->start_date ? date('d M Y', strtotime($prg->start_date)) : 'Mulai sekarang' }}
                                                 &rarr;
                                                 {{ $prg->end_date ? date('d M Y', strtotime($prg->end_date)) : 'Tanpa batas' }}
                                             </span>
                                         @else
-                                            <span class="text-slate-400 italic">Tanpa batas tanggal</span>
+                                            <span class="text-slate-400 italic block">Tanpa batas tanggal</span>
+                                        @endif
+                                        @if($isExpired)
+                                            <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full font-sans text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200"
+                                                  title="Tanggal berakhir sudah lewat. Program ini tidak akan muncul di aplikasi mobile.">
+                                                <i data-lucide="alert-circle" class="w-3 h-3"></i>
+                                                EXPIRED &bull; Tidak Tampil di Mobile
+                                            </span>
+                                        @elseif($isUpcoming)
+                                            <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full font-sans text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200"
+                                                  title="Periode program belum dimulai. Belum tampil di aplikasi mobile.">
+                                                <i data-lucide="clock" class="w-3 h-3"></i>
+                                                BELUM MULAI &bull; Belum Tampil di Mobile
+                                            </span>
+                                        @elseif($isInactive)
+                                            <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full font-sans text-[10px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
+                                                <i data-lucide="pause-circle" class="w-3 h-3"></i>
+                                                NONAKTIF &bull; Tidak Tampil di Mobile
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full font-sans text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                <i data-lucide="smartphone" class="w-3 h-3"></i>
+                                                Tampil di Mobile
+                                            </span>
                                         @endif
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
@@ -269,8 +296,10 @@
                         <select x-model="selectedProgramId" class="w-full text-xs font-bold bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer appearance-none">
                             <option value="">-- Pilih Program untuk Diatur --</option>
                             @foreach($programs as $prg)
+                                @php($optExpired = !empty($prg->end_date) && $prg->end_date < $todayStr)
+                                @php($optUpcoming = !$optExpired && !empty($prg->start_date) && $prg->start_date > $todayStr)
                                 <option value="{{ $prg->id }}">
-                                    [{{ $prg->code }}] {{ $prg->name }} ({{ $prg->tap_name ?? $prg->cluster_name ?? $prg->area_name ?? 'Nasional' }})
+                                    [{{ $prg->code }}] {{ $prg->name }} ({{ $prg->tap_name ?? $prg->cluster_name ?? $prg->area_name ?? 'Nasional' }}){{ $optExpired ? ' [EXPIRED]' : ($optUpcoming ? ' [BELUM MULAI]' : ($prg->status !== 'ACTIVE' ? ' [NONAKTIF]' : '')) }}
                                 </option>
                             @endforeach
                         </select>
@@ -284,6 +313,34 @@
                     Total Item: <strong class="text-slate-900" x-text="selectedProgramItems.length"></strong> produk
                 </div>
             </div>
+
+            <!-- Banner Info Status Mobile untuk Program Terpilih -->
+            <template x-if="selectedProgramMobileState && selectedProgramMobileState.type !== 'LIVE'">
+                <div class="mb-4 px-4 py-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                     :class="{
+                        'bg-rose-50 border-rose-200 text-rose-800': selectedProgramMobileState.type === 'EXPIRED',
+                        'bg-amber-50 border-amber-200 text-amber-900': selectedProgramMobileState.type === 'UPCOMING',
+                        'bg-slate-100 border-slate-200 text-slate-700': selectedProgramMobileState.type === 'INACTIVE'
+                     }">
+                    <div class="flex items-start gap-2.5">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 mt-0.5"
+                              :class="{
+                                'bg-rose-600 text-white': selectedProgramMobileState.type === 'EXPIRED',
+                                'bg-amber-500 text-white': selectedProgramMobileState.type === 'UPCOMING',
+                                'bg-slate-600 text-white': selectedProgramMobileState.type === 'INACTIVE'
+                              }"
+                              x-text="selectedProgramMobileState.badge"></span>
+                        <p class="font-semibold leading-relaxed" x-text="selectedProgramMobileState.message"></p>
+                    </div>
+                    @can('master.edit')
+                    <button type="button"
+                            @click="openProgramModal(selectedProgramObj)"
+                            class="shrink-0 px-3 py-1.5 rounded-xl bg-white border border-current/20 font-bold text-[11px] hover:bg-white/80 cursor-pointer">
+                        Edit Periode / Status
+                    </button>
+                    @endcan
+                </div>
+            </template>
 
             <!-- Table Item Program -->
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
@@ -753,6 +810,7 @@
 
                 // Tab 2 Selected Program
                 selectedProgramId: '',
+                todayStr: '{{ now()->toDateString() }}',
 
                 // Modal Program
                 showProgramModal: false,
@@ -828,6 +886,38 @@
 
                 get paginatedProgramIds() {
                     return this.filteredPrograms.map(p => p.id);
+                },
+
+                get selectedProgramObj() {
+                    if (!this.selectedProgramId) return null;
+                    return this.allPrograms.find(p => String(p.id) === String(this.selectedProgramId)) || null;
+                },
+
+                get selectedProgramMobileState() {
+                    const p = this.selectedProgramObj;
+                    if (!p) return null;
+                    if (p.end_date && String(p.end_date) < this.todayStr) {
+                        return {
+                            type: 'EXPIRED',
+                            badge: 'EXPIRED',
+                            message: `Periode program sudah berakhir pada ${p.end_date}. Program ini TIDAK akan muncul di aplikasi mobile sampai tanggal berakhir diperpanjang atau dikosongkan.`,
+                        };
+                    }
+                    if (p.start_date && String(p.start_date) > this.todayStr) {
+                        return {
+                            type: 'UPCOMING',
+                            badge: 'BELUM MULAI',
+                            message: `Program baru mulai berlaku pada ${p.start_date}. Program ini belum muncul di aplikasi mobile hingga tanggal mulai tiba.`,
+                        };
+                    }
+                    if (p.status !== 'ACTIVE') {
+                        return {
+                            type: 'INACTIVE',
+                            badge: 'NONAKTIF',
+                            message: 'Status program saat ini NONAKTIF sehingga tidak akan muncul di aplikasi mobile.',
+                        };
+                    }
+                    return { type: 'LIVE', badge: 'AKTIF', message: '' };
                 },
 
                 get selectedProgramItems() {
