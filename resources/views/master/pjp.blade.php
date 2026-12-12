@@ -71,27 +71,85 @@
                 </button>
             </div>
 
-            <form method="POST" action="{{ route('master.pjp.store') }}">
+            <form method="POST" action="{{ route('master.pjp.store') }}" @submit="validateCreateSubmit($event)">
                 @csrf
+                <input type="hidden" name="sales_id" :value="createSalesId">
+                <input type="hidden" name="customer_id" :value="createCustomerId">
+
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Sales</label>
-                        <select name="sales_id" required class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
-                            <option value="">-- Pilih Sales --</option>
-                            @foreach($salesList as $s)
-                                <option value="{{ $s->id }}">[{{ $s->code }}] {{ $s->name }}</option>
-                            @endforeach
-                        </select>
+                    <!-- Searchable Sales -->
+                    <div class="relative" @click.away="createSalesOpen = false">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Sales <span class="text-rose-500">*</span></label>
+                        <div class="relative">
+                            <input type="text"
+                                   x-model="createSalesSearch"
+                                   @focus="createSalesOpen = true"
+                                   @input="createSalesId = ''; createSalesOpen = true; createError = ''"
+                                   @keydown.escape="createSalesOpen = false"
+                                   placeholder="Ketik kode / nama sales..."
+                                   autocomplete="off"
+                                   class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-14 py-2.5 focus:outline-none focus:border-slate-400">
+                            <div class="absolute inset-y-0 right-2 flex items-center gap-1">
+                                <button type="button" x-show="createSalesSearch" @click.stop="clearCreateSales()" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">&times;</button>
+                                <button type="button" @click.stop="createSalesOpen = !createSalesOpen" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                    <svg class="w-3.5 h-3.5 transition-transform" :class="createSalesOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div x-show="createSalesOpen" x-transition class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100">
+                            <template x-if="filteredCreateSales.length === 0">
+                                <div class="px-3 py-2.5 text-xs text-slate-400 text-center">Sales tidak ditemukan.</div>
+                            </template>
+                            <template x-for="s in filteredCreateSales" :key="'csales-' + s.id">
+                                <button type="button" @click="selectCreateSales(s)"
+                                        class="w-full text-left px-3 py-2 hover:bg-slate-50 transition cursor-pointer"
+                                        :class="String(createSalesId) === String(s.id) ? 'bg-emerald-50/70' : ''">
+                                    <span class="font-mono text-[10px] font-bold text-slate-500 block" x-text="s.code"></span>
+                                    <span class="text-xs font-bold text-slate-800 block truncate" x-text="s.name"></span>
+                                </button>
+                            </template>
+                        </div>
                     </div>
 
-                    <div class="md:col-span-2">
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Outlet</label>
-                        <select name="customer_id" required class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
-                            <option value="">-- Pilih Outlet --</option>
-                            @foreach($customersList as $cust)
-                                <option value="{{ $cust->id }}">[{{ $cust->code }}] {{ $cust->name }}</option>
-                            @endforeach
-                        </select>
+                    <!-- Searchable Outlet -->
+                    <div class="md:col-span-2 relative" @click.away="createCustomerOpen = false">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Outlet <span class="text-rose-500">*</span></label>
+                        <div class="relative">
+                            <input type="text"
+                                   x-model="createCustomerSearch"
+                                   @focus="createCustomerOpen = true"
+                                   @input="createCustomerId = ''; createCustomerOpen = true; createError = ''"
+                                   @keydown.escape="createCustomerOpen = false"
+                                   placeholder="Ketik kode / nama outlet..."
+                                   autocomplete="off"
+                                   class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-14 py-2.5 focus:outline-none focus:border-slate-400">
+                            <div class="absolute inset-y-0 right-2 flex items-center gap-1">
+                                <button type="button" x-show="createCustomerSearch" @click.stop="clearCreateCustomer()" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">&times;</button>
+                                <button type="button" @click.stop="createCustomerOpen = !createCustomerOpen" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                    <svg class="w-3.5 h-3.5 transition-transform" :class="createCustomerOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div x-show="createCustomerOpen" x-transition class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100">
+                            <template x-if="filteredCreateCustomers.length === 0">
+                                <div class="px-3 py-2.5 text-xs text-slate-400 text-center">Outlet tidak ditemukan.</div>
+                            </template>
+                            <template x-for="c in filteredCreateCustomers" :key="'ccust-' + c.id">
+                                <button type="button" @click="selectCreateCustomer(c)"
+                                        class="w-full text-left px-3 py-2 hover:bg-slate-50 transition cursor-pointer"
+                                        :class="String(createCustomerId) === String(c.id) ? 'bg-emerald-50/70' : ''">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200" x-text="c.code"></span>
+                                        <span class="text-xs font-bold text-slate-800 truncate" x-text="c.name"></span>
+                                    </div>
+                                </button>
+                            </template>
+                            <template x-if="filteredCreateCustomersCount > 80">
+                                <div class="px-3 py-1.5 text-[10px] text-slate-400 text-center bg-slate-50">
+                                    Menampilkan 80 dari <span x-text="filteredCreateCustomersCount"></span> outlet — ketik lebih spesifik untuk mempersempit.
+                                </div>
+                            </template>
+                        </div>
                     </div>
 
                     <div>
@@ -103,6 +161,8 @@
                         </select>
                     </div>
                 </div>
+
+                <p x-show="createError" x-text="createError" class="mb-3 text-xs font-bold text-rose-600"></p>
 
                 <div class="mb-4">
                     <label class="block text-xs font-bold text-slate-700 mb-1">Catatan</label>
@@ -276,26 +336,87 @@
                         <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold">&times;</button>
                     </div>
 
-                    <form :action="'{{ url('/master/pjp/update') }}/' + editData.id" method="POST">
+                    <form :action="'{{ url('/master/pjp/update') }}/' + editData.id" method="POST" @submit="validateEditSubmit($event)">
                         @csrf
+                        <input type="hidden" name="sales_id" :value="editData.sales_id">
+                        <input type="hidden" name="customer_id" :value="editData.customer_id">
                         <div class="space-y-3.5 mb-5">
-                            <div>
+                            <!-- Searchable Sales Pembina -->
+                            <div class="relative" @click.away="editSalesOpen = false">
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Sales Pembina <span class="text-rose-500">*</span></label>
-                                <select name="sales_id" x-model="editData.sales_id" required class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-amber-500">
-                                    @foreach($salesList as $s)
-                                        <option value="{{ $s->id }}">[{{ $s->code }}] {{ $s->name }}</option>
-                                    @endforeach
-                                </select>
+                                <div class="relative">
+                                    <input type="text"
+                                           x-model="editSalesSearch"
+                                           @focus="editSalesOpen = true"
+                                           @input="editData.sales_id = ''; editSalesOpen = true; editError = ''"
+                                           @keydown.escape="editSalesOpen = false"
+                                           placeholder="Ketik kode / nama sales..."
+                                           autocomplete="off"
+                                           class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-14 py-2.5 focus:outline-none focus:ring-1 focus:ring-amber-500">
+                                    <div class="absolute inset-y-0 right-2 flex items-center gap-1">
+                                        <button type="button" x-show="editSalesSearch" @click.stop="clearEditSales()" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">&times;</button>
+                                        <button type="button" @click.stop="editSalesOpen = !editSalesOpen" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                            <svg class="w-3.5 h-3.5 transition-transform" :class="editSalesOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div x-show="editSalesOpen" x-transition class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto divide-y divide-slate-100">
+                                    <template x-if="filteredEditSales.length === 0">
+                                        <div class="px-3 py-2.5 text-xs text-slate-400 text-center">Sales tidak ditemukan.</div>
+                                    </template>
+                                    <template x-for="s in filteredEditSales" :key="'esales-' + s.id">
+                                        <button type="button" @click="selectEditSales(s)"
+                                                class="w-full text-left px-3 py-2 hover:bg-slate-50 transition cursor-pointer"
+                                                :class="String(editData.sales_id) === String(s.id) ? 'bg-amber-50/80' : ''">
+                                            <span class="font-mono text-[10px] font-bold text-slate-500 block" x-text="s.code"></span>
+                                            <span class="text-xs font-bold text-slate-800 block truncate" x-text="s.name"></span>
+                                        </button>
+                                    </template>
+                                </div>
                             </div>
 
-                            <div>
+                            <!-- Searchable Outlet / Toko -->
+                            <div class="relative" @click.away="editCustomerOpen = false">
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Outlet / Toko <span class="text-rose-500">*</span></label>
-                                <select name="customer_id" x-model="editData.customer_id" required class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-amber-500">
-                                    @foreach($customersList as $cust)
-                                        <option value="{{ $cust->id }}">[{{ $cust->code }}] {{ $cust->name }}</option>
-                                    @endforeach
-                                </select>
+                                <div class="relative">
+                                    <input type="text"
+                                           x-model="editCustomerSearch"
+                                           @focus="editCustomerOpen = true"
+                                           @input="editData.customer_id = ''; editCustomerOpen = true; editError = ''"
+                                           @keydown.escape="editCustomerOpen = false"
+                                           placeholder="Ketik kode / nama outlet..."
+                                           autocomplete="off"
+                                           class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-14 py-2.5 focus:outline-none focus:ring-1 focus:ring-amber-500">
+                                    <div class="absolute inset-y-0 right-2 flex items-center gap-1">
+                                        <button type="button" x-show="editCustomerSearch" @click.stop="clearEditCustomer()" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">&times;</button>
+                                        <button type="button" @click.stop="editCustomerOpen = !editCustomerOpen" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                            <svg class="w-3.5 h-3.5 transition-transform" :class="editCustomerOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div x-show="editCustomerOpen" x-transition class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto divide-y divide-slate-100">
+                                    <template x-if="filteredEditCustomers.length === 0">
+                                        <div class="px-3 py-2.5 text-xs text-slate-400 text-center">Outlet tidak ditemukan.</div>
+                                    </template>
+                                    <template x-for="c in filteredEditCustomers" :key="'ecust-' + c.id">
+                                        <button type="button" @click="selectEditCustomer(c)"
+                                                class="w-full text-left px-3 py-2 hover:bg-slate-50 transition cursor-pointer"
+                                                :class="String(editData.customer_id) === String(c.id) ? 'bg-amber-50/80' : ''">
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200" x-text="c.code"></span>
+                                                <span class="text-xs font-bold text-slate-800 truncate" x-text="c.name"></span>
+                                            </div>
+                                        </button>
+                                    </template>
+                                    <template x-if="filteredEditCustomersCount > 80">
+                                        <div class="px-3 py-1.5 text-[10px] text-slate-400 text-center bg-slate-50">
+                                            Menampilkan 80 dari <span x-text="filteredEditCustomersCount"></span> outlet — ketik lebih spesifik.
+                                        </div>
+                                    </template>
+                                </div>
                             </div>
+
+                            <p x-show="editError" x-text="editError" class="text-xs font-bold text-rose-600"></p>
 
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Hari Kunjungan <span class="text-rose-500">*</span></label>
@@ -462,6 +583,146 @@
                 editModalOpen: false,
                 editData: null,
                 pagePjps: @json($pjps->items()),
+                allSales: @json($salesList->map(fn($s) => ['id' => $s->id, 'code' => $s->code, 'name' => $s->name])->values()),
+                allCustomers: @json($customersList->map(fn($c) => ['id' => $c->id, 'code' => $c->code, 'name' => $c->name])->values()),
+
+                // Searchable Combobox: Tambah Jadwal
+                createSalesId: '',
+                createSalesSearch: '',
+                createSalesOpen: false,
+                createCustomerId: '',
+                createCustomerSearch: '',
+                createCustomerOpen: false,
+                createError: '',
+
+                // Searchable Combobox: Edit Jadwal
+                editSalesSearch: '',
+                editSalesOpen: false,
+                editCustomerSearch: '',
+                editCustomerOpen: false,
+                editError: '',
+
+                get filteredCreateSales() {
+                    const q = String(this.createSalesSearch || '').trim().toLowerCase();
+                    if (!q) return this.allSales;
+                    return this.allSales.filter(s => (`[${s.code || ''}] ${s.name || ''}`).toLowerCase().includes(q));
+                },
+
+                get _matchedCreateCustomers() {
+                    const q = String(this.createCustomerSearch || '').trim().toLowerCase();
+                    if (!q) return this.allCustomers;
+                    return this.allCustomers.filter(c => (`[${c.code || ''}] ${c.name || ''}`).toLowerCase().includes(q));
+                },
+
+                get filteredCreateCustomers() {
+                    return this._matchedCreateCustomers.slice(0, 80);
+                },
+
+                get filteredCreateCustomersCount() {
+                    return this._matchedCreateCustomers.length;
+                },
+
+                get filteredEditSales() {
+                    const q = String(this.editSalesSearch || '').trim().toLowerCase();
+                    if (!q) return this.allSales;
+                    return this.allSales.filter(s => (`[${s.code || ''}] ${s.name || ''}`).toLowerCase().includes(q));
+                },
+
+                get _matchedEditCustomers() {
+                    const q = String(this.editCustomerSearch || '').trim().toLowerCase();
+                    if (!q) return this.allCustomers;
+                    return this.allCustomers.filter(c => (`[${c.code || ''}] ${c.name || ''}`).toLowerCase().includes(q));
+                },
+
+                get filteredEditCustomers() {
+                    return this._matchedEditCustomers.slice(0, 80);
+                },
+
+                get filteredEditCustomersCount() {
+                    return this._matchedEditCustomers.length;
+                },
+
+                selectCreateSales(s) {
+                    this.createSalesId = String(s.id);
+                    this.createSalesSearch = `[${s.code}] ${s.name}`;
+                    this.createSalesOpen = false;
+                    this.createError = '';
+                },
+
+                clearCreateSales() {
+                    this.createSalesId = '';
+                    this.createSalesSearch = '';
+                    this.createSalesOpen = true;
+                },
+
+                selectCreateCustomer(c) {
+                    this.createCustomerId = String(c.id);
+                    this.createCustomerSearch = `[${c.code}] ${c.name}`;
+                    this.createCustomerOpen = false;
+                    this.createError = '';
+                },
+
+                clearCreateCustomer() {
+                    this.createCustomerId = '';
+                    this.createCustomerSearch = '';
+                    this.createCustomerOpen = true;
+                },
+
+                validateCreateSubmit(e) {
+                    if (!this.createSalesId) {
+                        e.preventDefault();
+                        this.createError = 'Silakan pilih Sales dari daftar terlebih dahulu.';
+                        this.createSalesOpen = true;
+                        return;
+                    }
+                    if (!this.createCustomerId) {
+                        e.preventDefault();
+                        this.createError = 'Silakan pilih Outlet dari daftar terlebih dahulu.';
+                        this.createCustomerOpen = true;
+                    }
+                },
+
+                selectEditSales(s) {
+                    if (!this.editData) return;
+                    this.editData.sales_id = String(s.id);
+                    this.editSalesSearch = `[${s.code}] ${s.name}`;
+                    this.editSalesOpen = false;
+                    this.editError = '';
+                },
+
+                clearEditSales() {
+                    if (this.editData) this.editData.sales_id = '';
+                    this.editSalesSearch = '';
+                    this.editSalesOpen = true;
+                },
+
+                selectEditCustomer(c) {
+                    if (!this.editData) return;
+                    this.editData.customer_id = String(c.id);
+                    this.editCustomerSearch = `[${c.code}] ${c.name}`;
+                    this.editCustomerOpen = false;
+                    this.editError = '';
+                },
+
+                clearEditCustomer() {
+                    if (this.editData) this.editData.customer_id = '';
+                    this.editCustomerSearch = '';
+                    this.editCustomerOpen = true;
+                },
+
+                validateEditSubmit(e) {
+                    if (!this.editData || !this.editData.sales_id) {
+                        e.preventDefault();
+                        this.editError = 'Silakan pilih Sales dari daftar terlebih dahulu.';
+                        this.editSalesOpen = true;
+                        return;
+                    }
+                    if (!this.editData.customer_id) {
+                        e.preventDefault();
+                        this.editError = 'Silakan pilih Outlet dari daftar terlebih dahulu.';
+                        this.editCustomerOpen = true;
+                    }
+                },
                 
                 openUploadModal: false,
                 uploadStage: 'select', // 'select' | 'preview'
@@ -484,6 +745,17 @@
                         day: data.day || '',
                         notes: data.notes || '',
                     };
+                    const sMatch = this.allSales.find(s => String(s.id) === this.editData.sales_id);
+                    this.editSalesSearch = sMatch
+                        ? `[${sMatch.code}] ${sMatch.name}`
+                        : (data.sales_name ? `[${data.sales_code || ''}] ${data.sales_name}` : '');
+                    const cMatch = this.allCustomers.find(c => String(c.id) === this.editData.customer_id);
+                    this.editCustomerSearch = cMatch
+                        ? `[${cMatch.code}] ${cMatch.name}`
+                        : (data.customer_name ? `[${data.customer_code || ''}] ${data.customer_name}` : '');
+                    this.editSalesOpen = false;
+                    this.editCustomerOpen = false;
+                    this.editError = '';
                     this.editModalOpen = true;
                     this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
                 },
