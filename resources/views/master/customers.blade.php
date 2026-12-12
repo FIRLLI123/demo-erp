@@ -187,30 +187,6 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Salesman Pembina (PJP)</label>
-                            <select name="sales_id" class="w-full text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
-                                <option value="">-- Pilih Salesman --</option>
-                                @foreach($salesList as $sl)
-                                    <option value="{{ $sl->id }}">[{{ $sl->code }}] {{ $sl->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Hari Kunjungan PJP</label>
-                            <select name="hari_pjp" class="w-full text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
-                                <option value="">-- Pilih Hari PJP --</option>
-                                <option value="SENIN">SENIN</option>
-                                <option value="SELASA">SELASA</option>
-                                <option value="RABU">RABU</option>
-                                <option value="KAMIS">KAMIS</option>
-                                <option value="JUMAT">JUMAT</option>
-                                <option value="SABTU">SABTU</option>
-                                <option value="MINGGU">MINGGU</option>
-                            </select>
-                        </div>
-
-                        <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">No. Telepon / WA Toko</label>
                             <input type="text" name="phone" placeholder="" class="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
                         </div>
@@ -398,28 +374,8 @@
                                                 <option value="{{ $tap->id }}">{{ $tap->name }}</option>
                                             @endforeach
                                         </select>
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-700 mb-1">Salesman PJP</label>
-                                        <select name="sales_id" x-model="editData.sales_id" class="w-full text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 py-2">
-                                            <option value="">-- Tanpa Salesman --</option>
-                                            @foreach($salesList as $sl)
-                                                <option value="{{ $sl->id }}">[{{ $sl->code }}] {{ $sl->name }}</option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-700 mb-1">Hari Kunjungan PJP</label>
-                                        <select name="hari_pjp" x-model="editData.hari_pjp" class="w-full text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 py-2">
-                                            <option value="">-- Pilih Hari PJP --</option>
-                                            <option value="SENIN">SENIN</option>
-                                            <option value="SELASA">SELASA</option>
-                                            <option value="RABU">RABU</option>
-                                            <option value="KAMIS">KAMIS</option>
-                                            <option value="JUMAT">JUMAT</option>
-                                            <option value="SABTU">SABTU</option>
-                                            <option value="MINGGU">MINGGU</option>
-                                        </select>
+                                        <input type="hidden" name="sales_id" :value="editData.sales_id">
+                                        <input type="hidden" name="hari_pjp" :value="editData.hari_pjp">
                                     </div>
                                 </div>
 
@@ -550,7 +506,6 @@
                             <th class="py-3 px-4">Kode Toko</th>
                             <th class="py-3 px-4">Nama Toko & PIC</th>
                             <th class="py-3 px-4">ID DigiPOS & No. RS</th>
-                            <th class="py-3 px-4">Sales & Jadwal PJP</th>
                             <th class="py-3 px-4">Wilayah TAP / Area</th>
                             <th class="py-3 px-4 text-center">Tipe Outlet</th>
                             <th class="py-3 px-4 text-right">Limit Kredit</th>
@@ -617,20 +572,6 @@
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-4">
-                                    @if($c->sales_name)
-                                        <span class="font-bold text-slate-900 block text-xs">{{ $c->sales_name }}</span>
-                                    @else
-                                        <span class="text-slate-400 italic text-[11px] block">Non-Sales PJP</span>
-                                    @endif
-                                    @if($c->hari_pjp)
-                                        <span class="mt-0.5 inline-block px-2 py-0.5 rounded font-mono font-bold text-[10px] bg-amber-50 text-amber-700 border border-amber-200">
-                                            PJP: {{ $c->hari_pjp }}
-                                        </span>
-                                    @else
-                                        <span class="text-slate-400 text-[10px]">Tanpa jadwal</span>
-                                    @endif
-                                </td>
-                                <td class="py-3.5 px-4">
                                     <span class="font-semibold text-slate-800 block">{{ $c->tap_name }}</span>
                                     @if($c->kecamatan_name || $c->kota_name)
                                         <span class="text-[11px] text-slate-400 block truncate max-w-xs">
@@ -680,7 +621,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="10" class="py-10 text-center text-slate-400">
+                                <td colspan="9" class="py-10 text-center text-slate-400">
                                     <div class="flex flex-col items-center justify-center gap-1.5">
                                         <i data-lucide="store" class="w-7 h-7 text-slate-300"></i>
                                         <span class="text-xs font-semibold">Tidak ada data outlet yang sesuai dengan filter atau pencarian.</span>

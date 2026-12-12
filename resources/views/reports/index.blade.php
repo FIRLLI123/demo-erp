@@ -699,19 +699,6 @@
                             Rp {{ number_format($summary['total_amount'] ?? 0, 0, ',', '.') }}
                         </span>
                     </div>
-                    <div>
-                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Total Modal (HPP):</span>
-                        <span class="font-mono text-base font-extrabold text-slate-700">
-                            Rp {{ number_format($summary['total_cost'] ?? 0, 0, ',', '.') }}
-                        </span>
-                    </div>
-                    <div>
-                        <span class="text-[10px] font-bold text-slate-400 block uppercase">Total Margin / Profit:</span>
-                        <span class="font-mono text-base font-extrabold {{ ($summary['total_margin'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
-                            Rp {{ number_format($summary['total_margin'] ?? 0, 0, ',', '.') }}
-                            <span class="text-[11px] font-bold">({{ number_format($summary['margin_pct'] ?? 0, 1) }}%)</span>
-                        </span>
-                    </div>
                 @elseif($reportType === 'PO_GR')
                     @if(isset($summary['total_po_qty']))
                         <div>
@@ -841,8 +828,6 @@
                                         <th class="py-3 px-3 text-right">Total Qty</th>
                                         <th class="py-3 px-3 text-right">Harga Rata-Rata</th>
                                         <th class="py-3 px-4 text-right">Total Penjualan</th>
-                                        <th class="py-3 px-4 text-right">Modal (HPP)</th>
-                                        <th class="py-3 px-4 text-right">Margin / Profit</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 font-medium">
@@ -867,16 +852,11 @@
                                             <td class="py-3 px-3 text-right font-mono font-extrabold text-slate-900">{{ number_format($rec->total_qty) }} <span class="text-[10px] font-normal text-slate-400">{{ $rec->uom }}</span></td>
                                             <td class="py-3 px-3 text-right font-mono text-slate-600">Rp {{ number_format($rec->avg_price, 0, ',', '.') }}</td>
                                             <td class="py-3 px-4 text-right font-mono font-extrabold text-rose-600">Rp {{ number_format($rec->total_sales, 0, ',', '.') }}</td>
-                                            <td class="py-3 px-4 text-right font-mono text-slate-700">Rp {{ number_format($rec->total_cost, 0, ',', '.') }}</td>
-                                            <td class="py-3 px-4 text-right font-mono font-extrabold {{ $rec->total_margin >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
-                                                Rp {{ number_format($rec->total_margin, 0, ',', '.') }}
-                                                <span class="block text-[10px] font-semibold opacity-80">{{ number_format($rec->margin_pct, 1) }}%</span>
-                                            </td>
                                         </tr>
 
                                         <!-- Detail Transaksi SO untuk Item Ini -->
                                         <tr x-show="expanded[{{ $rec->product_id }}]" x-cloak class="bg-slate-50/70">
-                                            <td colspan="10" class="px-6 py-3">
+                                            <td colspan="8" class="px-6 py-3">
                                                 <div class="rounded-xl border border-slate-200 bg-white overflow-hidden">
                                                     <table class="w-full text-left text-[11px]">
                                                         <thead class="bg-slate-100/80 text-slate-600 font-bold uppercase border-b border-slate-200">
@@ -889,8 +869,6 @@
                                                                 <th class="py-2 px-3 text-right">Qty</th>
                                                                 <th class="py-2 px-3 text-right">Harga Jual</th>
                                                                 <th class="py-2 px-3 text-right">Total Jual</th>
-                                                                <th class="py-2 px-3 text-right">Modal (HPP)</th>
-                                                                <th class="py-2 px-3 text-right">Margin</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody class="divide-y divide-slate-100">
@@ -904,8 +882,6 @@
                                                                     <td class="py-2 px-3 text-right font-mono font-bold text-slate-800">{{ number_format($d->quantity) }}</td>
                                                                     <td class="py-2 px-3 text-right font-mono text-slate-600">Rp {{ number_format($d->unit_price, 0, ',', '.') }}</td>
                                                                     <td class="py-2 px-3 text-right font-mono font-bold text-rose-600">Rp {{ number_format($d->subtotal, 0, ',', '.') }}</td>
-                                                                    <td class="py-2 px-3 text-right font-mono text-slate-600">Rp {{ number_format($d->cost_total, 0, ',', '.') }}</td>
-                                                                    <td class="py-2 px-3 text-right font-mono font-bold {{ $d->margin >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">Rp {{ number_format($d->margin, 0, ',', '.') }}</td>
                                                                 </tr>
                                                             @endforeach
                                                         </tbody>
@@ -915,7 +891,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="10" class="py-10 text-center text-slate-400">
+                                            <td colspan="8" class="py-10 text-center text-slate-400">
                                                 Tidak ada data penjualan pada periode dan filter wilayah ini.
                                             </td>
                                         </tr>
@@ -929,11 +905,6 @@
                                         <td class="py-3 px-3 text-right font-mono text-slate-900">{{ number_format($summary['total_qty'] ?? 0) }}</td>
                                         <td class="py-3 px-3"></td>
                                         <td class="py-3 px-4 text-right font-mono text-rose-700">Rp {{ number_format($summary['total_amount'] ?? 0, 0, ',', '.') }}</td>
-                                        <td class="py-3 px-4 text-right font-mono text-slate-800">Rp {{ number_format($summary['total_cost'] ?? 0, 0, ',', '.') }}</td>
-                                        <td class="py-3 px-4 text-right font-mono {{ ($summary['total_margin'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
-                                            Rp {{ number_format($summary['total_margin'] ?? 0, 0, ',', '.') }}
-                                            <span class="block text-[10px]">{{ number_format($summary['margin_pct'] ?? 0, 1) }}%</span>
-                                        </td>
                                     </tr>
                                 </tfoot>
                                 @endif

@@ -463,7 +463,7 @@
                                 <span class="ml-2 font-mono text-[10px] text-slate-600">[{{ $rec->sku }}] &bull; {{ $rec->type_label }}</span>
                             </div>
                             <div class="font-mono font-bold text-slate-800">
-                                Qty: {{ number_format($rec->total_qty) }} | Jual: Rp {{ number_format($rec->total_sales, 0, ',', '.') }} | HPP: Rp {{ number_format($rec->total_cost, 0, ',', '.') }} | Margin: Rp {{ number_format($rec->total_margin, 0, ',', '.') }}
+                                Qty: {{ number_format($rec->total_qty) }} | Total Jual: Rp {{ number_format($rec->total_sales, 0, ',', '.') }}
                             </div>
                         </div>
                         <table class="w-full text-left text-[10px] border-collapse">
@@ -476,9 +476,7 @@
                                     <th class="py-1.5 px-2 border-r border-slate-200">TAP</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200 text-right">Qty</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200 text-right">Harga Jual</th>
-                                    <th class="py-1.5 px-2 border-r border-slate-200 text-right">Total Jual</th>
-                                    <th class="py-1.5 px-2 border-r border-slate-200 text-right">Modal (HPP)</th>
-                                    <th class="py-1.5 px-2 text-right">Margin</th>
+                                    <th class="py-1.5 px-2 text-right">Total Jual</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-200">
@@ -491,9 +489,7 @@
                                         <td class="py-1 px-2 border-r border-slate-200">{{ $d->tap_name }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200 text-right font-mono font-bold">{{ number_format($d->quantity) }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200 text-right font-mono">{{ number_format($d->unit_price, 0, ',', '.') }}</td>
-                                        <td class="py-1 px-2 border-r border-slate-200 text-right font-mono font-bold">{{ number_format($d->subtotal, 0, ',', '.') }}</td>
-                                        <td class="py-1 px-2 border-r border-slate-200 text-right font-mono">{{ number_format($d->cost_total, 0, ',', '.') }}</td>
-                                        <td class="py-1 px-2 text-right font-mono font-bold">{{ number_format($d->margin, 0, ',', '.') }}</td>
+                                        <td class="py-1 px-2 text-right font-mono font-bold">{{ number_format($d->subtotal, 0, ',', '.') }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -547,12 +543,6 @@
                 </span>
                 <span class="font-extrabold text-slate-900 font-mono">
                     Total Penjualan: Rp {{ number_format($summary['total_amount'] ?? 0, 0, ',', '.') }}
-                </span>
-                <span class="font-bold text-slate-700 font-mono">
-                    Total HPP: Rp {{ number_format($summary['total_cost'] ?? 0, 0, ',', '.') }}
-                </span>
-                <span class="font-extrabold text-emerald-800 font-mono">
-                    Total Margin: Rp {{ number_format($summary['total_margin'] ?? 0, 0, ',', '.') }} ({{ number_format($summary['margin_pct'] ?? 0, 1) }}%)
                 </span>
             @elseif($reportType === 'SALES')
                 @if(isset($summary['total_qty']))

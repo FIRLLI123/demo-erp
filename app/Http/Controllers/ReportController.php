@@ -485,8 +485,6 @@ class ReportController extends Controller
                 'Qty (Pcs)',
                 'Harga Jual (Rp)',
                 'Total Penjualan (Rp)',
-                'Modal HPP (Rp)',
-                'Margin / Profit (Rp)',
             ];
 
             $rows = [];
@@ -504,8 +502,6 @@ class ReportController extends Controller
                         $d->quantity,
                         round($d->unit_price),
                         round($d->subtotal),
-                        round($d->cost_total),
-                        round($d->margin),
                     ];
                 }
             }
@@ -522,8 +518,6 @@ class ReportController extends Controller
                 $grandQty,
                 '',
                 round($grandSales),
-                round($grandCost),
-                round($grandMargin),
             ];
             $title = 'Laporan Summary Penjualan Per Item (Detail Transaksi)';
         } else {
@@ -535,9 +529,6 @@ class ReportController extends Controller
                 'Total Qty (Pcs)',
                 'Harga Rata-Rata (Rp)',
                 'Total Penjualan (Rp)',
-                'Total Modal HPP (Rp)',
-                'Margin / Profit (Rp)',
-                'Margin (%)',
             ];
 
             $rows = [];
@@ -550,9 +541,6 @@ class ReportController extends Controller
                     $rec->total_qty,
                     round($rec->avg_price),
                     round($rec->total_sales),
-                    round($rec->total_cost),
-                    round($rec->total_margin),
-                    number_format($rec->margin_pct, 1) . '%',
                 ];
             }
 
@@ -564,9 +552,6 @@ class ReportController extends Controller
                 $grandQty,
                 '',
                 round($grandSales),
-                round($grandCost),
-                round($grandMargin),
-                number_format($grandMarginPct, 1) . '%',
             ];
             $title = 'Laporan Summary Penjualan Per Item (Rekap Header)';
         }
