@@ -201,7 +201,7 @@ class MobileVisitController extends Controller
                 ->select(
                     'customer_id',
                     DB::raw('COUNT(*) as cnt'),
-                    DB::raw('COALESCE(SUM(total_amount), 0) as total_amt')
+                    DB::raw('COALESCE(SUM(grand_total), 0) as total_amt')
                 )
                 ->groupBy('customer_id')
                 ->get();
@@ -297,8 +297,8 @@ class MobileVisitController extends Controller
                 $query->where(function ($sub) use ($like, $hasRsTable) {
                     $sub->where('customers.name', 'like', $like)
                         ->orWhere('customers.code', 'like', $like)
-                        ->orWhere('customers.id_digipos', 'like', $like)
-                        ->orWhere('customers.no_rs', 'like', $like)
+                        ->orWhere('customers.digipos_id', 'like', $like)
+                        ->orWhere('customers.nomor_rs', 'like', $like)
                         ->orWhere('customers.address', 'like', $like)
                         ->orWhere('customers.kecamatan_name', 'like', $like);
                     if ($hasRsTable) {
@@ -317,18 +317,17 @@ class MobileVisitController extends Controller
                     'customers.id',
                     'customers.code',
                     'customers.name',
-                    'customers.id_digipos',
-                    'customers.no_rs',
+                    'customers.digipos_id',
+                    'customers.nomor_rs',
                     'customers.phone',
                     'customers.hari_pjp',
                     'customers.address',
                     'customers.kecamatan_name',
                     'customers.kelurahan_name',
-                    'customers.kabupaten_name',
+                    'customers.kota_name',
                     'customers.latitude',
                     'customers.longitude',
-                    'customers.credit_limit',
-                    'customers.current_balance'
+                    'customers.credit_limit'
                 )
                 ->orderBy('customers.name')
                 ->get();
@@ -380,20 +379,20 @@ class MobileVisitController extends Controller
                     'id' => $cid,
                     'code' => (string) ($c->code ?? ''),
                     'name' => (string) ($c->name ?? ''),
-                    'id_digipos' => (string) ($c->id_digipos ?? ''),
-                    'no_rs' => (string) ($c->no_rs ?? ''),
+                    'id_digipos' => (string) ($c->digipos_id ?? ''),
+                    'no_rs' => (string) ($c->nomor_rs ?? ''),
                     'phone' => (string) ($c->phone ?? ''),
                     'hari_pjp' => (string) ($c->hari_pjp ?: $selectedDay),
                     'address' => (string) ($c->address ?? ''),
                     'kecamatan' => (string) ($c->kecamatan_name ?? ''),
                     'kelurahan' => (string) ($c->kelurahan_name ?? ''),
-                    'kabupaten' => (string) ($c->kabupaten_name ?? ''),
+                    'kabupaten' => (string) ($c->kota_name ?? ''),
                     'is_pjp_today' => $isToday,
                     'is_checked_in_here' => $isCheckedInHere,
                     'latitude' => $c->latitude !== null ? (float) $c->latitude : null,
                     'longitude' => $c->longitude !== null ? (float) $c->longitude : null,
                     'credit_limit' => (float) ($c->credit_limit ?? 0),
-                    'current_balance' => (float) ($c->current_balance ?? 0),
+                    'current_balance' => 0.0,
                     'visit_status' => $visitStatus,
                     'checkin_time' => $checkinTime,
                     'checkout_time' => $checkoutTime,
@@ -537,7 +536,7 @@ class MobileVisitController extends Controller
                 ->whereIn('sales_id', $salesIds)
                 ->whereDate('order_date', $todayDate)
                 ->where('status', '!=', 'CANCELLED')
-                ->select('sales_id', 'customer_id', DB::raw('COALESCE(SUM(total_amount), 0) as total_amt'))
+                ->select('sales_id', 'customer_id', DB::raw('COALESCE(SUM(grand_total), 0) as total_amt'))
                 ->groupBy('sales_id', 'customer_id')
                 ->get();
 
