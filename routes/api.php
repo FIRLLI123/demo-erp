@@ -56,8 +56,9 @@ Route::prefix('mobile')->group(function () {
         // Modul Kunjungan (Call Plan / PJP + Rekap Tim SPV/BM/GM)
         Route::get('/visits/call-plan', [MobileVisitController::class, 'callPlan'])->middleware('throttle:30,1');
 
-        // Modul Mutasi Stok Gudang (Scoped SALES / SPV / BM / GM)
+        // Modul Mutasi Stok & Cek Stok Gudang (Scoped SALES / SPV / BM / GM)
         Route::get('/stock-mutations/filters', [MobileStockMutationController::class, 'filters']);
         Route::get('/stock-mutations', [MobileStockMutationController::class, 'index'])->middleware('throttle:30,1');
+        Route::get('/stock-balances', [MobileStockMutationController::class, 'balances'])->middleware('throttle:30,1');
     });
 });

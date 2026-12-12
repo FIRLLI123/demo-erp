@@ -427,6 +427,246 @@ class MobileStockMutationController extends Controller
         ]);
     }
 
+    /**
+     * GET /api/mobile/stock-balances
+     * Menampilkan stok item per gudang / gabungan gudang sesuai level jabatan (SALES/SPV/BM/GM)
+     * termasuk Gudang MAIN & INVENTORY untuk BM/GM, dan opsi include_zero (tampilkan stok 0).
+     */
+    public function balances(Request $request): JsonResponse
+    {
+        $ctx = $this->resolveContext($request);
+        if ($ctx === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Profil Sales tidak ditemukan pada akun ini.',
+            ], 403);
+        }
+
+        $actor = $ctx['sales'];
+        $level = $ctx['level'];
+        $clusterId = $ctx['cluster_id'];
+        $todayDate = Carbon::now('Asia/Jakarta')->toDateString();
+
+        $allowedWarehouseIds = $this->resolveAllowedWarehouseIds(
+            request: $request,
+            actor: $actor,
+            level: $level,
+            clusterId: $clusterId
+        );
+
+        $includeZero = filter_var($request->query('include_zero', false), FILTER_VALIDATE_BOOLEAN);
+        $typeFilter = strtoupper(trim((string) $request->query('type', 'ALL')));
+        $keyword = trim((string) $request->query('q', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = min(50, max(10, (int) $request->query('per_page', 25)));
+
+        if (empty($allowedWarehouseIds)) {
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'sales_level' => $level,
+                    'scope_label' => $this->scopeLabelFor($level),
+                    'warehouse_count' => 0,
+                    'summary' => [
+                        'total_qty' => 0,
+                        'total_sku' => 0,
+                        'low_stock_count' => 0,
+                        'expired_count' => 0,
+                    ],
+                    'product_types' => [],
+                    'items' => [],
+                    'pagination' => [
+                        'current_page' => 1,
+                        'last_page' => 1,
+                        'per_page' => $perPage,
+                        'total' => 0,
+                        'has_more' => false,
+                    ],
+                ],
+            ]);
+        }
+
+        // Ambil seluruh baris stock_balances pada gudang yang diizinkan
+        $rows = DB::table('stock_balances')
+            ->join('products', 'stock_balances.product_id', '=', 'products.id')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->join('warehouses', 'stock_balances.warehouse_id', '=', 'warehouses.id')
+            ->leftJoin('taps', 'warehouses.tap_id', '=', 'taps.id')
+            ->whereIn('stock_balances.warehouse_id', $allowedWarehouseIds)
+            ->where('products.status', 'ACTIVE')
+            ->select(
+                'stock_balances.product_id',
+                'stock_balances.warehouse_id',
+                'stock_balances.quantity',
+                'stock_balances.reserved_quantity',
+                'products.sku',
+                'products.name as product_name',
+                'products.type as product_type',
+                'products.uom',
+                'products.min_stock',
+                'products.expired_date',
+                'product_categories.code as category_code',
+                'product_categories.name as category_name',
+                'warehouses.name as warehouse_name',
+                'warehouses.type as warehouse_type',
+                'taps.name as tap_name'
+            )
+            ->get();
+
+        // Agregasi per produk
+        $byProduct = [];
+        foreach ($rows as $r) {
+            $pid = (int) $r->product_id;
+            $qty = (int) ($r->quantity ?? 0);
+            $reserved = (int) ($r->reserved_quantity ?? 0);
+            $avail = max(0, $qty - $reserved);
+
+            if (!isset($byProduct[$pid])) {
+                $typeKey = strtoupper(trim((string) ($r->category_code ?: ($r->product_type ?: 'LAINNYA'))));
+                $typeLabel = trim((string) ($r->category_name ?: ($r->product_type ?: 'Lainnya')));
+                $expDate = !empty($r->expired_date) ? (string) $r->expired_date : null;
+                $isExpired = $expDate !== null && $expDate < $todayDate;
+
+                $byProduct[$pid] = [
+                    'product_id' => $pid,
+                    'sku' => (string) ($r->sku ?? ''),
+                    'product_name' => (string) ($r->product_name ?? ''),
+                    'type_key' => $typeKey,
+                    'type_label' => $typeLabel,
+                    'uom' => (string) ($r->uom ?: 'pcs'),
+                    'min_stock' => (int) ($r->min_stock ?? 0),
+                    'expired_date' => $expDate,
+                    'is_expired' => $isExpired,
+                    'total_qty' => 0,
+                    'reserved_qty' => 0,
+                    'available_qty' => 0,
+                    'warehouses' => [],
+                ];
+            }
+
+            $byProduct[$pid]['total_qty'] += $qty;
+            $byProduct[$pid]['reserved_qty'] += $reserved;
+            $byProduct[$pid]['available_qty'] += $avail;
+
+            if ($avail > 0 || $includeZero) {
+                $byProduct[$pid]['warehouses'][] = [
+                    'warehouse_id' => (int) $r->warehouse_id,
+                    'warehouse_name' => (string) ($r->warehouse_name ?? ''),
+                    'warehouse_type' => strtoupper((string) ($r->warehouse_type ?? 'SALES')),
+                    'tap_name' => (string) ($r->tap_name ?? ''),
+                    'quantity' => $qty,
+                    'available_qty' => $avail,
+                ];
+            }
+        }
+
+        // Filter include_zero & hitung summary global (sebelum filter tab tipe/keyword)
+        $allProducts = [];
+        $typeCounter = [];
+        $totalQtyAll = 0;
+        $totalSkuAll = 0;
+        $lowStockCount = 0;
+        $expiredCount = 0;
+
+        foreach ($byProduct as $p) {
+            if (!$includeZero && $p['available_qty'] <= 0) {
+                continue;
+            }
+
+            $isLow = !$p['is_expired']
+                && $p['available_qty'] > 0
+                && $p['min_stock'] > 0
+                && $p['available_qty'] <= $p['min_stock'];
+            $p['is_low_stock'] = $isLow;
+
+            // Urutkan breakdown gudang dari qty terbanyak
+            usort($p['warehouses'], fn ($a, $b) => $b['available_qty'] <=> $a['available_qty']);
+
+            $allProducts[] = $p;
+            $totalQtyAll += $p['available_qty'];
+            $totalSkuAll++;
+            if ($p['is_expired']) {
+                $expiredCount++;
+            } else {
+                if ($isLow) {
+                    $lowStockCount++;
+                }
+                $tk = $p['type_key'];
+                if (!isset($typeCounter[$tk])) {
+                    $typeCounter[$tk] = [
+                        'key' => $tk,
+                        'label' => $p['type_label'],
+                        'count' => 0,
+                    ];
+                }
+                $typeCounter[$tk]['count']++;
+            }
+        }
+
+        $productTypes = array_values($typeCounter);
+        usort($productTypes, fn ($a, $b) => strcasecmp($a['label'], $b['label']));
+
+        // Terapkan filter tab tipe & keyword pencarian
+        $filtered = array_values(array_filter($allProducts, function ($p) use ($typeFilter, $keyword) {
+            if ($typeFilter === 'EXPIRED') {
+                if (!$p['is_expired']) {
+                    return false;
+                }
+            } elseif ($typeFilter !== 'ALL' && $typeFilter !== '') {
+                if ($p['is_expired'] || $p['type_key'] !== $typeFilter) {
+                    return false;
+                }
+            }
+
+            if ($keyword !== '') {
+                $q = mb_strtolower($keyword);
+                $hay = mb_strtolower($p['sku'] . ' ' . $p['product_name'] . ' ' . $p['type_label']);
+                if (!str_contains($hay, $q)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+
+        // Urutkan: stok > 0 dulu, qty terbesar dulu, lalu nama A-Z
+        usort($filtered, function ($a, $b) {
+            if ($a['available_qty'] !== $b['available_qty']) {
+                return $b['available_qty'] <=> $a['available_qty'];
+            }
+            return strcasecmp($a['product_name'], $b['product_name']);
+        });
+
+        $totalFiltered = count($filtered);
+        $lastPage = max(1, (int) ceil($totalFiltered / $perPage));
+        $offset = ($page - 1) * $perPage;
+        $pagedItems = array_slice($filtered, $offset, $perPage);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'sales_level' => $level,
+                'scope_label' => $this->scopeLabelFor($level),
+                'warehouse_count' => count($allowedWarehouseIds),
+                'summary' => [
+                    'total_qty' => $totalQtyAll,
+                    'total_sku' => $totalSkuAll,
+                    'low_stock_count' => $lowStockCount,
+                    'expired_count' => $expiredCount,
+                ],
+                'product_types' => $productTypes,
+                'items' => $pagedItems,
+                'pagination' => [
+                    'current_page' => $page,
+                    'last_page' => $lastPage,
+                    'per_page' => $perPage,
+                    'total' => $totalFiltered,
+                    'has_more' => $page < $lastPage,
+                ],
+            ],
+        ]);
+    }
+
     private function resolveAllowedWarehouseIds(
         Request $request,
         object $actor,
