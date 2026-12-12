@@ -567,6 +567,12 @@ class MobileAuthController extends Controller
                 ->count();
         }
 
+        // 6. Target Kunjungan Hari Ini (Strict PJP Hari Ini sesuai level jabatan)
+        $visitProgress = $this->computeDailyVisitProgress($salesId, $salesProfile, $today, $todayStr);
+
+        // 7. Daftar Program Event Aktif sesuai wilayah (TAP / Cluster / Area / Nasional) untuk Banner Bergerak
+        $activePrograms = $this->getActiveProgramsForBanner($salesId, $todayStr);
+
         return [
             'company_name' => 'PT Wahana Putra Yudha',
             'sales_name' => (string) ($salesProfile['name'] ?? '-'),
@@ -576,9 +582,278 @@ class MobileAuthController extends Controller
             'sales_today_qty' => $salesTodayQty,
             'sales_7d' => $sales7d,
             'daily_target_amount' => 1500000,
+            'visit_target_pjp' => $visitProgress['target_pjp'],
+            'visit_visited_count' => $visitProgress['visited_count'],
+            'visit_ec_count' => $visitProgress['ec_count'],
+            'visit_remaining_count' => $visitProgress['remaining_count'],
+            'visit_percent' => $visitProgress['visit_percent'],
+            'visit_day_label' => $visitProgress['day_label'],
+            'visit_is_team' => $visitProgress['is_team'],
+            'active_programs' => $activePrograms,
             'low_stock' => $lowStock,
             'recent_transactions' => $recentTransactions,
             'unread_notif_count' => $unreadNotifCount,
         ];
+    }
+
+    /**
+     * Menghitung progres Kunjungan PJP Hari Ini secara real-time untuk Diagram Lingkaran Dashboard:
+     * - SALES : PJP pribadi hari ini
+     * - SPV   : PJP tim sales binaan (1 TAP)
+     * - BM    : PJP seluruh sales (1 TAP)
+     * - GM    : PJP seluruh sales (1 Cluster)
+     */
+    private function computeDailyVisitProgress(int $salesId, array $salesProfile, \Carbon\Carbon $today, string $todayStr): array
+    {
+        $dayMap = [
+            1 => 'SENIN',
+            2 => 'SELASA',
+            3 => 'RABU',
+            4 => 'KAMIS',
+            5 => 'JUMAT',
+            6 => 'SABTU',
+            7 => 'MINGGU',
+        ];
+        $todayDay = $dayMap[$today->dayOfWeekIso] ?? 'SENIN';
+
+        $level = strtoupper(trim((string) ($salesProfile['sales_level'] ?? 'SALES')));
+        if (!in_array($level, ['SALES', 'SPV', 'BM', 'GM'], true)) {
+            $level = 'SALES';
+        }
+        $isTeam = $level !== 'SALES';
+
+        $default = [
+            'target_pjp' => 0,
+            'visited_count' => 0,
+            'ec_count' => 0,
+            'remaining_count' => 0,
+            'visit_percent' => 0,
+            'day_label' => $todayDay,
+            'is_team' => $isTeam,
+        ];
+
+        if (!Schema::hasTable('customer_pjps')) {
+            return $default;
+        }
+
+        // Tentukan daftar sales_id dalam cakupan
+        $scopedSalesIds = [];
+        if ($level === 'SALES') {
+            $scopedSalesIds = [$salesId];
+        } else {
+            $actor = DB::table('sales')
+                ->leftJoin('taps', 'sales.tap_id', '=', 'taps.id')
+                ->where('sales.id', $salesId)
+                ->select('sales.id', 'sales.tap_id', 'taps.cluster_id')
+                ->first();
+
+            if (!$actor) {
+                return $default;
+            }
+
+            $q = DB::table('sales')
+                ->leftJoin('taps', 'sales.tap_id', '=', 'taps.id')
+                ->where('sales.status', 'ACTIVE')
+                ->where(function ($sub) {
+                    $sub->whereNull('sales.sales_level')
+                        ->orWhereRaw("UPPER(TRIM(sales.sales_level)) = 'SALES'");
+                });
+
+            if ($level === 'SPV') {
+                $q->where('sales.supervisor_id', $salesId);
+                if (!empty($actor->tap_id)) {
+                    $q->where('sales.tap_id', (int) $actor->tap_id);
+                }
+            } elseif ($level === 'BM') {
+                $q->where('sales.tap_id', (int) ($actor->tap_id ?? 0));
+            } elseif ($level === 'GM') {
+                if (!empty($actor->cluster_id)) {
+                    $q->where('taps.cluster_id', (int) $actor->cluster_id);
+                } else {
+                    $q->whereRaw('1 = 0');
+                }
+            }
+
+            $scopedSalesIds = $q->pluck('sales.id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        if (empty($scopedSalesIds)) {
+            return $default;
+        }
+
+        // 1. PJP Hari Ini (strict customer ACTIVE)
+        $pjpRows = DB::table('customer_pjps')
+            ->join('customers', 'customer_pjps.customer_id', '=', 'customers.id')
+            ->whereIn('customer_pjps.sales_id', $scopedSalesIds)
+            ->where('customer_pjps.day', $todayDay)
+            ->where('customers.status', 'ACTIVE')
+            ->select('customer_pjps.sales_id', 'customer_pjps.customer_id')
+            ->get();
+
+        $pjpPairs = [];
+        foreach ($pjpRows as $r) {
+            $pjpPairs[(int) $r->sales_id . ':' . (int) $r->customer_id] = true;
+        }
+
+        $targetPjp = count($pjpPairs);
+        if ($targetPjp === 0) {
+            return $default;
+        }
+
+        // 2. Check-ins hari ini
+        $visitedPairs = [];
+        if (Schema::hasTable('sales_checkins')) {
+            $ckRows = DB::table('sales_checkins')
+                ->whereIn('sales_id', $scopedSalesIds)
+                ->whereDate('checkin_at', $todayStr)
+                ->select('sales_id', 'customer_id')
+                ->get();
+
+            foreach ($ckRows as $ck) {
+                $k = (int) $ck->sales_id . ':' . (int) $ck->customer_id;
+                if (isset($pjpPairs[$k])) {
+                    $visitedPairs[$k] = true;
+                }
+            }
+        }
+
+        // 3. Kunjungan Efektif (SO Fisik atau Deposit hari ini pada outlet PJP hari ini)
+        $ecPairs = [];
+        $soRows = DB::table('sales_orders')
+            ->whereIn('sales_id', $scopedSalesIds)
+            ->whereDate('order_date', $todayStr)
+            ->where('status', '!=', 'CANCELLED')
+            ->select('sales_id', 'customer_id')
+            ->get();
+
+        foreach ($soRows as $o) {
+            $k = (int) $o->sales_id . ':' . (int) $o->customer_id;
+            if (isset($pjpPairs[$k])) {
+                $ecPairs[$k] = true;
+                $visitedPairs[$k] = true;
+            }
+        }
+
+        if (Schema::hasTable('deposits')) {
+            $depRows = DB::table('deposits')
+                ->whereIn('sales_id', $scopedSalesIds)
+                ->whereDate('deposit_date', $todayStr)
+                ->where('status', '!=', 'CANCELLED')
+                ->select('sales_id', 'customer_id')
+                ->get();
+
+            foreach ($depRows as $d) {
+                $k = (int) $d->sales_id . ':' . (int) $d->customer_id;
+                if (isset($pjpPairs[$k])) {
+                    $ecPairs[$k] = true;
+                    $visitedPairs[$k] = true;
+                }
+            }
+        }
+
+        $visitedCount = count($visitedPairs);
+        $ecCount = count($ecPairs);
+        $remainingCount = max(0, $targetPjp - $visitedCount);
+        $visitPercent = (int) round(($visitedCount / $targetPjp) * 100);
+
+        return [
+            'target_pjp' => $targetPjp,
+            'visited_count' => $visitedCount,
+            'ec_count' => $ecCount,
+            'remaining_count' => $remainingCount,
+            'visit_percent' => $visitPercent,
+            'day_label' => $todayDay,
+            'is_team' => $isTeam,
+        ];
+    }
+
+    /**
+     * Mengambil daftar Program Event aktif yang berlaku untuk wilayah sales (TAP / Cluster / Area / Nasional)
+     * agar muncul pada Banner Bergerak di Dashboard Mobile.
+     */
+    private function getActiveProgramsForBanner(int $salesId, string $todayStr): array
+    {
+        if (!Schema::hasTable('programs')) {
+            return [];
+        }
+
+        $salesLoc = DB::table('sales')
+            ->leftJoin('taps', 'sales.tap_id', '=', 'taps.id')
+            ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
+            ->where('sales.id', $salesId)
+            ->select('sales.tap_id', 'taps.cluster_id', 'clusters.area_id')
+            ->first();
+
+        $tapId = $salesLoc && $salesLoc->tap_id ? (int) $salesLoc->tap_id : null;
+        $clusterId = $salesLoc && $salesLoc->cluster_id ? (int) $salesLoc->cluster_id : null;
+        $areaId = $salesLoc && $salesLoc->area_id ? (int) $salesLoc->area_id : null;
+
+        $programs = DB::table('programs')
+            ->where('status', 'ACTIVE')
+            ->where(function ($q) use ($todayStr) {
+                $q->whereNull('start_date')->orWhere('start_date', '<=', $todayStr);
+            })
+            ->where(function ($q) use ($todayStr) {
+                $q->whereNull('end_date')->orWhere('end_date', '>=', $todayStr);
+            })
+            ->where(function ($q) use ($tapId, $clusterId, $areaId) {
+                // Program Nasional
+                $q->where(function ($nat) {
+                    $nat->whereNull('area_id')->whereNull('cluster_id')->whereNull('tap_id');
+                });
+                if ($areaId) {
+                    $q->orWhere(function ($ar) use ($areaId) {
+                        $ar->where('area_id', $areaId)->whereNull('cluster_id')->whereNull('tap_id');
+                    });
+                }
+                if ($clusterId) {
+                    $q->orWhere(function ($cl) use ($clusterId) {
+                        $cl->where('cluster_id', $clusterId)->whereNull('tap_id');
+                    });
+                }
+                if ($tapId) {
+                    $q->orWhere('tap_id', $tapId);
+                }
+            })
+            ->orderByDesc('id')
+            ->limit(8)
+            ->get();
+
+        if ($programs->isEmpty()) {
+            return [];
+        }
+
+        $programIds = $programs->pluck('id')->all();
+        $itemsByProgram = [];
+        if (Schema::hasTable('program_items')) {
+            $pItems = DB::table('program_items')
+                ->join('products', 'program_items.product_id', '=', 'products.id')
+                ->whereIn('program_items.program_id', $programIds)
+                ->select('program_items.program_id', 'products.name as product_name')
+                ->orderBy('program_items.id')
+                ->get();
+
+            foreach ($pItems as $pi) {
+                $itemsByProgram[(int) $pi->program_id][] = (string) $pi->product_name;
+            }
+        }
+
+        return $programs->map(function ($p) use ($itemsByProgram) {
+            $pid = (int) $p->id;
+            $names = $itemsByProgram[$pid] ?? [];
+            $preview = count($names) > 2
+                ? implode(', ', array_slice($names, 0, 2)) . ' +' . (count($names) - 2) . ' item'
+                : implode(', ', $names);
+
+            return [
+                'id' => $pid,
+                'code' => (string) ($p->code ?? ''),
+                'name' => (string) ($p->name ?? ''),
+                'description' => (string) ($p->description ?? ''),
+                'end_date' => !empty($p->end_date) ? (string) $p->end_date : null,
+                'items_count' => count($names),
+                'item_names_preview' => $preview,
+            ];
+        })->values()->all();
     }
 }
