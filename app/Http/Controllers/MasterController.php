@@ -793,7 +793,18 @@ class MasterController extends Controller
             $item->price_diff = $item->final_price - $normalPrice;
         }
 
-        $productQuery = DB::table('products')->where('products.status', 'ACTIVE');
+        $productQuery = DB::table('products')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->where('products.status', 'ACTIVE')
+            ->select(
+                'products.id',
+                'products.sku',
+                'products.name',
+                'products.type',
+                'products.selling_price',
+                'product_categories.code as category_code',
+                'product_categories.name as category_name'
+            );
         if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id') && !$scope['is_full_access']) {
             $productQuery->where(function ($q) use ($scope) {
                 $q->whereNull('products.cluster_id');

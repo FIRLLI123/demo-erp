@@ -479,18 +479,79 @@
                         <h3 class="font-extrabold text-slate-900 text-sm" x-text="isItemEdit ? 'Edit Harga Item Program' : 'Tambah Item Harga Program'"></h3>
                         <button type="button" @click="showItemModal = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
                     </div>
-                    <form :action="itemFormAction" method="POST" class="space-y-3.5">
+                    <form :action="itemFormAction" method="POST" @submit="validateItemFormSubmit($event)" class="space-y-3.5">
                         @csrf
                         <input type="hidden" name="program_id" :value="selectedProgramId">
+                        <input type="hidden" name="product_id" :value="itemForm.product_id">
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Produk <span class="text-rose-500">*</span></label>
-                            <select name="product_id" x-model="itemForm.product_id" required class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                                <option value="">-- Pilih Produk --</option>
-                                @foreach($products as $prod)
-                                    <option value="{{ $prod->id }}">[{{ $prod->sku }}] {{ $prod->name }} (Default: Rp {{ number_format($prod->selling_price, 0, ',', '.') }})</option>
-                                @endforeach
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Filter Tipe Produk</label>
+                            <select x-model="itemProductTypeFilter"
+                                    @change="itemProductDropdownOpen = true"
+                                    class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:border-slate-400 focus:outline-none">
+                                <option value="" x-text="'-- Semua Tipe Produk (' + allProducts.length + ') --'"></option>
+                                <template x-for="t in itemProductTypeOptions" :key="'ptype-' + t.key">
+                                    <option :value="t.key" x-text="t.label + ' (' + t.count + ')'"></option>
+                                </template>
                             </select>
+                        </div>
+
+                        <div class="relative" @click.away="itemProductDropdownOpen = false">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Produk <span class="text-rose-500">*</span></label>
+                            <div class="relative">
+                                <input type="text"
+                                       x-model="itemProductSearchText"
+                                       @focus="itemProductDropdownOpen = true"
+                                       @input="itemForm.product_id = ''; itemProductDropdownOpen = true"
+                                       @keydown.escape="itemProductDropdownOpen = false"
+                                       placeholder="Ketik SKU atau nama produk..."
+                                       autocomplete="off"
+                                       class="w-full text-xs font-bold bg-slate-50 border rounded-xl pl-3 pr-14 py-2 focus:outline-none"
+                                       :class="itemProductError ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200 focus:border-slate-400'">
+                                <div class="absolute inset-y-0 right-2 flex items-center gap-1">
+                                    <button type="button"
+                                            x-show="itemProductSearchText"
+                                            @click.stop="clearItemProduct()"
+                                            title="Hapus pilihan"
+                                            class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                        &times;
+                                    </button>
+                                    <button type="button"
+                                            @click.stop="itemProductDropdownOpen = !itemProductDropdownOpen"
+                                            class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                        <svg class="w-3.5 h-3.5 transition-transform" :class="itemProductDropdownOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <p x-show="itemProductError" x-text="itemProductError" class="mt-1 text-[11px] font-bold text-rose-600"></p>
+
+                            <div x-show="itemProductDropdownOpen"
+                                 x-transition
+                                 class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100">
+                                <template x-if="filteredItemProducts.length === 0">
+                                    <div class="px-3.5 py-3 text-xs text-slate-400 text-center font-semibold">
+                                        Produk tidak ditemukan.
+                                    </div>
+                                </template>
+                                <template x-for="prod in filteredItemProducts" :key="'prog-prod-' + prod.id">
+                                    <button type="button"
+                                            @click="selectItemProduct(prod)"
+                                            class="w-full text-left px-3 py-2 hover:bg-slate-50 transition flex items-start justify-between gap-2 cursor-pointer"
+                                            :class="String(itemForm.product_id) === String(prod.id) ? 'bg-emerald-50/70' : ''">
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                <span class="font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700" x-text="prod.sku"></span>
+                                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700" x-text="prod.category_name || prod.type || 'Lainnya'"></span>
+                                            </div>
+                                            <p class="text-xs font-bold text-slate-800 truncate mt-0.5" x-text="prod.name"></p>
+                                        </div>
+                                        <span class="shrink-0 font-mono text-[11px] font-bold text-slate-600 mt-0.5"
+                                              x-text="'Rp ' + Number(prod.selling_price || 0).toLocaleString('id-ID')"></span>
+                                    </button>
+                                </template>
+                            </div>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -679,6 +740,7 @@
                 activeTab: 'programs',
                 allPrograms: @json($programs),
                 allProgramItems: @json($programItems),
+                allProducts: @json($products),
                 allClusters: @json($clusters),
                 allTaps: @json($taps),
 
@@ -703,6 +765,10 @@
                 isItemEdit: false,
                 itemFormAction: '',
                 itemForm: {},
+                itemProductTypeFilter: '',
+                itemProductSearchText: '',
+                itemProductDropdownOpen: false,
+                itemProductError: '',
 
                 // Modal Upload Excel Item Program
                 showUploadModal: false,
@@ -769,6 +835,62 @@
                     return this.allProgramItems.filter(it => String(it.program_id) === String(this.selectedProgramId));
                 },
 
+                get itemProductTypeOptions() {
+                    const map = new Map();
+                    for (const p of this.allProducts) {
+                        const key = String(p.category_code || p.type || 'LAINNYA').toUpperCase();
+                        const label = String(p.category_name || p.type || 'Lainnya');
+                        if (!map.has(key)) {
+                            map.set(key, { key, label, count: 0 });
+                        }
+                        map.get(key).count++;
+                    }
+                    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+                },
+
+                get filteredItemProducts() {
+                    const typeFilter = String(this.itemProductTypeFilter || '').toUpperCase();
+                    const q = String(this.itemProductSearchText || '').trim().toLowerCase();
+                    return this.allProducts.filter(p => {
+                        if (typeFilter) {
+                            const pKey = String(p.category_code || p.type || 'LAINNYA').toUpperCase();
+                            if (pKey !== typeFilter) return false;
+                        }
+                        if (q) {
+                            const hay = `[${p.sku || ''}] ${p.name || ''} ${p.category_name || ''} ${p.type || ''}`.toLowerCase();
+                            if (!hay.includes(q)) return false;
+                        }
+                        return true;
+                    });
+                },
+
+                formatProductOptionLabel(prod) {
+                    if (!prod) return '';
+                    return `[${prod.sku}] ${prod.name}`;
+                },
+
+                selectItemProduct(prod) {
+                    this.itemForm.product_id = String(prod.id);
+                    this.itemProductSearchText = this.formatProductOptionLabel(prod);
+                    this.itemProductDropdownOpen = false;
+                    this.itemProductError = '';
+                },
+
+                clearItemProduct() {
+                    this.itemForm.product_id = '';
+                    this.itemProductSearchText = '';
+                    this.itemProductDropdownOpen = true;
+                    this.itemProductError = '';
+                },
+
+                validateItemFormSubmit(e) {
+                    if (!this.itemForm.product_id) {
+                        e.preventDefault();
+                        this.itemProductError = 'Silakan pilih produk dari daftar terlebih dahulu.';
+                        this.itemProductDropdownOpen = true;
+                    }
+                },
+
                 goToProgramItems(programId) {
                     this.selectedProgramId = String(programId);
                     this.activeTab = 'items';
@@ -803,6 +925,9 @@
 
                 openItemModal(item = null) {
                     if (!this.selectedProgramId) return;
+                    this.itemProductTypeFilter = '';
+                    this.itemProductDropdownOpen = false;
+                    this.itemProductError = '';
                     if (item) {
                         this.isItemEdit = true;
                         this.itemFormAction = '/master/program-items/update/' + item.id;
@@ -813,12 +938,17 @@
                             min_qty: item.min_qty || 1,
                             notes: item.notes || '',
                         };
+                        const matched = this.allProducts.find(p => String(p.id) === String(item.product_id));
+                        this.itemProductSearchText = matched
+                            ? this.formatProductOptionLabel(matched)
+                            : `[${item.product_sku || ''}] ${item.product_name || ''}`.trim();
                     } else {
                         this.isItemEdit = false;
                         this.itemFormAction = '{{ route('master.program-items.store') }}';
                         this.itemForm = {
                             product_id: '', price_mode: 'FIXED', price_value: 0, min_qty: 1, notes: '',
                         };
+                        this.itemProductSearchText = '';
                     }
                     this.showItemModal = true;
                 },
