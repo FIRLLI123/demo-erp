@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\MobileDepositController;
 use App\Http\Controllers\Api\MobileOrderController;
 use App\Http\Controllers\Api\MobileOutletRequestController;
 use App\Http\Controllers\Api\MobileStockRequestController;
+use App\Http\Controllers\Api\MobileVisitController;
 use App\Http\Middleware\MobileTokenAuth;
 use Illuminate\Support\Facades\Route;
 
@@ -50,5 +51,8 @@ Route::prefix('mobile')->group(function () {
         Route::get('/outlet-requests/districts', [MobileOutletRequestController::class, 'districts']);
         Route::get('/outlet-requests/my', [MobileOutletRequestController::class, 'myRequests']);
         Route::post('/outlet-requests/submit', [MobileOutletRequestController::class, 'submit']);
+
+        // Modul Kunjungan (Call Plan / PJP + Rekap Tim SPV/BM/GM)
+        Route::get('/visits/call-plan', [MobileVisitController::class, 'callPlan'])->middleware('throttle:30,1');
     });
 });
