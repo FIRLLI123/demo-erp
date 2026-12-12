@@ -627,12 +627,12 @@
 
                     <form :action="productFormAction" method="POST" class="space-y-4">
                         @csrf
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="grid grid-cols-1 gap-3" :class="isProductEdit ? 'sm:grid-cols-2' : 'sm:grid-cols-3'">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1">SKU Produk <span class="text-rose-500">*</span></label>
                                 <input type="text" name="sku" x-model="productForm.sku" required placeholder="SA-5GB-REG" class="w-full text-xs font-mono font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                             </div>
-                            <div>
+                            <div x-show="!isProductEdit">
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Kode Produk Telkomsel</label>
                                 <input type="text" name="item_code_telkomsel" x-model="productForm.item_code_telkomsel" placeholder="Kode DigiPOS / NGRS" class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                             </div>
@@ -702,7 +702,7 @@
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
+                            <div x-show="!isProductEdit">
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Alias Faktur Pajak</label>
                                 <input type="text" name="tax_alias" x-model="productForm.tax_alias" placeholder="Nama item di faktur pajak" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                             </div>

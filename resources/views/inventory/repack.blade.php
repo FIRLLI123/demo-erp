@@ -497,19 +497,40 @@
                                     </td>
 
                                     <td class="py-3.5 px-4 text-center">
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold 
-                                            {{ $ro->status === 'OPEN' ? 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse' : 'bg-emerald-100 text-emerald-800' }}">
-                                            {{ $ro->status === 'OPEN' ? 'OPEN (Siap RI)' : 'COMPLETED' }}
-                                        </span>
+                                        @if($ro->status === 'VOID')
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                                                VOID
+                                            </span>
+                                        @elseif($ro->status === 'OPEN')
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
+                                                OPEN (Siap RI)
+                                            </span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                                COMPLETED
+                                            </span>
+                                        @endif
                                     </td>
 
                                     <td class="py-3.5 px-4 text-center">
-                                        <button type="button" 
-                                                class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 mx-auto shadow-xs"
-                                                :class="selectedRo && selectedRo.id === {{ $ro->id }} ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'">
-                                            <span x-text="selectedRo && selectedRo.id === {{ $ro->id }} ? 'Aktif' : 'Detail'"></span>
-                                            <i data-lucide="chevron-down" class="w-3 h-3 transition-transform" :class="selectedRo && selectedRo.id === {{ $ro->id }} ? 'rotate-180 text-white' : ''"></i>
-                                        </button>
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <button type="button" 
+                                                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 shadow-xs"
+                                                    :class="selectedRo && selectedRo.id === {{ $ro->id }} ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'">
+                                                <span x-text="selectedRo && selectedRo.id === {{ $ro->id }} ? 'Aktif' : 'Detail'"></span>
+                                                <i data-lucide="chevron-down" class="w-3 h-3 transition-transform" :class="selectedRo && selectedRo.id === {{ $ro->id }} ? 'rotate-180 text-white' : ''"></i>
+                                            </button>
+                                            @canany(['stock_opname.create', 'stock_movement.create'])
+                                            @if($ro->status === 'OPEN')
+                                                <button type="button"
+                                                        @click.stop="openVoidModal({{ $ro->id }}, '{{ $ro->doc_number }}', 'RO', '{{ addslashes($ro->warehouse_name) }}')"
+                                                        class="px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                                                        title="Void RO & kembalikan stok bahan">
+                                                    Void
+                                                </button>
+                                            @endif
+                                            @endcanany
+                                        </div>
                                     </td>
                                 </tr>
                             @empty
@@ -850,18 +871,36 @@
                                     </td>
 
                                     <td class="py-3.5 px-4 text-center">
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                            {{ $ri->status }}
-                                        </span>
+                                        @if($ri->status === 'VOID')
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                                                VOID
+                                            </span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                                {{ $ri->status }}
+                                            </span>
+                                        @endif
                                     </td>
 
                                     <td class="py-3.5 px-4 text-center">
-                                        <button type="button" 
-                                                class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 mx-auto shadow-xs"
-                                                :class="selectedRi && selectedRi.id === {{ $ri->id }} ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">
-                                            <span x-text="selectedRi && selectedRi.id === {{ $ri->id }} ? 'Aktif' : 'Detail'"></span>
-                                            <i data-lucide="chevron-down" class="w-3 h-3 transition-transform" :class="selectedRi && selectedRi.id === {{ $ri->id }} ? 'rotate-180 text-white' : ''"></i>
-                                        </button>
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <button type="button" 
+                                                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 shadow-xs"
+                                                    :class="selectedRi && selectedRi.id === {{ $ri->id }} ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'">
+                                                <span x-text="selectedRi && selectedRi.id === {{ $ri->id }} ? 'Aktif' : 'Detail'"></span>
+                                                <i data-lucide="chevron-down" class="w-3 h-3 transition-transform" :class="selectedRi && selectedRi.id === {{ $ri->id }} ? 'rotate-180 text-white' : ''"></i>
+                                            </button>
+                                            @canany(['stock_opname.create', 'stock_movement.create'])
+                                            @if($ri->status !== 'VOID')
+                                                <button type="button"
+                                                        @click.stop="openVoidModal({{ $ri->id }}, '{{ $ri->doc_number }}', 'RI', '{{ addslashes($ri->warehouse_name) }}')"
+                                                        class="px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                                                        title="Void RI, tarik stok produk jadi & buka kembali RO">
+                                                    Void
+                                                </button>
+                                            @endif
+                                            @endcanany
+                                        </div>
                                     </td>
                                 </tr>
                             @empty
@@ -960,6 +999,53 @@
             </div>
 
         </div>
+
+        <!-- MODAL KONFIRMASI VOID REPACK (RO / RI) -->
+        <template x-if="showVoidModal">
+            <div @click.self="showVoidModal = false" class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl" @click.stop>
+                    <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200" x-text="'VOID ' + voidTarget.type"></span>
+                            <h3 class="font-extrabold text-slate-900 text-sm" x-text="voidTarget.docNumber"></h3>
+                        </div>
+                        <button type="button" @click="showVoidModal = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+                    </div>
+
+                    <div class="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs leading-relaxed">
+                        <template x-if="voidTarget.type === 'RO'">
+                            <p><strong>Perhatian:</strong> Void RO akan mengembalikan seluruh stok bahan mentah ke gudang <strong x-text="voidTarget.warehouseName"></strong> dan mengubah status RO menjadi <strong>VOID</strong>.</p>
+                        </template>
+                        <template x-if="voidTarget.type === 'RI'">
+                            <p><strong>Perhatian:</strong> Void RI akan menarik kembali stok produk hasil repack dari gudang <strong x-text="voidTarget.warehouseName"></strong>, mengubah status RI menjadi <strong>VOID</strong>, dan membuka kembali dokumen RO referensi menjadi <strong>OPEN</strong>.</p>
+                        </template>
+                    </div>
+
+                    <form :action="'{{ url('/inventory/repack/void') }}/' + voidTarget.id" method="POST" class="space-y-4">
+                        @csrf
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Alasan Void <span class="text-rose-500">*</span></label>
+                            <input type="text"
+                                   name="void_reason"
+                                   x-model="voidReason"
+                                   required
+                                   maxlength="255"
+                                   placeholder="Contoh: Salah input produk hasil / salah qty"
+                                   class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none focus:border-rose-400">
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" @click="showVoidModal = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">
+                                Batal
+                            </button>
+                            <button type="submit" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer">
+                                Konfirmasi Void
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
 
     </div>
 
@@ -1242,6 +1328,17 @@
                     if (!this.currentRoObj || !this.currentRoObj.items) return 1;
                     const item1 = this.currentRoObj.items.find(i => i.item_type === 'INPUT') || this.currentRoObj.items[0];
                     return item1 ? parseInt(item1.quantity) : 1;
+                },
+
+                // Modal Void RO / RI
+                showVoidModal: false,
+                voidReason: '',
+                voidTarget: { id: null, docNumber: '', type: 'RO', warehouseName: '' },
+
+                openVoidModal(id, docNumber, type, warehouseName) {
+                    this.voidTarget = { id, docNumber, type, warehouseName };
+                    this.voidReason = '';
+                    this.showVoidModal = true;
                 }
             }
         }

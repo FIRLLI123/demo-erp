@@ -186,6 +186,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/repack', [RepackController::class, 'index'])->middleware('perm:inventory.view|stock_movement.view')->name('repack');
         Route::post('/repack/store-ro', [RepackController::class, 'storeRo'])->middleware('perm:stock_opname.create|stock_movement.create')->name('repack.store-ro');
         Route::post('/repack/store-ri', [RepackController::class, 'storeRi'])->middleware('perm:stock_opname.create|stock_movement.create')->name('repack.store-ri');
+        Route::post('/repack/void/{id}', [RepackController::class, 'void'])->middleware('perm:stock_opname.create|stock_movement.create')->name('repack.void');
         Route::get('/repack/download-template', [RepackController::class, 'downloadTemplate'])->middleware('perm:inventory.view|stock_movement.view')->name('repack.download-template');
         Route::post('/quick-sm', [InventoryController::class, 'quickSm'])->middleware('perm:stock_movement.create')->name('quick-sm');
     });

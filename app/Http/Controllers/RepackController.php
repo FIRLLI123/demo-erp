@@ -565,5 +565,223 @@ class RepackController extends Controller
             return redirect()->back()->with('error', 'Gagal memproses Repack In: ' . $e->getMessage());
         }
     }
+
+    /**
+     * Void Dokumen Repack Out (RO) atau Repack In (RI) dengan pembalikan stok atomik.
+     * - Void RI: tarik kembali stok produk jadi (validasi saldo cukup), ubah RI jadi VOID, buka kembali RO jadi OPEN.
+     * - Void RO: hanya boleh jika status OPEN (belum ada RI aktif), kembalikan stok bahan ke gudang, ubah RO jadi VOID.
+     */
+    public function void(Request $request, $id)
+    {
+        $request->validate([
+            'void_reason' => 'required|string|max:255',
+        ], [
+            'void_reason.required' => 'Alasan void wajib diisi.',
+        ]);
+
+        $repack = DB::table('repacks')->where('id', (int) $id)->first();
+        if (!$repack) {
+            return redirect()->back()->with('error', 'Dokumen Repack tidak ditemukan.');
+        }
+
+        if (!TerritoryScope::canAccessWarehouse((int) $repack->warehouse_id)) {
+            return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki wewenang untuk gudang dokumen ini.');
+        }
+
+        if (strtoupper((string) $repack->status) === 'VOID') {
+            return redirect()->back()->with('error', "Dokumen {$repack->doc_number} sudah berstatus VOID.");
+        }
+
+        $reason = trim((string) $request->input('void_reason'));
+        $userName = auth()->user()->name ?? 'System';
+        $todayStr = date('Y-m-d');
+        $nowStamp = now()->format('d/m/Y H:i');
+        $iccidEnabled = (bool) config('erp.enable_iccid', false);
+        $voidTag = "[VOID oleh {$userName} - {$nowStamp}: {$reason}]";
+        $updatedNotes = trim(($repack->notes ? $repack->notes . ' | ' : '') . $voidTag);
+
+        if ($repack->doc_type === 'RPKOUT') {
+            // Cek apakah RO sudah jadi RI aktif
+            $hasActiveRi = DB::table('repacks')
+                ->where('doc_type', 'RPKIN')
+                ->where('ref_doc_number', $repack->doc_number)
+                ->where('status', '!=', 'VOID')
+                ->exists();
+
+            if ($repack->status !== 'OPEN' || $hasActiveRi) {
+                return redirect()->back()->with('error', "Dokumen RO {$repack->doc_number} sudah memiliki Repack In (RI) aktif. Silakan Void dokumen RI terlebih dahulu.");
+            }
+
+            DB::beginTransaction();
+            try {
+                $inputItems = DB::table('repack_items')
+                    ->where('repack_id', $repack->id)
+                    ->where('item_type', 'INPUT')
+                    ->get();
+
+                foreach ($inputItems as $item) {
+                    $balRow = DB::table('stock_balances')
+                        ->where('warehouse_id', $repack->warehouse_id)
+                        ->where('product_id', $item->product_id)
+                        ->first();
+
+                    if ($balRow) {
+                        $newQty = (int) $balRow->quantity + (int) $item->quantity;
+                        DB::table('stock_balances')
+                            ->where('id', $balRow->id)
+                            ->update(['quantity' => $newQty, 'updated_at' => now()]);
+                    } else {
+                        $newQty = (int) $item->quantity;
+                        DB::table('stock_balances')->insert([
+                            'warehouse_id' => $repack->warehouse_id,
+                            'product_id' => $item->product_id,
+                            'quantity' => $newQty,
+                            'reserved_quantity' => 0,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+
+                    DB::table('stock_mutations')->insert([
+                        'date' => $todayStr,
+                        'warehouse_id' => $repack->warehouse_id,
+                        'product_id' => $item->product_id,
+                        'doc_type' => 'VOID_RO',
+                        'doc_number' => $repack->doc_number,
+                        'mutation_type' => 'IN',
+                        'quantity' => (int) $item->quantity,
+                        'balance_after' => $newQty,
+                        'notes' => "Void RO {$repack->doc_number} ({$reason}) oleh {$userName}",
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                if ($iccidEnabled) {
+                    DB::table('iccid_units')
+                        ->where('last_doc_type', 'RPKOUT')
+                        ->where('last_doc_number', $repack->doc_number)
+                        ->update([
+                            'status' => 'AVAILABLE',
+                            'updated_at' => now(),
+                        ]);
+                }
+
+                DB::table('repacks')->where('id', $repack->id)->update([
+                    'status' => 'VOID',
+                    'notes' => $updatedNotes,
+                    'updated_at' => now(),
+                ]);
+
+                DB::commit();
+                return redirect()->route('inventory.repack')->with('success', "Dokumen RO {$repack->doc_number} berhasil di-VOID! Seluruh stok bahan telah dikembalikan ke gudang.");
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Gagal memproses Void RO: ' . $e->getMessage());
+            }
+        }
+
+        if ($repack->doc_type === 'RPKIN') {
+            DB::beginTransaction();
+            try {
+                $outputItems = DB::table('repack_items')
+                    ->join('products', 'repack_items.product_id', '=', 'products.id')
+                    ->where('repack_items.repack_id', $repack->id)
+                    ->where('repack_items.item_type', 'OUTPUT')
+                    ->select('repack_items.*', 'products.name as product_name')
+                    ->get();
+
+                // Validasi ketersediaan stok hasil repack sebelum ditarik balik
+                foreach ($outputItems as $item) {
+                    $balRow = DB::table('stock_balances')
+                        ->where('warehouse_id', $repack->warehouse_id)
+                        ->where('product_id', $item->product_id)
+                        ->first();
+
+                    $avail = $balRow ? ((int) $balRow->quantity - (int) ($balRow->reserved_quantity ?? 0)) : 0;
+                    if ($avail < (int) $item->quantity) {
+                        throw new \Exception("Stok {$item->product_name} di gudang tidak mencukupi untuk dibatalkan (Tersedia: {$avail}, Dibutuhkan: {$item->quantity}). Kemungkinan barang sudah terjual atau dipindahkan.");
+                    }
+                }
+
+                foreach ($outputItems as $item) {
+                    $balRow = DB::table('stock_balances')
+                        ->where('warehouse_id', $repack->warehouse_id)
+                        ->where('product_id', $item->product_id)
+                        ->first();
+
+                    $newQty = max(0, (int) $balRow->quantity - (int) $item->quantity);
+                    DB::table('stock_balances')
+                        ->where('id', $balRow->id)
+                        ->update(['quantity' => $newQty, 'updated_at' => now()]);
+
+                    DB::table('stock_mutations')->insert([
+                        'date' => $todayStr,
+                        'warehouse_id' => $repack->warehouse_id,
+                        'product_id' => $item->product_id,
+                        'doc_type' => 'VOID_RI',
+                        'doc_number' => $repack->doc_number,
+                        'mutation_type' => 'OUT',
+                        'quantity' => (int) $item->quantity,
+                        'balance_after' => $newQty,
+                        'notes' => "Void RI {$repack->doc_number} ({$reason}) oleh {$userName}",
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                // Ubah status RI menjadi VOID
+                DB::table('repacks')->where('id', $repack->id)->update([
+                    'status' => 'VOID',
+                    'notes' => $updatedNotes,
+                    'updated_at' => now(),
+                ]);
+
+                // Buka kembali RO referensi menjadi OPEN agar bisa di-RI ulang atau di-Void RO
+                if (!empty($repack->ref_doc_number)) {
+                    $refRo = DB::table('repacks')
+                        ->where('doc_type', 'RPKOUT')
+                        ->where('doc_number', $repack->ref_doc_number)
+                        ->first();
+
+                    if ($refRo && $refRo->status !== 'VOID') {
+                        DB::table('repacks')->where('id', $refRo->id)->update([
+                            'status' => 'OPEN',
+                            'updated_at' => now(),
+                        ]);
+
+                        if ($iccidEnabled) {
+                            $origComp1 = DB::table('repack_items')
+                                ->where('repack_id', $refRo->id)
+                                ->where('item_type', 'INPUT')
+                                ->orderBy('id', 'asc')
+                                ->first();
+
+                            if ($origComp1) {
+                                DB::table('iccid_units')
+                                    ->where('last_doc_type', 'RPKIN')
+                                    ->where('last_doc_number', $repack->doc_number)
+                                    ->update([
+                                        'product_id' => $origComp1->product_id,
+                                        'status' => 'RESERVED',
+                                        'last_doc_type' => 'RPKOUT',
+                                        'last_doc_number' => $refRo->doc_number,
+                                        'updated_at' => now(),
+                                    ]);
+                            }
+                        }
+                    }
+                }
+
+                DB::commit();
+                return redirect()->route('inventory.repack')->with('success', "Dokumen RI {$repack->doc_number} berhasil di-VOID! Stok produk jadi telah ditarik kembali dan dokumen RO {$repack->ref_doc_number} kembali berstatus OPEN.");
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Gagal memproses Void RI: ' . $e->getMessage());
+            }
+        }
+
+        return redirect()->back()->with('error', 'Jenis dokumen Repack tidak dikenali.');
+    }
 }
 

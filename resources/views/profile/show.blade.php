@@ -107,7 +107,7 @@
                             </span>
                             <div>
                                 <h2 class="text-sm font-extrabold text-slate-900">Informasi Akun & Otoritas</h2>
-                                <p class="text-[11px] text-slate-500">Detail identitas pengguna dan hak akses peran di Wahana POS</p>
+                                <p class="text-[11px] text-slate-500">Detail identitas pengguna dan hak akses peran di Velo Dash</p>
                             </div>
                         </div>
                         <span class="text-[11px] font-mono text-slate-400">ID #{{ $userRow->id }}</span>

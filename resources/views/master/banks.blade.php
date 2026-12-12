@@ -30,8 +30,8 @@
             @endcan
         </div>
 
-        <!-- 4 KPI Summary Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- 3 KPI Summary Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
                 <div>
                     <p class="text-xs font-medium text-slate-500">Total Akun Finansial</p>
@@ -40,17 +40,6 @@
                 </div>
                 <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
                     <i data-lucide="landmark" class="w-5 h-5"></i>
-                </div>
-            </div>
-
-            <div class="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
-                <div>
-                    <p class="text-xs font-medium text-slate-500">Total Saldo Terbuku</p>
-                    <h3 class="text-xl font-bold text-slate-900 mt-1 font-mono">Rp {{ number_format($kpi['total_balance'], 0, ',', '.') }}</h3>
-                    <p class="text-[11px] text-emerald-600 font-semibold mt-1">Likuiditas Kas & Bank</p>
-                </div>
-                <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-                    <i data-lucide="wallet" class="w-5 h-5"></i>
                 </div>
             </div>
 
@@ -96,7 +85,6 @@
                             <th class="py-3 px-4">Atas Nama</th>
                             <th class="py-3 px-4">Kantor Cabang / Penempatan</th>
                             <th class="py-3 px-4 text-center">Tipe Akun</th>
-                            <th class="py-3 px-4 text-right">Saldo Terbuku</th>
                             <th class="py-3 px-4 text-center">Status</th>
                         </tr>
                     </thead>
@@ -124,9 +112,6 @@
                                             KAS TUNAI
                                         </span>
                                     @endif
-                                </td>
-                                <td class="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
-                                    Rp {{ number_format($b->balance, 0, ',', '.') }}
                                 </td>
                                 <td class="py-3.5 px-4 text-center">
                                     <x-master-status-toggle entity="banks" :id="$b->id" :name="$b->bank_name" :active="($b->status ?? 'ACTIVE') === 'ACTIVE'" />

@@ -892,7 +892,7 @@
                                 <select name="supervisor_id" x-model="editData.supervisor_id" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                                     <option value="">-- Belum Ditentukan --</option>
                                     <template x-for="spv in editSpvOptions" :key="'espv-' + spv.id">
-                                        <option :value="String(spv.id)" x-text="'[' + spv.code + '] ' + spv.name + ' (' + spv.tap_name + ')'"></option>
+                                        <option :value="String(spv.id)" :selected="String(spv.id) === String(editData.supervisor_id)" x-text="'[' + spv.code + '] ' + spv.name + ' (' + spv.tap_name + ')'"></option>
                                     </template>
                                 </select>
                                 <p x-show="editSpvOptions.length === 0" class="text-[10px] text-amber-600 mt-1">Belum ada SPV pada TAP yang dipilih.</p>
@@ -1381,8 +1381,14 @@
                             this.editData.supervisor_id = '';
                         }
                     }
+                    const targetSpvId = this.editData.supervisor_id;
                     this.editModalOpen = true;
-                    this.refreshIcons();
+                    this.$nextTick(() => {
+                        if (this.editData) {
+                            this.editData.supervisor_id = targetSpvId;
+                        }
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
                 },
 
                 get createSpvOptions() {
