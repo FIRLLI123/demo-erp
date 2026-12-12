@@ -3061,8 +3061,16 @@ class MasterController extends Controller
      */
     public function pjp(Request $request)
     {
-        $salesList = DB::table('sales')->where('status', 'ACTIVE')->orderBy('name')->get();
-        $taps = DB::table('taps')->where('status', 'ACTIVE')->orderBy('name')->get();
+        $salesList = TerritoryScope::applyTapScope(
+            DB::table('sales')->where('status', 'ACTIVE'),
+            'sales.tap_id'
+        )->orderBy('name')->get();
+
+        $taps = TerritoryScope::applyTapScope(
+            DB::table('taps')->where('status', 'ACTIVE'),
+            'taps.id'
+        )->orderBy('name')->get();
+
         $days = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU', 'MINGGU'];
 
         $query = DB::table('customer_pjps')
@@ -3082,6 +3090,8 @@ class MasterController extends Controller
                 'customers.type as customer_type',
                 'taps.name as tap_name'
             );
+
+        TerritoryScope::applyTapScope($query, 'customers.tap_id');
 
         if ($request->filled('sales_id') && $request->sales_id !== 'ALL') {
             $query->where('customer_pjps.sales_id', $request->sales_id);
@@ -3113,15 +3123,22 @@ class MasterController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
-        $totalSchedules = DB::table('customer_pjps')->count();
-        $totalCoveredOutlets = DB::table('customer_pjps')->distinct('customer_id')->count('customer_id');
-        $totalActiveSales = DB::table('customer_pjps')->distinct('sales_id')->count('sales_id');
+        $scopedStatsBase = TerritoryScope::applyTapScope(
+            DB::table('customer_pjps')
+                ->join('customers', 'customer_pjps.customer_id', '=', 'customers.id'),
+            'customers.tap_id'
+        );
 
-        $customersList = DB::table('customers')
-            ->select('id', 'code', 'name', 'address')
-            ->where('status', 'ACTIVE')
-            ->orderBy('name')
-            ->get();
+        $totalSchedules = (clone $scopedStatsBase)->count();
+        $totalCoveredOutlets = (clone $scopedStatsBase)->distinct('customer_pjps.customer_id')->count('customer_pjps.customer_id');
+        $totalActiveSales = (clone $scopedStatsBase)->distinct('customer_pjps.sales_id')->count('customer_pjps.sales_id');
+
+        $customersList = TerritoryScope::applyTapScope(
+            DB::table('customers')
+                ->select('id', 'code', 'name', 'address')
+                ->where('status', 'ACTIVE'),
+            'customers.tap_id'
+        )->orderBy('name')->get();
 
         return view('master.pjp', compact(
             'pjps',
@@ -3144,6 +3161,12 @@ class MasterController extends Controller
             'day' => 'required|in:SENIN,SELASA,RABU,KAMIS,JUMAT,SABTU,MINGGU',
             'notes' => 'nullable|string|max:255',
         ]);
+
+        $custTapId = DB::table('customers')->where('id', (int) $request->customer_id)->value('tap_id');
+        $salesTapId = DB::table('sales')->where('id', (int) $request->sales_id)->value('tap_id');
+        if (($custTapId && !TerritoryScope::canAccessTap((int) $custTapId)) || ($salesTapId && !TerritoryScope::canAccessTap((int) $salesTapId))) {
+            return redirect()->back()->with('error', 'Akses ditolak: Customer atau Sales berada di luar wilayah wewenang Anda.');
+        }
 
         $exists = DB::table('customer_pjps')
             ->where('sales_id', $request->sales_id)
@@ -3201,6 +3224,12 @@ class MasterController extends Controller
         $checkCustId = $updateData['customer_id'] ?? $current->customer_id;
         $checkDay = $updateData['day'];
 
+        $custTapId = DB::table('customers')->where('id', (int) $checkCustId)->value('tap_id');
+        $salesTapId = DB::table('sales')->where('id', (int) $checkSalesId)->value('tap_id');
+        if (($custTapId && !TerritoryScope::canAccessTap((int) $custTapId)) || ($salesTapId && !TerritoryScope::canAccessTap((int) $salesTapId))) {
+            return redirect()->back()->with('error', 'Akses ditolak: Jadwal PJP berada di luar wilayah wewenang Anda.');
+        }
+
         $exists = DB::table('customer_pjps')
             ->where('id', '!=', $id)
             ->where('sales_id', $checkSalesId)
@@ -3219,6 +3248,16 @@ class MasterController extends Controller
 
     public function deletePjp($id)
     {
+        $row = DB::table('customer_pjps')
+            ->join('customers', 'customer_pjps.customer_id', '=', 'customers.id')
+            ->where('customer_pjps.id', (int) $id)
+            ->select('customer_pjps.id', 'customers.tap_id')
+            ->first();
+
+        if ($row && $row->tap_id && !TerritoryScope::canAccessTap((int) $row->tap_id)) {
+            return redirect()->back()->with('error', 'Akses ditolak: Jadwal PJP berada di luar wilayah wewenang Anda.');
+        }
+
         DB::table('customer_pjps')->where('id', $id)->delete();
         return redirect()->back()->with('success', 'Jadwal kunjungan berhasil dihapus.');
     }

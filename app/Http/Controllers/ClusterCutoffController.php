@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Cluster;
 use App\Models\ClusterSoCutoff;
 use App\Services\OrderCutoffService;
+use App\Services\TerritoryScope;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -15,8 +16,11 @@ class ClusterCutoffController extends Controller
      */
     public function index()
     {
-        // Ambil semua cluster dengan relasi area dan cutoff
-        $clusters = Cluster::with(['area', 'cutoff'])->orderBy('name', 'asc')->get();
+        // Ambil cluster sesuai hak akses wilayah & filter active cluster session user
+        $clusters = TerritoryScope::applyClusterScope(
+            Cluster::with(['area', 'cutoff']),
+            'clusters.id'
+        )->orderBy('name', 'asc')->get();
 
         // Siapkan status cutoff saat ini untuk tiap cluster
         $now = Carbon::now();
@@ -79,6 +83,11 @@ class ClusterCutoffController extends Controller
     {
         $cluster = Cluster::findOrFail($clusterId);
 
+        if (!TerritoryScope::canAccessCluster((int) $cluster->id)) {
+            return redirect()->route('master.cluster-cutoffs.index')
+                ->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk Cluster tersebut.');
+        }
+
         $request->validate([
             'close_time' => 'required',
             'notes' => 'nullable|string|max:255',
@@ -110,6 +119,12 @@ class ClusterCutoffController extends Controller
     public function toggleForceClose(Request $request, $clusterId)
     {
         $cluster = Cluster::findOrFail($clusterId);
+
+        if (!TerritoryScope::canAccessCluster((int) $cluster->id)) {
+            return redirect()->route('master.cluster-cutoffs.index')
+                ->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk Cluster tersebut.');
+        }
+
         $today = Carbon::today()->toDateString();
 
         $cutoff = ClusterSoCutoff::firstOrCreate(
