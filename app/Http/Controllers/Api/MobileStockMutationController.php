@@ -42,11 +42,12 @@ class MobileStockMutationController extends Controller
                 ->first();
             $ownWarehouseName = $wh ? (string) $wh->name : ('Gudang ' . $actor->name);
         } elseif ($level === 'SPV') {
+            $tapId = (int) ($actor->tap_id ?? 0);
             $salesList = DB::table('sales')
                 ->leftJoin('taps', 'sales.tap_id', '=', 'taps.id')
                 ->where('sales.status', 'ACTIVE')
                 ->where('sales.supervisor_id', (int) $actor->id)
-                ->when(!empty($actor->tap_id), fn ($q) => $q->where('sales.tap_id', (int) $actor->tap_id))
+                ->when($tapId > 0, fn ($q) => $q->where('sales.tap_id', $tapId))
                 ->select('sales.id', 'sales.code', 'sales.name', 'sales.tap_id', 'taps.name as tap_name', 'sales.supervisor_id')
                 ->orderBy('sales.name')
                 ->get()
@@ -60,6 +61,28 @@ class MobileStockMutationController extends Controller
                 ])
                 ->values()
                 ->all();
+
+            if ($tapId > 0) {
+                $nonSalesWarehouses = DB::table('warehouses')
+                    ->leftJoin('taps', 'warehouses.tap_id', '=', 'taps.id')
+                    ->where('warehouses.status', 'ACTIVE')
+                    ->where('warehouses.tap_id', $tapId)
+                    ->whereIn('warehouses.type', ['MAIN', 'INVENTORY'])
+                    ->select('warehouses.id', 'warehouses.code', 'warehouses.name', 'warehouses.type', 'warehouses.tap_id', 'taps.name as tap_name')
+                    ->orderBy('warehouses.type')
+                    ->orderBy('warehouses.name')
+                    ->get()
+                    ->map(fn ($w) => [
+                        'id' => (int) $w->id,
+                        'code' => (string) ($w->code ?? ''),
+                        'name' => (string) ($w->name ?? ''),
+                        'type' => (string) ($w->type ?? ''),
+                        'tap_id' => $w->tap_id ? (int) $w->tap_id : null,
+                        'tap_name' => (string) ($w->tap_name ?? ''),
+                    ])
+                    ->values()
+                    ->all();
+            }
         } elseif ($level === 'BM') {
             $tapId = (int) ($actor->tap_id ?? 0);
             if ($tapId > 0) {
@@ -451,7 +474,8 @@ class MobileStockMutationController extends Controller
             request: $request,
             actor: $actor,
             level: $level,
-            clusterId: $clusterId
+            clusterId: $clusterId,
+            allowSpvTapWarehouses: true
         );
 
         $includeZero = filter_var($request->query('include_zero', false), FILTER_VALIDATE_BOOLEAN);
@@ -465,7 +489,7 @@ class MobileStockMutationController extends Controller
                 'success' => true,
                 'data' => [
                     'sales_level' => $level,
-                    'scope_label' => $this->scopeLabelFor($level),
+                    'scope_label' => $this->scopeLabelFor($level, true),
                     'warehouse_count' => 0,
                     'summary' => [
                         'total_qty' => 0,
@@ -646,7 +670,7 @@ class MobileStockMutationController extends Controller
             'success' => true,
             'data' => [
                 'sales_level' => $level,
-                'scope_label' => $this->scopeLabelFor($level),
+                'scope_label' => $this->scopeLabelFor($level, true),
                 'warehouse_count' => count($allowedWarehouseIds),
                 'summary' => [
                     'total_qty' => $totalQtyAll,
@@ -671,7 +695,8 @@ class MobileStockMutationController extends Controller
         Request $request,
         object $actor,
         string $level,
-        int $clusterId
+        int $clusterId,
+        bool $allowSpvTapWarehouses = false
     ): array {
         $filterTapId = (int) $request->query('tap_id', 0);
         $filterSpvId = (int) $request->query('spv_id', 0);
@@ -691,33 +716,87 @@ class MobileStockMutationController extends Controller
                 ->all();
         }
 
-        // 2. SPV: hanya gudang SALES milik anak buah binaan (1 TAP)
+        // 2. SPV: gudang SALES milik anak buah binaan (1 TAP)
+        //    + (khusus menu Stok) gudang MAIN & INVENTORY pada TAP SPV tersebut
         if ($level === 'SPV') {
+            $tapId = (int) ($actor->tap_id ?? 0);
             $teamSalesIds = DB::table('sales')
                 ->where('status', 'ACTIVE')
                 ->where('supervisor_id', (int) $actor->id)
-                ->when(!empty($actor->tap_id), fn ($q) => $q->where('tap_id', (int) $actor->tap_id))
+                ->when($tapId > 0, fn ($q) => $q->where('tap_id', $tapId))
                 ->pluck('id')
                 ->map(fn ($id) => (int) $id)
                 ->all();
 
-            if (empty($teamSalesIds)) {
-                return [];
+            if (!$allowSpvTapWarehouses) {
+                if (empty($teamSalesIds)) {
+                    return [];
+                }
+                if ($filterSalesId > 0) {
+                    if (!in_array($filterSalesId, $teamSalesIds, true)) {
+                        return [];
+                    }
+                    $teamSalesIds = [$filterSalesId];
+                }
+                return DB::table('warehouses')
+                    ->where('type', 'SALES')
+                    ->whereIn('sales_id', $teamSalesIds)
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+            }
+
+            // Khusus menu Stok: SPV dapat melihat MAIN, INVENTORY pada TAP-nya + gudang SALES binaannya
+            $tapNonSalesWhIds = $tapId > 0
+                ? DB::table('warehouses')
+                    ->where('tap_id', $tapId)
+                    ->whereIn('type', ['MAIN', 'INVENTORY'])
+                    ->where('status', 'ACTIVE')
+                    ->when(
+                        in_array($filterWhType, ['MAIN', 'INVENTORY'], true),
+                        fn ($q) => $q->where('type', $filterWhType)
+                    )
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+                : [];
+
+            if ($filterWarehouseId > 0) {
+                return in_array($filterWarehouseId, $tapNonSalesWhIds, true)
+                    ? [$filterWarehouseId]
+                    : [];
             }
 
             if ($filterSalesId > 0) {
                 if (!in_array($filterSalesId, $teamSalesIds, true)) {
                     return [];
                 }
-                $teamSalesIds = [$filterSalesId];
+                return DB::table('warehouses')
+                    ->where('type', 'SALES')
+                    ->where('sales_id', $filterSalesId)
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
             }
 
-            return DB::table('warehouses')
-                ->where('type', 'SALES')
-                ->whereIn('sales_id', $teamSalesIds)
-                ->pluck('id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
+            if (in_array($filterWhType, ['MAIN', 'INVENTORY'], true)) {
+                return $tapNonSalesWhIds;
+            }
+
+            $salesWhIds = !empty($teamSalesIds)
+                ? DB::table('warehouses')
+                    ->where('type', 'SALES')
+                    ->whereIn('sales_id', $teamSalesIds)
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+                : [];
+
+            if ($filterWhType === 'SALES') {
+                return $salesWhIds;
+            }
+
+            return array_values(array_unique(array_merge($tapNonSalesWhIds, $salesWhIds)));
         }
 
         // 3. BM (1 TAP) & GM (semua TAP dalam 1 Cluster): termasuk MAIN, INVENTORY, SALES
@@ -811,10 +890,12 @@ class MobileStockMutationController extends Controller
         ];
     }
 
-    private function scopeLabelFor(string $level): string
+    private function scopeLabelFor(string $level, bool $includeSpvTapWarehouses = false): string
     {
         return match ($level) {
-            'SPV' => 'Gudang Tim Sales Binaan (1 TAP)',
+            'SPV' => $includeSpvTapWarehouses
+                ? 'Gudang MAIN, INVENTORY & Tim Sales (1 TAP)'
+                : 'Gudang Tim Sales Binaan (1 TAP)',
             'BM' => 'Gudang MAIN, INVENTORY & Sales (1 TAP)',
             'GM' => 'Gudang MAIN, INVENTORY & Sales (1 Cluster)',
             default => 'Gudang Sales Pribadi Anda',

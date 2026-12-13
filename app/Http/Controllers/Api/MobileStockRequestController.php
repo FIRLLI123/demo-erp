@@ -63,23 +63,63 @@ class MobileStockRequestController extends Controller
             ];
         }
 
-        $productsRows = DB::table('products')
-            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
-            ->where('products.status', 'ACTIVE')
-            ->select(
-                'products.id',
-                'products.sku',
-                'products.name',
-                'products.uom',
-                'products.type as raw_type',
-                'products.category_id',
-                'product_categories.name as category_name'
-            )
-            ->orderBy('products.category_id')
-            ->orderBy('products.name')
-            ->get();
+        // Filter item: hanya produk aktif & belum expired yang punya stok > 0
+        // di gudang MAIN atau INVENTORY pada TAP sales tersebut.
+        // Catatan privasi: jumlah stok gudang MAIN/INV tidak dikirim ke response Sales.
+        $tapWarehouseIds = !empty($sales->tap_id)
+            ? DB::table('warehouses')
+                ->where('tap_id', (int) $sales->tap_id)
+                ->whereIn('type', ['MAIN', 'INVENTORY'])
+                ->where('status', 'ACTIVE')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
+        $hasReservedCol = Schema::hasColumn('stock_balances', 'reserved_quantity');
+        $availableTapProductIds = !empty($tapWarehouseIds)
+            ? DB::table('stock_balances')
+                ->whereIn('warehouse_id', $tapWarehouseIds)
+                ->whereRaw($hasReservedCol ? '(quantity - COALESCE(reserved_quantity, 0)) > 0' : 'quantity > 0')
+                ->distinct()
+                ->pluck('product_id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
+        if (empty($availableTapProductIds)) {
+            $productsRows = collect();
+        } else {
+            $productsQuery = DB::table('products')
+                ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+                ->where('products.status', 'ACTIVE')
+                ->whereIn('products.id', $availableTapProductIds);
+
+            if (Schema::hasColumn('products', 'expired_date')) {
+                $todayStr = Carbon::today()->toDateString();
+                $productsQuery->where(function ($q) use ($todayStr) {
+                    $q->whereNull('products.expired_date')
+                        ->orWhere('products.expired_date', '>=', $todayStr);
+                });
+            }
+
+            $productsRows = $productsQuery
+                ->select(
+                    'products.id',
+                    'products.sku',
+                    'products.name',
+                    'products.uom',
+                    'products.type as raw_type',
+                    'products.category_id',
+                    'product_categories.name as category_name'
+                )
+                ->orderBy('products.category_id')
+                ->orderBy('products.name')
+                ->get();
+        }
 
         $productsPayload = [];
+        $usedTypeKeys = [];
         foreach ($productsRows as $p) {
             if ($p->category_id && isset($typeMap['CAT_' . $p->category_id])) {
                 $tKey = 'CAT_' . $p->category_id;
@@ -92,6 +132,7 @@ class MobileStockRequestController extends Controller
                 }
             }
 
+            $usedTypeKeys[$tKey] = true;
             $productsPayload[] = [
                 'id' => (int) $p->id,
                 'sku' => (string) ($p->sku ?? '-'),
@@ -114,7 +155,11 @@ class MobileStockRequestController extends Controller
                 'supervisor_name' => $supervisor ? (string) $supervisor->name : null,
                 'warehouse_name' => $salesWh ? (string) $salesWh->name : null,
                 'active_request' => $activePayload,
-                'product_types' => collect($typeMap)->sortBy('order')->values()->all(),
+                'product_types' => collect($typeMap)
+                    ->filter(fn ($v, $k) => isset($usedTypeKeys[$k]))
+                    ->sortBy('order')
+                    ->values()
+                    ->all(),
                 'products' => $productsPayload,
             ],
         ]);
@@ -567,7 +612,7 @@ class MobileStockRequestController extends Controller
             'data' => [
                 'tab' => $tab,
                 'pending_count' => (int) $pendingCount,
-                'requests' => $this->formatRequestCollection($rows),
+                'requests' => $this->formatRequestCollection($rows, true),
             ],
         ]);
     }
@@ -758,7 +803,7 @@ class MobileStockRequestController extends Controller
             );
     }
 
-    private function formatRequestCollection($rows): array
+    private function formatRequestCollection($rows, bool $includeTapWarehouseStock = false): array
     {
         $ids = collect($rows)->pluck('id')->all();
         $itemsByReq = !empty($ids)
@@ -778,14 +823,84 @@ class MobileStockRequestController extends Controller
                 ->groupBy('stock_request_id')
             : collect();
 
+        $tapStockContext = null;
+        if ($includeTapWarehouseStock && !empty($ids)) {
+            $tapIds = collect($rows)
+                ->pluck('tap_id')
+                ->filter(fn ($tid) => !empty($tid))
+                ->map(fn ($tid) => (int) $tid)
+                ->unique()
+                ->values()
+                ->all();
+
+            $productIds = $itemsByReq
+                ->flatten(1)
+                ->pluck('product_id')
+                ->map(fn ($pid) => (int) $pid)
+                ->unique()
+                ->values()
+                ->all();
+
+            $hasWhByTap = [];
+            $stockByTapProduct = [];
+
+            if (!empty($tapIds)) {
+                $tapWarehouses = DB::table('warehouses')
+                    ->whereIn('tap_id', $tapIds)
+                    ->whereIn('type', ['MAIN', 'INVENTORY'])
+                    ->where('status', 'ACTIVE')
+                    ->select('id', 'tap_id', 'type')
+                    ->get();
+
+                $whMap = [];
+                foreach ($tapWarehouses as $wh) {
+                    $tid = (int) $wh->tap_id;
+                    $wType = strtoupper((string) $wh->type);
+                    $hasWhByTap[$tid][$wType] = true;
+                    $whMap[(int) $wh->id] = ['tap_id' => $tid, 'type' => $wType];
+                }
+
+                if (!empty($whMap) && !empty($productIds)) {
+                    $hasReservedCol = Schema::hasColumn('stock_balances', 'reserved_quantity');
+                    $balQuery = DB::table('stock_balances')
+                        ->whereIn('warehouse_id', array_keys($whMap))
+                        ->whereIn('product_id', $productIds)
+                        ->select(
+                            'warehouse_id',
+                            'product_id',
+                            'quantity',
+                            $hasReservedCol ? 'reserved_quantity' : DB::raw('0 as reserved_quantity')
+                        )
+                        ->get();
+
+                    foreach ($balQuery as $b) {
+                        $info = $whMap[(int) $b->warehouse_id] ?? null;
+                        if (!$info) {
+                            continue;
+                        }
+                        $avail = max(0, (int) $b->quantity - (int) ($b->reserved_quantity ?? 0));
+                        $tid = $info['tap_id'];
+                        $wType = $info['type'];
+                        $pid = (int) $b->product_id;
+                        $stockByTapProduct[$tid][$pid][$wType] = ($stockByTapProduct[$tid][$pid][$wType] ?? 0) + $avail;
+                    }
+                }
+            }
+
+            $tapStockContext = [
+                'has_wh' => $hasWhByTap,
+                'stock' => $stockByTapProduct,
+            ];
+        }
+
         $out = [];
         foreach ($rows as $row) {
-            $out[] = $this->formatRequestRow($row, $itemsByReq->get($row->id, collect()));
+            $out[] = $this->formatRequestRow($row, $itemsByReq->get($row->id, collect()), $tapStockContext);
         }
         return $out;
     }
 
-    private function formatRequestRow(object $row, $preloadedItems = null): array
+    private function formatRequestRow(object $row, $preloadedItems = null, ?array $tapStockContext = null): array
     {
         $rawItems = $preloadedItems ?? DB::table('stock_request_items')
             ->join('products', 'stock_request_items.product_id', '=', 'products.id')
@@ -800,18 +915,40 @@ class MobileStockRequestController extends Controller
             ->orderBy('stock_request_items.id')
             ->get();
 
+        $tapId = (int) ($row->tap_id ?? 0);
+        $hasMainWh = $tapStockContext !== null
+            ? (bool) ($tapStockContext['has_wh'][$tapId]['MAIN'] ?? false)
+            : false;
+        $hasInvWh = $tapStockContext !== null
+            ? (bool) ($tapStockContext['has_wh'][$tapId]['INVENTORY'] ?? false)
+            : false;
+
         $items = [];
         $totalQty = 0;
         foreach ($rawItems as $it) {
             $qty = (int) $it->quantity;
+            $pid = (int) $it->product_id;
             $totalQty += $qty;
-            $items[] = [
-                'product_id' => (int) $it->product_id,
+
+            $itemData = [
+                'product_id' => $pid,
                 'sku' => (string) ($it->sku ?? '-'),
                 'product_name' => (string) ($it->product_name ?? '-'),
                 'uom' => (string) ($it->uom ?? 'PCS'),
                 'quantity' => $qty,
             ];
+
+            if ($tapStockContext !== null) {
+                $mainStock = (int) ($tapStockContext['stock'][$tapId][$pid]['MAIN'] ?? 0);
+                $invStock = (int) ($tapStockContext['stock'][$tapId][$pid]['INVENTORY'] ?? 0);
+                $itemData['tap_main_stock'] = $mainStock;
+                $itemData['tap_inv_stock'] = $invStock;
+                $itemData['tap_total_stock'] = $mainStock + $invStock;
+                $itemData['has_main_wh'] = $hasMainWh;
+                $itemData['has_inv_wh'] = $hasInvWh;
+            }
+
+            $items[] = $itemData;
         }
 
         $createdAt = $row->created_at ? Carbon::parse($row->created_at) : now();
