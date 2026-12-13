@@ -889,7 +889,7 @@
                                     <label class="block text-xs font-bold text-slate-700">Supervisor (SPV)</label>
                                     <span class="text-[10px] font-semibold text-indigo-600">Wajib 1 TAP</span>
                                 </div>
-                                <select name="supervisor_id" x-model="editData.supervisor_id" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                                <select name="supervisor_id" x-ref="editSpvSelect" x-model="editData.supervisor_id" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                                     <option value="">-- Belum Ditentukan --</option>
                                     <template x-for="spv in editSpvOptions" :key="'espv-' + spv.id">
                                         <option :value="String(spv.id)" :selected="String(spv.id) === String(editData.supervisor_id)" x-text="'[' + spv.code + '] ' + spv.name + ' (' + spv.tap_name + ')'"></option>
@@ -1387,6 +1387,14 @@
                         if (this.editData) {
                             this.editData.supervisor_id = targetSpvId;
                         }
+                        if (this.$refs.editSpvSelect) {
+                            this.$refs.editSpvSelect.value = targetSpvId;
+                        }
+                        setTimeout(() => {
+                            if (this.$refs.editSpvSelect && this.editData) {
+                                this.$refs.editSpvSelect.value = this.editData.supervisor_id || '';
+                            }
+                        }, 30);
                         if (typeof lucide !== 'undefined') lucide.createIcons();
                     });
                 },

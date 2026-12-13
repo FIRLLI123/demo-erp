@@ -528,6 +528,13 @@
                                                         title="Void RO & kembalikan stok bahan">
                                                     Void
                                                 </button>
+                                            @elseif($ro->status === 'COMPLETED')
+                                                <button type="button"
+                                                        @click.stop="activeTab = 'RI'"
+                                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-500 border border-slate-200 transition cursor-pointer"
+                                                        title="RO sudah di-RI. Klik untuk buka tab Repack In dan Void RI terlebih dahulu.">
+                                                    Void via RI
+                                                </button>
                                             @endif
                                             @endcanany
                                         </div>
