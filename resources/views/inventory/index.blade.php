@@ -214,41 +214,25 @@
 
                     <!-- Baris 2: Filter Kategori Produk & Dropdown Gudang Spesifik -->
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-200/70">
-                        <!-- Kategori Produk Pills -->
+                        <!-- Tipe Produk Pills (Dinamis dari Master Tipe Produk) -->
                         <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1">
-                                <i data-lucide="tag" class="w-3.5 h-3.5 text-slate-400"></i> Kategori Produk:
+                                <i data-lucide="tag" class="w-3.5 h-3.5 text-slate-400"></i> Tipe Produk:
                             </span>
                             <button type="button" 
                                     @click="selectedProductType = 'ALL'" 
-                                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all"
-                                    :class="selectedProductType === 'ALL' ? 'bg-rose-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'">
-                                Semua Kategori
+                                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                                    :class="selectedProductType === 'ALL' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'">
+                                Semua Tipe
                             </button>
-                            <button type="button" 
-                                    @click="selectedProductType = 'SA'" 
-                                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all"
-                                    :class="selectedProductType === 'SA' ? 'bg-purple-600 text-white' : 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-50'">
-                                Kartu Perdana (SA)
-                            </button>
-                            <button type="button" 
-                                    @click="selectedProductType = 'VOUCHER'" 
-                                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all"
-                                    :class="selectedProductType === 'VOUCHER' ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50'">
-                                Voucher Fisik
-                            </button>
-                            <button type="button" 
-                                    @click="selectedProductType = 'MODEM'" 
-                                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all"
-                                    :class="selectedProductType === 'MODEM' ? 'bg-cyan-600 text-white' : 'bg-white text-cyan-700 border border-cyan-200 hover:bg-cyan-50'">
-                                Modem Orbit
-                            </button>
-                            <button type="button" 
-                                    @click="selectedProductType = 'RAW_BULK'" 
-                                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all"
-                                    :class="selectedProductType === 'RAW_BULK' ? 'bg-amber-600 text-white' : 'bg-white text-amber-700 border border-amber-200 hover:bg-amber-50'">
-                                Bahan 0K & NGRS
-                            </button>
+                            @foreach($productCategories as $cat)
+                                <button type="button"
+                                        @click="selectedProductType = 'CAT_{{ $cat->id }}'"
+                                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                                        :class="selectedProductType === 'CAT_{{ $cat->id }}' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'">
+                                    {{ $cat->name }}
+                                </button>
+                            @endforeach
                         </div>
 
                         <!-- Dropdown Spesifik Gudang & Toggle Sembunyikan Stok 0 -->
@@ -670,12 +654,14 @@
                             return false;
                         }
 
-                        // 3. Filter Tipe / Kategori Produk
+                        // 3. Filter Tipe / Kategori Produk (dinamis dari product_categories)
                         if (this.selectedProductType !== 'ALL') {
                             if (this.selectedProductType === 'RAW_BULK') {
                                 if (!item.sku.startsWith('RAW-') && !item.sku.startsWith('BULK-')) return false;
+                            } else if (this.selectedProductType.startsWith('CAT_')) {
+                                const catId = this.selectedProductType.replace('CAT_', '');
+                                if (String(item.category_id || '') !== catId) return false;
                             } else {
-                                if (item.sku.startsWith('RAW-') || item.sku.startsWith('BULK-')) return false;
                                 if (item.product_type !== this.selectedProductType) return false;
                             }
                         }

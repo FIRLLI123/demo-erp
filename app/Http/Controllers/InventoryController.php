@@ -15,6 +15,7 @@ class InventoryController extends Controller
             ->join('warehouses', 'stock_balances.warehouse_id', '=', 'warehouses.id')
             ->join('taps', 'warehouses.tap_id', '=', 'taps.id')
             ->join('products', 'stock_balances.product_id', '=', 'products.id')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
             ->select(
                 'stock_balances.*',
                 'warehouses.name as warehouse_name',
@@ -24,6 +25,9 @@ class InventoryController extends Controller
                 'products.name as product_name',
                 'products.sku',
                 'products.type as product_type',
+                'products.category_id',
+                'product_categories.name as category_name',
+                'product_categories.code as category_code',
                 'products.tracking_method',
                 'products.cost_price'
             )
@@ -83,6 +87,11 @@ class InventoryController extends Controller
 
         $taps = TerritoryScope::applyTapScope(DB::table('taps')->where('status', 'ACTIVE')->orderBy('name'), 'taps.id')->get();
 
+        $productCategories = DB::table('product_categories')
+            ->where('status', 'ACTIVE')
+            ->orderBy('name')
+            ->get();
+
         return view('inventory.index', compact(
             'stockBalances', 
             'iccids', 
@@ -90,6 +99,7 @@ class InventoryController extends Controller
             'mutations',
             'warehouses',
             'taps',
+            'productCategories',
             'iccidEnabled'
         ));
     }
