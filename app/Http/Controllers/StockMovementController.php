@@ -496,6 +496,27 @@ class StockMovementController extends Controller
                 'updated_at' => now(),
             ]);
 
+            // Notifikasi Mobile untuk Sales penerima jika tujuan adalah gudang SALES
+            if (strtoupper((string) ($destWh->type ?? '')) === 'SALES' && !empty($destWh->sales_id) && \Illuminate\Support\Facades\Schema::hasTable('sales_activities')) {
+                $targetSalesUserId = DB::table('sales')->where('id', (int) $destWh->sales_id)->value('user_id');
+                DB::table('sales_activities')->insert([
+                    'user_id' => (int) ($targetSalesUserId ?: ($requestorUser->id ?? 1)),
+                    'sales_id' => (int) $destWh->sales_id,
+                    'tap_id' => $destWh->tap_id ?: null,
+                    'customer_id' => null,
+                    'activity_type' => 'SM_INCOMING',
+                    'title' => "Stok Masuk dari {$sourceWh->name}",
+                    'subtitle' => "{$docNumber} • {$totalSmQty} pcs dikirim oleh Admin — Ketuk untuk Terima/Tolak",
+                    'badge_text' => 'PERLU APPROVE',
+                    'badge_tone' => 'amber',
+                    'reference_type' => 'STOCK_MOVEMENT',
+                    'reference_id' => $smId,
+                    'occurred_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
             DB::commit();
             return redirect()->route('stock-movement.index')->with('success', "Dokumen {$docNumber} berhasil dibuat dengan status PENDING. Stok telah dipotong dari {$sourceWh->name} dan menunggu Persetujuan / Penerimaan Barang (GR) oleh {$destWh->name} di Pusat Persetujuan.");
 
@@ -998,6 +1019,27 @@ class StockMovementController extends Controller
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
+
+                // Notifikasi Mobile untuk Sales penerima jika tujuan adalah gudang SALES
+                if (strtoupper((string) ($destWh->type ?? '')) === 'SALES' && !empty($destWh->sales_id) && \Illuminate\Support\Facades\Schema::hasTable('sales_activities')) {
+                    $targetSalesUserId = DB::table('sales')->where('id', (int) $destWh->sales_id)->value('user_id');
+                    DB::table('sales_activities')->insert([
+                        'user_id' => (int) ($targetSalesUserId ?: (auth()->id() ?? 1)),
+                        'sales_id' => (int) $destWh->sales_id,
+                        'tap_id' => $destWh->tap_id ?: null,
+                        'customer_id' => null,
+                        'activity_type' => 'SM_INCOMING',
+                        'title' => "Stok Masuk dari {$sourceWh->name}",
+                        'subtitle' => "{$docNumber} • {$batchDocQty} pcs dikirim oleh Admin — Ketuk untuk Terima/Tolak",
+                        'badge_text' => 'PERLU APPROVE',
+                        'badge_tone' => 'amber',
+                        'reference_type' => 'STOCK_MOVEMENT',
+                        'reference_id' => $smId,
+                        'occurred_at' => now(),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
 
                 $createdDocs[] = $docNumber;
                 $totalCreatedSm++;

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\MobileOrderController;
 use App\Http\Controllers\Api\MobileOutletRequestController;
 use App\Http\Controllers\Api\MobileReceivableController;
 use App\Http\Controllers\Api\MobileStatsController;
+use App\Http\Controllers\Api\MobileStockMovementController;
 use App\Http\Controllers\Api\MobileStockMutationController;
 use App\Http\Controllers\Api\MobileStockRequestController;
 use App\Http\Controllers\Api\MobileVisitController;
@@ -68,5 +69,13 @@ Route::prefix('mobile')->group(function () {
 
         // Modul Statistik Tab Mobile (Scoped SALES / SPV / BM / GM)
         Route::get('/stats', [MobileStatsController::class, 'index'])->middleware('throttle:30,1');
+
+        // Modul Movement Stok antar Sales 1 TAP & Approval Stok Masuk (Khusus SALES)
+        Route::get('/stock-movements/init', [MobileStockMovementController::class, 'initForm']);
+        Route::get('/stock-movements', [MobileStockMovementController::class, 'index'])->middleware('throttle:30,1');
+        Route::post('/stock-movements/send', [MobileStockMovementController::class, 'send']);
+        Route::post('/stock-movements/{id}/approve', [MobileStockMovementController::class, 'approve']);
+        Route::post('/stock-movements/{id}/reject', [MobileStockMovementController::class, 'reject']);
+        Route::post('/stock-movements/{id}/cancel', [MobileStockMovementController::class, 'cancel']);
     });
 });
