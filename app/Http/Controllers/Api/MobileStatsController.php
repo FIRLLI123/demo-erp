@@ -58,8 +58,7 @@ class MobileStatsController extends Controller
         $dateTo = $end->toDateString();
 
         $salesIds = $this->resolveScopedSalesIds($actor, $level, $clusterId);
-        $excludedStatuses = ['CANCELLED', 'REJECTED'];
-        $hasDeposits = Schema::hasTable('deposits');
+        $excludedStatuses = ['CANCELLED', 'REJECTED', 'VOID'];
         $hasCheckins = Schema::hasTable('sales_checkins');
 
         if (empty($salesIds)) {
@@ -69,16 +68,17 @@ class MobileStatsController extends Controller
             ]);
         }
 
-        // 1. Agregat SO Fisik
+        // 1. Agregat SO Fisik (murni penjualan fisik, tanpa transaksi deposit)
         $soAgg = DB::table('sales_orders')
             ->whereIn('sales_id', $salesIds)
             ->whereBetween('order_date', [$dateFrom, $dateTo])
             ->whereNotIn('status', $excludedStatuses)
-            ->selectRaw('COUNT(*) as so_count, COALESCE(SUM(grand_total), 0) as total_amount')
+            ->selectRaw('COUNT(*) as so_count, COUNT(DISTINCT customer_id) as outlet_count, COALESCE(SUM(grand_total), 0) as total_amount')
             ->first();
 
         $fisikAmount = (int) round((float) ($soAgg->total_amount ?? 0));
         $fisikSoCount = (int) ($soAgg->so_count ?? 0);
+        $outletCount = (int) ($soAgg->outlet_count ?? 0);
 
         $fisikQty = (int) DB::table('sales_order_items')
             ->join('sales_orders', 'sales_order_items.sales_order_id', '=', 'sales_orders.id')
@@ -87,35 +87,9 @@ class MobileStatsController extends Controller
             ->whereNotIn('sales_orders.status', $excludedStatuses)
             ->sum('sales_order_items.quantity');
 
-        // 2. Agregat Deposit (LA & FINPAY)
-        $laAmount = 0;
-        $finpayAmount = 0;
-        $depositCount = 0;
-        if ($hasDeposits) {
-            $depAgg = DB::table('deposits')
-                ->whereIn('sales_id', $salesIds)
-                ->whereBetween('deposit_date', [$dateFrom, $dateTo])
-                ->where('status', '!=', 'CANCELLED')
-                ->selectRaw("UPPER(TRIM(deposit_type)) as dep_type, COUNT(*) as cnt, COALESCE(SUM(amount), 0) as amt")
-                ->groupBy(DB::raw('UPPER(TRIM(deposit_type))'))
-                ->get();
+        $totalOmzet = $fisikAmount;
 
-            foreach ($depAgg as $d) {
-                $cnt = (int) $d->cnt;
-                $amt = (int) round((float) $d->amt);
-                $depositCount += $cnt;
-                if ($d->dep_type === 'LA') {
-                    $laAmount += $amt;
-                } elseif ($d->dep_type === 'FINPAY') {
-                    $finpayAmount += $amt;
-                }
-            }
-        }
-
-        $depositTotal = $laAmount + $finpayAmount;
-        $totalOmzet = $fisikAmount + $depositTotal;
-
-        // 3. Kunjungan & Kunjungan Efektif (outlet unik per hari)
+        // 2. Kunjungan & Kunjungan Efektif (murni SO Fisik per outlet unik per hari)
         $visitCount = 0;
         if ($hasCheckins) {
             $visitCount = (int) DB::table('sales_checkins')
@@ -136,32 +110,99 @@ class MobileStatsController extends Controller
         foreach ($soEcRows as $r) {
             $ecPairs["{$r->sales_id}:{$r->customer_id}:{$r->order_date}"] = true;
         }
-        if ($hasDeposits) {
-            $depEcRows = DB::table('deposits')
-                ->whereIn('sales_id', $salesIds)
-                ->whereBetween('deposit_date', [$dateFrom, $dateTo])
-                ->where('status', '!=', 'CANCELLED')
-                ->select('sales_id', 'customer_id', 'deposit_date')
-                ->distinct()
-                ->get();
-            foreach ($depEcRows as $r) {
-                $ecPairs["{$r->sales_id}:{$r->customer_id}:{$r->deposit_date}"] = true;
-            }
-        }
         $ecCount = count($ecPairs);
         if ($visitCount < $ecCount) {
             $visitCount = $ecCount;
         }
 
-        // 4. Grafik Batang Dinamis (Harian untuk 7D, Mingguan untuk Bulan Ini / Bulan Lalu)
-        $bars = $this->buildChartBars($salesIds, $period, $start, $end, $excludedStatuses, $hasDeposits);
+        // 3. Grafik Batang Dinamis (Murni SO Fisik)
+        $bars = $this->buildChartBars($salesIds, $period, $start, $end, $excludedStatuses);
 
-        // 5. Komposisi Penjualan (%)
-        $fisikPct = $totalOmzet > 0 ? (int) round(($fisikAmount / $totalOmzet) * 100) : 0;
-        $laPct = $totalOmzet > 0 ? (int) round(($laAmount / $totalOmzet) * 100) : 0;
-        $finpayPct = $totalOmzet > 0 ? max(0, 100 - $fisikPct - $laPct) : 0;
+        // 4. Komposisi Penjualan per Tipe Produk (Dinamis dari product_categories)
+        $compRows = DB::table('sales_order_items')
+            ->join('sales_orders', 'sales_order_items.sales_order_id', '=', 'sales_orders.id')
+            ->join('products', 'sales_order_items.product_id', '=', 'products.id')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->whereIn('sales_orders.sales_id', $salesIds)
+            ->whereBetween('sales_orders.order_date', [$dateFrom, $dateTo])
+            ->whereNotIn('sales_orders.status', $excludedStatuses)
+            ->select(
+                'products.category_id',
+                'product_categories.name as category_name',
+                'products.type as raw_type',
+                'sales_order_items.quantity',
+                'sales_order_items.subtotal'
+            )
+            ->get();
 
-        // 6. Top 5 Produk Terlaris
+        $typeBuckets = [];
+        $compTotalAmount = 0.0;
+        foreach ($compRows as $r) {
+            $label = trim((string) ($r->category_name ?: ($r->raw_type ?: 'Lainnya')));
+            $key = $r->category_id ? ('CAT_' . $r->category_id) : ('TYPE_' . strtoupper($label));
+            if (!isset($typeBuckets[$key])) {
+                $typeBuckets[$key] = [
+                    'key' => $key,
+                    'label' => $label,
+                    'amount' => 0.0,
+                    'qty' => 0,
+                ];
+            }
+            $amt = (float) ($r->subtotal ?? 0);
+            $typeBuckets[$key]['amount'] += $amt;
+            $typeBuckets[$key]['qty'] += (int) ($r->quantity ?? 0);
+            $compTotalAmount += $amt;
+        }
+
+        $sortedBuckets = array_values($typeBuckets);
+        usort($sortedBuckets, fn ($a, $b) => $b['amount'] <=> $a['amount']);
+
+        // Maksimal 5 segmen agar bar komposisi tetap rapi (sisanya digabung ke 'Lainnya')
+        if (count($sortedBuckets) > 5) {
+            $top4 = array_slice($sortedBuckets, 0, 4);
+            $others = array_slice($sortedBuckets, 4);
+            $otherAmt = 0.0;
+            $otherQty = 0;
+            foreach ($others as $o) {
+                $otherAmt += $o['amount'];
+                $otherQty += $o['qty'];
+            }
+            $top4[] = [
+                'key' => 'OTHER',
+                'label' => 'Lainnya',
+                'amount' => $otherAmt,
+                'qty' => $otherQty,
+            ];
+            $sortedBuckets = $top4;
+        }
+
+        $compositionByType = [];
+        $remainingPct = 100;
+        $bucketCount = count($sortedBuckets);
+        foreach ($sortedBuckets as $idx => $b) {
+            if ($compTotalAmount <= 0) {
+                $pct = 0;
+            } elseif ($idx === $bucketCount - 1) {
+                $pct = max(0, $remainingPct);
+            } else {
+                $pct = (int) round(($b['amount'] / $compTotalAmount) * 100);
+                if ($pct === 0 && $b['amount'] > 0 && $remainingPct > 1) {
+                    $pct = 1;
+                }
+                $pct = min($pct, $remainingPct);
+                $remainingPct -= $pct;
+            }
+
+            $compositionByType[] = [
+                'key' => $b['key'],
+                'label' => $b['label'],
+                'amount' => (int) round($b['amount']),
+                'qty' => (int) $b['qty'],
+                'pct' => $pct,
+            ];
+        }
+
+        // 5. Top 5 Produk Terlaris
         $topProducts = DB::table('sales_order_items')
             ->join('sales_orders', 'sales_order_items.sales_order_id', '=', 'sales_orders.id')
             ->join('products', 'sales_order_items.product_id', '=', 'products.id')
@@ -192,9 +233,8 @@ class MobileStatsController extends Controller
             ->values()
             ->all();
 
-        // 7. Top 5 Outlet Kontributor Terbesar (SO Fisik + Deposit)
-        $outletMap = [];
-        $soOutlets = DB::table('sales_orders')
+        // 6. Top 5 Outlet Kontributor Terbesar (Murni SO Fisik)
+        $topOutlets = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
             ->whereIn('sales_orders.sales_id', $salesIds)
             ->whereBetween('sales_orders.order_date', [$dateFrom, $dateTo])
@@ -207,57 +247,18 @@ class MobileStatsController extends Controller
                 DB::raw('COALESCE(SUM(sales_orders.grand_total), 0) as total_amount')
             )
             ->groupBy('customers.id', 'customers.code', 'customers.name')
-            ->get();
-
-        foreach ($soOutlets as $o) {
-            $cid = (int) $o->customer_id;
-            $outletMap[$cid] = [
-                'customer_id' => $cid,
+            ->orderByDesc('total_amount')
+            ->limit(5)
+            ->get()
+            ->map(fn ($o) => [
+                'customer_id' => (int) $o->customer_id,
                 'code' => (string) ($o->code ?? ''),
                 'name' => (string) ($o->name ?? ''),
                 'trx_count' => (int) $o->trx_count,
-                'amount' => (float) $o->total_amount,
-            ];
-        }
-
-        if ($hasDeposits) {
-            $depOutlets = DB::table('deposits')
-                ->join('customers', 'deposits.customer_id', '=', 'customers.id')
-                ->whereIn('deposits.sales_id', $salesIds)
-                ->whereBetween('deposits.deposit_date', [$dateFrom, $dateTo])
-                ->where('deposits.status', '!=', 'CANCELLED')
-                ->select(
-                    'customers.id as customer_id',
-                    'customers.code',
-                    'customers.name',
-                    DB::raw('COUNT(*) as trx_count'),
-                    DB::raw('COALESCE(SUM(deposits.amount), 0) as total_amount')
-                )
-                ->groupBy('customers.id', 'customers.code', 'customers.name')
-                ->get();
-
-            foreach ($depOutlets as $o) {
-                $cid = (int) $o->customer_id;
-                if (!isset($outletMap[$cid])) {
-                    $outletMap[$cid] = [
-                        'customer_id' => $cid,
-                        'code' => (string) ($o->code ?? ''),
-                        'name' => (string) ($o->name ?? ''),
-                        'trx_count' => 0,
-                        'amount' => 0.0,
-                    ];
-                }
-                $outletMap[$cid]['trx_count'] += (int) $o->trx_count;
-                $outletMap[$cid]['amount'] += (float) $o->total_amount;
-            }
-        }
-
-        $topOutlets = array_values($outletMap);
-        usort($topOutlets, fn ($a, $b) => $b['amount'] <=> $a['amount']);
-        $topOutlets = array_map(function ($o) {
-            $o['amount'] = (int) round($o['amount']);
-            return $o;
-        }, array_slice($topOutlets, 0, 5));
+                'amount' => (int) round((float) $o->total_amount),
+            ])
+            ->values()
+            ->all();
 
         return response()->json([
             'success' => true,
@@ -273,22 +274,24 @@ class MobileStatsController extends Controller
                     'fisik_amount' => $fisikAmount,
                     'fisik_qty' => $fisikQty,
                     'fisik_so_count' => $fisikSoCount,
-                    'deposit_total' => $depositTotal,
-                    'deposit_la_amount' => $laAmount,
-                    'deposit_finpay_amount' => $finpayAmount,
-                    'deposit_count' => $depositCount,
+                    'outlet_count' => $outletCount,
+                    'deposit_total' => 0,
+                    'deposit_la_amount' => 0,
+                    'deposit_finpay_amount' => 0,
+                    'deposit_count' => 0,
                     'visit_count' => $visitCount,
                     'ec_count' => $ecCount,
                 ],
                 'chart_title' => $period === '7D' ? 'Omzet Harian (7 Hari)' : "Omzet Mingguan ($periodLabel)",
                 'bars' => $bars,
+                'composition_by_type' => $compositionByType,
                 'composition' => [
-                    'fisik_pct' => $fisikPct,
-                    'la_pct' => $laPct,
-                    'finpay_pct' => $finpayPct,
+                    'fisik_pct' => $totalOmzet > 0 ? 100 : 0,
+                    'la_pct' => 0,
+                    'finpay_pct' => 0,
                     'fisik_amount' => $fisikAmount,
-                    'la_amount' => $laAmount,
-                    'finpay_amount' => $finpayAmount,
+                    'la_amount' => 0,
+                    'finpay_amount' => 0,
                 ],
                 'top_products' => $topProducts,
                 'top_outlets' => $topOutlets,
@@ -301,13 +304,12 @@ class MobileStatsController extends Controller
         string $period,
         Carbon $start,
         Carbon $end,
-        array $excludedStatuses,
-        bool $hasDeposits
+        array $excludedStatuses
     ): array {
         $dateFrom = $start->toDateString();
         $dateTo = $end->toDateString();
 
-        // Kumpulkan omzet per tanggal
+        // Kumpulkan omzet harian murni SO Fisik
         $dailyTotals = [];
         $soDaily = DB::table('sales_orders')
             ->whereIn('sales_id', $salesIds)
@@ -319,20 +321,6 @@ class MobileStatsController extends Controller
 
         foreach ($soDaily as $row) {
             $dailyTotals[(string) $row->d] = ($dailyTotals[(string) $row->d] ?? 0.0) + (float) $row->amt;
-        }
-
-        if ($hasDeposits) {
-            $depDaily = DB::table('deposits')
-                ->whereIn('sales_id', $salesIds)
-                ->whereBetween('deposit_date', [$dateFrom, $dateTo])
-                ->where('status', '!=', 'CANCELLED')
-                ->selectRaw('DATE(deposit_date) as d, COALESCE(SUM(amount), 0) as amt')
-                ->groupBy(DB::raw('DATE(deposit_date)'))
-                ->get();
-
-            foreach ($depDaily as $row) {
-                $dailyTotals[(string) $row->d] = ($dailyTotals[(string) $row->d] ?? 0.0) + (float) $row->amt;
-            }
         }
 
         $rawBars = [];
@@ -486,6 +474,7 @@ class MobileStatsController extends Controller
                 'fisik_amount' => 0,
                 'fisik_qty' => 0,
                 'fisik_so_count' => 0,
+                'outlet_count' => 0,
                 'deposit_total' => 0,
                 'deposit_la_amount' => 0,
                 'deposit_finpay_amount' => 0,
@@ -495,6 +484,7 @@ class MobileStatsController extends Controller
             ],
             'chart_title' => $period === '7D' ? 'Omzet Harian (7 Hari)' : "Omzet Mingguan ($periodLabel)",
             'bars' => [],
+            'composition_by_type' => [],
             'composition' => [
                 'fisik_pct' => 0,
                 'la_pct' => 0,
