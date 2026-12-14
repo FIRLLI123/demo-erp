@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\MobileAuthController;
+use App\Http\Controllers\Api\MobileConsignmentController;
 use App\Http\Controllers\Api\MobileDepositController;
 use App\Http\Controllers\Api\MobileOrderController;
 use App\Http\Controllers\Api\MobileOutletRequestController;
@@ -77,5 +78,12 @@ Route::prefix('mobile')->group(function () {
         Route::post('/stock-movements/{id}/approve', [MobileStockMovementController::class, 'approve']);
         Route::post('/stock-movements/{id}/reject', [MobileStockMovementController::class, 'reject']);
         Route::post('/stock-movements/{id}/cancel', [MobileStockMovementController::class, 'cancel']);
+
+        // Modul Konsinyasi (KN / SO Konsinyasi / Auto-Retur RK)
+        Route::get('/consignments', [MobileConsignmentController::class, 'index'])->middleware('throttle:30,1');
+        Route::get('/consignments/create-init', [MobileConsignmentController::class, 'createInit']);
+        Route::post('/consignments/submit', [MobileConsignmentController::class, 'submit']);
+        Route::get('/consignments/{id}/settle-init', [MobileConsignmentController::class, 'settleInit']);
+        Route::post('/consignments/{id}/settle', [MobileConsignmentController::class, 'settle']);
     });
 });
