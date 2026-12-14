@@ -173,7 +173,7 @@ class MobileDepositController extends Controller
         $now = now();
 
         $docPrefix = $depositType === 'FINPAY' ? 'DFP' : 'DLA';
-        $composedNotes = $rawNotes !== '' ? $rawNotes : "Order Deposit {$depositType} via WAHANA POS Mobile";
+        $composedNotes = $rawNotes !== '' ? $rawNotes : "Order Deposit {$depositType} via Velo Force Mobile";
 
         DB::beginTransaction();
         try {

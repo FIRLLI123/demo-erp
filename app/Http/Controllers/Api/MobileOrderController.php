@@ -748,7 +748,7 @@ class MobileOrderController extends Controller
         $acc = $request->input('accuracy') !== null ? (float) $request->input('accuracy') : null;
         $isMock = (bool) $request->boolean('is_mock_location', false);
         $channel = strtoupper(trim((string) $request->input('order_channel', 'FISIK'))) ?: 'FISIK';
-        $deviceInfo = trim((string) ($request->input('device_info') ?: $request->userAgent() ?: 'WAHANA POS Android'));
+        $deviceInfo = trim((string) ($request->input('device_info') ?: $request->userAgent() ?: 'Velo Force Android'));
         $notes = $request->input('notes') ? trim((string) $request->input('notes')) : null;
 
         // Hitung jarak ke koordinat master toko untuk keperluan tracking (tidak memblokir check-in)
@@ -1499,7 +1499,7 @@ class MobileOrderController extends Controller
                 'delivery_date' => $todayStr,
                 'recipient_name' => $customer->name,
                 'status' => 'DELIVERED',
-                'notes' => "Penyerahan langsung barang kanvas ({$soNumber}) via WAHANA POS Mobile",
+                'notes' => "Penyerahan langsung barang kanvas ({$soNumber}) via Velo Force Mobile",
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);

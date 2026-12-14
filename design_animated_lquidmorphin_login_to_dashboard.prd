@@ -1,0 +1,308 @@
+PRD Login Velo Dash: Liquid Morphing ke Dashboard
+Dec 14, 2026 · @pirli
+1. Ringkasan, ruang lingkup, dan acuan preview
+Halaman login web Velo Dash diganti menjadi dua panel dengan batas cairan merah-hitam yang terus bergelombang: panel kiri berisi maskot slime dan tagline, panel kanan berisi form login. Saat login berhasil, cairan menyapu seluruh layar lalu menyingkap dashboard. Hanya tampilan dan animasi halaman login yang berubah; autentikasi yang sudah ada tetap dipakai apa adanya.
+Acuan. Pemilik produk sudah melihat dan menyetujui preview interaktif di chat (stage 960 x 600). Angka di dokumen ini diambil dari preview itu. Referensi video aslinya berisi login dan registrasi yang bertukar panel; Velo Dash tidak punya registrasi, jadi pertukaran panel itu tidak dipakai. Gantinya: batas cairan bergelombang terus-menerus, lalu satu sapuan penuh ke dashboard saat login sukses.
+Yang dikerjakan:
+• Tata letak dua panel dan versi responsifnya.
+• Mesin cairan (dua lapis, bergelombang terus, bisa membanjiri dan menyapu layar).
+• Maskot slime yang bereaksi pada ketikan, password, salah, dan sukses.
+• Urutan animasi dari mengetik sampai dashboard tampil, termasuk keadaan gagal.
+• Gerak dikurangi, performa, dan aksesibilitas.
+Tidak berubah: nama Velo Dash, logo yang sudah ada, field dan aturan login yang sudah ada, API autentikasi, session atau token, hak akses, dan isi dashboard. Cakupan lengkapnya ada di bagian 9.
+2. Identitas dan warna
+Nama dan logo. Nama aplikasi adalah Velo Dash dan logonya sudah ada di proyek. Pakai aset logo yang ada; jangan membuat atau menggambar ulang. Huruf "W" dan tulisan "WAHANA POS" di preview hanyalah pengganti sementara. Logo dipasang di dua tempat: pojok kiri atas panel kiri (di atas latar hitam, pakai versi putih atau terang; bila hanya ada satu versi, letakkan di dalam pil putih) dan di atas form di panel kanan (versi asli).
+Warna. Tema merah-hitam, bukan hijau. Baca kode merah dan hitam asli dari source code atau design token proyek, lalu pasang sebagai variabel. Jangan membuat kode merah baru. Nilai di kolom kanan adalah angka preview (sementara) dan hanya dipakai bila proyek belum punya token yang setara.
+Token
+Peran
+Nilai preview
+--vd-red
+Merah utama: tombol, fokus input, centang, ikon aktif
+#D01F2F
+--vd-red-dark
+Ujung gelap gradien tombol dan lapisan cairan merah
+#A60F1E
+--vd-red-light
+Ujung terang gradien tombol dan lapisan cairan merah
+#EB3A46
+--vd-black
+Panel kiri dan lapisan cairan hitam
+#0D0D12
+--vd-black-2
+Ujung terang gradien lapisan hitam
+#22222C
+--vd-surface
+Latar panel form
+#FAFAFB
+--vd-ink
+Teks utama
+#16161D
+--vd-muted
+Teks pendukung dan placeholder
+#6B6F7B
+--vd-border
+Garis tepi input
+#E4E4EA
+Turunan yang dihitung dari token di atas, bukan nilai baru: garis tepi lapisan hitam memakai merah terang alpha 55% dengan tebal 1,5 px, dan cincin fokus input memakai --vd-red alpha 12% setebal 4 px. Gradien tombol berarah 135 derajat dari --vd-red-light ke --vd-red-dark. Gradien lapisan merah berjalan horizontal dari --vd-red-dark ke --vd-red-light, lapisan hitam diagonal dari --vd-black ke --vd-black-2.
+Maskot memakai warna krem (#FFF7E4 ke #F3D9A6, garis tepi #D9B97E, pipi #FF9A8B, mulut --vd-red-dark) supaya kontras di atas hitam dan merah. Warna ini bagian dari aset maskot (bagian 6) dan boleh diganti.
+Kontras teks putih di atas tombol minimal 4,5 : 1. Bila merah asli proyek tidak memenuhinya, gelapkan ujung gradien tombol, jangan terangkan teksnya.
+3. Tata letak halaman
+Halaman memenuhi layar (lebar 100%, tinggi 100vh, minimal 600 px). Semua posisi cairan ditulis sebagai pecahan dari lebar W dan tinggi H kontainer, bukan piksel tetap, supaya cocok di ukuran layar apa pun. Preview memakai stage 960 x 600, jadi pecahan di bawah = angka preview dibagi 960 (atau 600).
+Susunan lapisan dari bawah ke atas (sama di semua ukuran layar):
+1.  Panel form (latar --vd-surface).
+2.  Dashboard tujuan, tersembunyi sampai sapuan berlangsung (bagian 7).
+3.  Lapisan cairan merah.
+4.  Lapisan cairan hitam, di depan lapisan merah.
+5.  Isi panel kiri (logo, maskot, gelembung, tagline). Tidak menerima sentuhan (pointer-events: none).
+Ukuran layar
+Susunan
+Tepi hitam / merah
+Maskot
+Tagline
+Desktop, 1024 px ke atas
+Dua panel kiri-kanan. Kolom form maksimal 400 px, ditengahkan di area kanan (mulai 0,54 W)
+0,452 W / 0,498 W
+240 px
+Tampil
+Tablet, 768 sampai 1023 px
+Dua panel, kolom form 340 px
+0,40 W / 0,44 W
+200 px
+Tampil, 18 px
+Mobile, di bawah 768 px
+Atas-bawah: area hitam di atas setinggi 34% layar (minimal 220 px), form di bawahnya. Sumbu cairan diputar: tepinya horizontal dan bergelombang ke arah kiri-kanan
+0,30 H / 0,335 H
+120 px
+Disembunyikan
+Mobile. Form menjadi prioritas dan harus tetap nyaman dipakai. Saat keyboard layar terbuka (visualViewport mengecil), area atas menyusut ke 22% layar (minimal 120 px), maskot ikut mengecil, dan tidak ada elemen yang menutupi field yang sedang diisi. Sapuan sukses di mobile berjalan dari atas ke bawah, bukan kiri ke kanan.
+Isi panel kiri dibatasi dalam 0 sampai 0,42 W (desktop) supaya tidak tertimpa tepi cairan yang bergoyang.
+4. Isi panel kiri dan form login
+Ukuran di bagian ini dalam piksel pada stage preview 960 x 600; di layar lain skalakan wajar (bagian 3). Semua teks di bawah adalah teks contoh dari preview dan boleh diganti.
+4.1 Panel kiri (latar hitam)
+• Logo Velo Dash di pojok kiri atas, jarak 36 px dari kiri dan 34 px dari atas.
+• Maskot slime di tengah panel, lebar 240 px, di sekitar kiri 100 px dan atas 150 px, dengan bayangan merah lembut di bawahnya. Perilakunya di bagian 6.
+• Tiga objek retail melayang: koin "Rp" (46 px), kotak isometrik (50 px), dan struk (44 x 52 px), diletakkan di sekitar maskot. Tiap objek naik-turun 10 px dan miring 4 derajat selama 5 detik, bolak-balik dengan easing ease-in-out, jeda mulai berbeda-beda.
+• Empat gelembung (16 sampai 46 px) berlatar gradien merah transparan. Tiap gelembung naik 260 px dalam 9 detik sambil membesar dari 60% ke 110% dan memudar masuk lalu keluar, berulang, jeda mulai berbeda.
+• Tagline di kiri bawah (jarak 36 px dari tepi kiri dan kanan, 46 px dari bawah): judul 22 px tebal putih "Kelola penjualan, stok, dan outlet dalam satu tempat." dan di bawahnya 13 px putih 65% "Perdana, voucher, dan modem, rapi dan cepat."
+4.2 Panel kanan (form)
+Kolom form lebar 360 px (desktop), rata tengah vertikal.
+• Logo versi asli, jarak 26 px di bawahnya ke judul.
+• Judul 27 px tebal "Selamat datang kembali"; subjudul 14 px --vd-muted "Masuk untuk membuka dashboard penjualan." dengan jarak 6 px di atas dan 22 px di bawah.
+• Field dan label mengikuti form login yang sudah ada. Preview memakai "ID kasir" dan "Password", tetapi jumlah dan nama field di Velo Dash tidak boleh diubah. Tidak ada tautan atau tombol Daftar.
+• Label 12 px semitebal. Input tinggi 50 px, radius 13 px, garis tepi 1,5 px --vd-border, padding kiri dan kanan 14 px, ikon 18 px di kiri. Saat fokus: garis tepi --vd-red, cincin 4 px, ikon ikut merah, transisi 200 ms.
+• Field password bertipe password secara default, dengan tombol mata di kanan untuk menampilkan atau menyembunyikannya.
+• "Ingat saya" (kotak centang 18 px, radius 6 px, --vd-red) hanya ditampilkan bila fitur itu sudah ada di login sekarang.
+• Pesan kesalahan 12,5 px --vd-red di bawah field dan di atas tombol, role="alert", dengan tinggi cadangan 20 px supaya tata letak tidak melompat.
+• Tombol Masuk selebar kolom, tinggi 52 px, radius 14 px, gradien merah, teks putih 15 px semitebal, bayangan 0 10px 20px merah alpha 32%. Saat ditekan mengecil sedikit (skala 0,985). Saat loading, teks diganti tiga titik putih 9 px yang berdenyut bergantian (skala 55% ke 100%, 0,9 detik, jeda 0,15 detik antar titik), dan tombol serta field tidak bisa diklik.
+• Teks kecil di bawah tombol 11,5 px --vd-muted, contoh "Velo Dash, WAHANA POS".
+5. Mesin cairan
+Cairan adalah dua pita berwarna (merah di belakang, hitam di depan) yang digambar sebagai dua elemen path di satu SVG selebar dan setinggi kontainer. Tiap pita dibatasi tepi kiri L dan tepi kanan R. Kedua tepi berupa garis vertikal yang bergelombang, dihitung dari jumlah tiga gelombang sinus, dan atribut d kedua path diperbarui di setiap frame dalam satu loop requestAnimationFrame. Tidak memakai library animasi dan tidak memakai gambar.
+Rumus tepi pada ketinggian y dan waktu t (detik), dengan W = lebar kontainer, H = tinggi kontainer, k = W / 960 (dibatasi 0,6 sampai 1,5), s = H / 600:
+x(y,t) = base + A ( 0.55 sin(y/(90s) + 0.9t + p) + 0.30 sin(y/(43s) - 1.25t + 1.7p) + 0.45 sin(y/(170s) + 0.55t + 0.6p) )
+A = (12 + 22 * boost) * k
+Fase p: tepi kanan lapisan merah p = 0, tepi kiri lapisan merah p = 1,3; tepi kanan lapisan hitam p = 0,7, tepi kiri lapisan hitam p = 2,0. boost bernilai 0 sampai 1: 0 saat diam, naik sebentar saat banjir dan sapuan supaya cairan terlihat bergejolak.
+Posisi (pecahan dari W di desktop dan tablet; di mobile pecahan dari H, sumbu x dan y ditukar):
+Keadaan
+Tepi kanan merah
+Tepi kanan hitam
+Tepi kiri merah dan hitam
+Diam (login tampil)
+0,498
+0,452
+-0,44 (di luar layar kiri)
+Banjir (menutup layar)
+menuju 1,354
+menuju 1,375
+-0,44
+Sapuan (membuka dashboard)
+1,354
+1,375
+hitam menuju 1,146, merah menuju 1,167
+Aturan: tepi kiri harus selalu lebih kecil dari tepi kanan pita yang sama. Bila tepi kiri melewati tepi kanan, bentuk terbalik dan terisi lagi, sehingga nilai akhir sapuan di atas sengaja lebih kecil dari nilai akhir banjir.
+Jarak diam antara tepi hitam dan merah (0,046 W) harus tetap lebih besar dari dua kali amplitudo diam (sekitar 31 px pada stage preview) supaya lapisan hitam tidak menembus ke area putih. Bila amplitudo diubah, cek aturan ini.
+Titik tepi dihitung tiap 12 px ke bawah (18 px di mobile). Lapisan merah berisi gradien horizontal, lapisan hitam gradien diagonal dengan garis tepi merah terang 1,5 px (bagian 2).
+Kode acuan (JavaScript murni; sesuaikan ke stack proyek, logikanya jangan diubah):
+const S = { rR: 0.498, bR: 0.452, rL: -0.44, bL: -0.44, boost: 0 }; // pecahan W
+
+function edge(x, y, t, a, p, s) {
+  return x + a * (0.55 * Math.sin(y / (90 * s) + t * 0.9 + p)
+                + 0.30 * Math.sin(y / (43 * s) - t * 1.25 + p * 1.7)
+                + 0.45 * Math.sin(y / (170 * s) + t * 0.55 + p * 0.6));
+}
+
+function band(L, R, t, p, W, H) {
+  const k = Math.min(1.5, Math.max(0.6, W / 960)), s = H / 600;
+  const a = (12 + 22 * S.boost) * k, step = 12, ys = [];
+  for (let y = -step; y <= H + step; y += step) ys.push(y);
+  let d = '';
+  ys.forEach((y, i) => { d += (i ? 'L' : 'M') + edge(R * W, y, t, a, p, s).toFixed(1) + ',' + y; });
+  for (let i = ys.length - 1; i >= 0; i--) {
+    d += 'L' + edge(L * W, ys[i], t, a, p + 1.3, s).toFixed(1) + ',' + ys[i];
+  }
+  return d + 'Z';
+}
+
+function loop(now) {
+  const t = reduceMotion ? 0 : now / 1000;
+  redPath.setAttribute('d', band(S.rL, S.rR, t, 0, W, H));
+  blackPath.setAttribute('d', band(S.bL, S.bR, t, 0.7, W, H));
+  rafId = requestAnimationFrame(loop);
+}
+
+const easeInOut = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const easeOut = k => 1 - Math.pow(1 - k, 3);
+
+// Menggeser satu nilai di S; berhenti bila runId berubah (dibatalkan)
+function tween(key, to, ms, id, ease = easeInOut, delay = 0) {
+  return new Promise(res => setTimeout(() => {
+    if (id !== runId) return res();
+    const from = S[key], t0 = performance.now();
+    const step = now => {
+      if (id !== runId) return res();
+      const k = Math.min(1, (now - t0) / ms);
+      S[key] = from + (to - from) * ease(k);
+      k < 1 ? requestAnimationFrame(step) : res();
+    };
+    requestAnimationFrame(step);
+  }, delay));
+}
+Versi mobile memakai fungsi yang sama dengan sumbu ditukar: y menjadi posisi tepi dan x menjadi variabel gelombang, sedangkan W dan H ditukar perannya.
+6. Maskot slime
+Maskot adalah satu komponen dengan satu properti state. Gambarnya SVG inline berlapis (badan, telinga, pipi, mata, mulut, dua tangan) dengan bentuk badan setengah kubah, tinggi sekitar 80% dari lebarnya, warna krem sesuai bagian 2. Bentuk dan warna final boleh diganti (bagian 9); perilaku di bawah yang harus tetap.
+State
+Dipicu oleh
+Tampilan dan gerak
+idle
+Halaman dibuka, atau tidak ada aksi
+Badan memipih dan memanjang pelan, titik tumpu di dasar: skala (1, 1) lalu (1,07 x 0,92), (0,95 x 1,07), (1,04 x 0,96), kembali ke (1, 1), total 2,4 detik, ease-in-out, berulang. Berkedip tiap 4,2 detik (mata mengecil ke 10% tinggi sebentar). Dua tangan kecil naik-turun 3 px dan membesar 6%, tangan kanan terlambat 0,4 detik
+watching
+Fokus atau mengetik di field pertama (ID atau email)
+Mata dan wajah ikut bergeser mengikuti panjang teks: mata bergeser horizontal dari -6 ke +6 satuan SVG (jumlah karakter dibagi 14, maksimal 14), vertikal +5; wajah ikut 25% dari gerak mata. Transisi 200 ms. Kembali ke tengah saat field kehilangan fokus
+hiding
+Fokus di field password yang masih tersembunyi
+Dua tangan naik menutup mata, 450 ms dengan easing berpegas cubic-bezier(0.3, 1.5, 0.5, 1). Saat password ditampilkan lewat tombol mata, tangan turun dan mata melirik ke kiri atas (-6, -4)
+error
+Validasi gagal atau autentikasi ditolak
+Badan menekan ke (1,18 x 0,78) lalu bergoyang kiri-kanan 6 px dan kembali, total 0,6 detik. Mata menjadi tanda silang, mulut cemberut, tangan turun. Kembali ke idle setelah 0,8 detik
+happy
+Autentikasi berhasil
+Mata menjadi busur tersenyum, mulut terbuka. Melompat tiga kali berturut-turut, tiap lompatan 0,7 detik: mendarat menekan ke (1,14 x 0,82), di udara memanjang ke (0,9 x 1,14) dan naik 34 px. Berlanjut sampai panel kiri memudar saat banjir
+Kontrak penggantian. Bila maskot diganti gambar lain, komponen harus tetap menerima lima state di atas. Bila gambar baru tidak punya bagian wajah yang bisa digerakkan, state watching, hiding, dan wajah error boleh dilewati, tetapi idle (napas), error (goyang) dan happy (lompat) tetap harus ada karena hanya memakai skala dan geser.
+Maskot tidak menerima sentuhan dan tidak mengambil fokus keyboard. Saat gerak dikurangi (bagian 8), semua animasi berulang dimatikan; state tetap berganti, tanpa transisi.
+7. Urutan animasi dan integrasi autentikasi
+7.1 Login berhasil
+Waktu dihitung dari saat mekanisme autentikasi yang sudah ada menyatakan berhasil (t = 0). Sebelum itu, setelah tombol ditekan, tombol menampilkan loading dan field dikunci selama minimal 600 ms (supaya tidak berkedip) dan selama autentikasi berjalan; maskot di state hiding atau idle seperti sebelumnya.
+Waktu
+Kejadian
+Parameter
+t = 0
+Loading berhenti. Maskot happy dan mulai melompat. Tangan turun, mata ke tengah
+Bagian 6
+t = 400 ms
+Banjir mulai. Tepi kanan merah bergerak ke 1,354 W, tepi kanan hitam ke 1,375 W (mulai terlambat 160 ms)
+1200 ms, easeInOut. Boost 0 ke 1 selama 500 ms (easeOut), lalu 1 ke 0 selama 700 ms mulai 600 ms setelah banjir mulai
+t = 1250 ms
+Layar sudah tertutup penuh
+Kira-kira 850 ms setelah banjir mulai
+t = 1400 ms
+Pergantian di bawah cairan: form memudar (200 ms), panel kiri memudar (350 ms), dashboard dibuat terlihat dan angka utamanya mulai menghitung naik
+Penghitung 1100 ms, easeOut
+t = 1600 ms
+Sapuan mulai. Tepi kiri hitam bergerak ke 1,146 W, tepi kiri merah ke 1,167 W (terlambat 190 ms)
+950 ms, easeInOut. Boost 0 ke 1 selama 450 ms, lalu 1 ke 0 selama 600 ms mulai 500 ms setelah sapuan mulai
+t = 1750 ms
+Elemen dashboard muncul berurutan: naik 14 px sambil memudar masuk
+550 ms easeOut, jeda 70 ms antar elemen, mulai 150 ms setelah sapuan
+t = sekitar 2900 ms
+Selesai. Lapisan cairan dihapus dan loop requestAnimationFrame dihentikan
+
+Bila pengguna menekan tombol apa pun atau mengetuk layar saat banjir atau sapuan berlangsung, animasi langsung dilompati ke akhir dan dashboard tampil penuh.
+7.2 Login gagal
+• Tidak ada banjir. Cairan hanya beriak: boost naik ke 0,6 dalam 250 ms lalu kembali ke 0 dalam 500 ms.
+• Maskot masuk state error. Form bergoyang horizontal (geser -6, +6, -4, +3 px) selama 0,5 detik.
+• Pesan kesalahan muncul memudar masuk 150 ms. Isi pesan memakai teks dari mekanisme yang sudah ada, bukan teks baru.
+• Tombol dan field aktif lagi, fokus kembali ke field yang bermasalah. Perilaku password (dikosongkan atau dipertahankan) mengikuti yang sudah ada.
+• Kesalahan jaringan atau server diperlakukan sama: state error dan pesan yang sudah ada.
+7.3 Integrasi autentikasi
+• Panggil fungsi atau endpoint login yang sudah ada tanpa mengubah permintaan, respons, session, token, maupun aturan validasinya.
+• Animasi sukses hanya boleh dipicu oleh hasil berhasil dari mekanisme itu. Jangan pernah menjalankan sapuan lebih dulu lalu memeriksa kredensial belakangan.
+• Navigasi mengikuti arsitektur proyek, salah satu dari dua cara:
+    ◦ Satu halaman (SPA): dashboard dipasang di lapisan 2 di bawah cairan; rute berpindah pada t = 1400 ms saat layar tertutup penuh.
+    ◦ Multi halaman: pada t = 1400 ms simpan penanda vd-reveal di sessionStorage, lalu arahkan ke dashboard. Halaman dashboard, bila penanda ada, langsung menampilkan overlay merah-hitam penuh sejak render pertama (lewat gaya inline di head supaya tidak berkedip putih), menjalankan sapuan, lalu menghapus penanda. Tanpa penanda (dashboard dibuka langsung), tidak ada overlay.
+• Bila dashboard lambat siap, overlay tetap menutup sampai konten siap, paling lama 4 detik, lalu sapuan dipaksa berjalan.
+• Pengguna yang sudah login lalu membuka halaman login diarahkan seperti biasa tanpa animasi.
+• Tombol Back browser atau pindah halaman saat animasi berlangsung membatalkan animasi dengan bersih (naikkan runId, bagian 5) dan tidak meninggalkan overlay.
+8. Performa, gerak dikurangi, aksesibilitas
+8.1 Performa
+• Satu loop requestAnimationFrame untuk seluruh cairan. Dua elemen path SVG saja; sekitar 53 titik per tepi di desktop, langkah 18 px di layar mobile.
+• Loop dijeda saat document.hidden atau saat halaman login tidak terlihat, dan dihentikan total setelah transisi selesai.
+• Tanpa pustaka animasi baru. Gunakan CSS dan JavaScript murni.
+• Lapisan cairan memakai contain: paint dan pointer-events: none kecuali saat transisi.
+• Hanya transform dan opacity yang dianimasikan untuk elemen HTML; jangan menganimasikan width, height, top, atau left.
+• Target 60 fps di laptop kelas menengah; di perangkat lemah, bila rata-rata frame lebih dari 24 ms, turunkan jumlah titik setengahnya.
+8.2 Gerak dikurangi
+Bila prefers-reduced-motion: reduce aktif:
+• Cairan dibekukan pada bentuk statis (t = 0), tanpa loop dan tanpa ombak.
+• Maskot diam, tanpa lompat, goyang, atau mata mengikuti.
+• Login berhasil: tidak ada banjir. Halaman memudar ke dashboard selama kira-kira 250 ms.
+• Login gagal: hanya pesan kesalahan dan state maskot statis, tanpa goyangan form.
+8.3 Aksesibilitas
+• Setiap input punya label yang terhubung; placeholder bukan pengganti label.
+• Pesan kesalahan memakai role="alert" (atau aria-live="assertive") dan dikaitkan ke field lewat aria-describedby.
+• Cincin fokus terlihat jelas pada semua kontrol, dengan kontras yang cukup di atas latar putih.
+• Urutan Tab: ID, password, tampilkan password, tombol masuk. Enter di field mana pun mengirim form.
+• Atribut autocomplete yang benar (username, current-password) agar pengelola password bekerja.
+• Password tersembunyi secara bawaan; tombol tampilkan memiliki aria-label dan aria-pressed.
+• Maskot, bentuk cairan, dan isi panel kiri bersifat dekoratif: aria-hidden="true" dan pointer-events: none.
+• Kontras teks terhadap latar minimal 4,5 banding 1; teks di atas panel merah atau hitam memakai putih.
+• Seluruh alur bisa dijalankan hanya dengan keyboard.
+• Selama loading, tombol dan field dinonaktifkan dan tombol diumumkan sebagai sibuk (aria-busy="true").
+9. Aset, struktur kode, dan di luar cakupan
+9.1 Aset
+• Logo dan nama Velo Dash: pakai aset yang sudah ada di proyek. Bila logo tidak terbaca di atas panel hitam atau merah, siapkan varian putih atau monokrom dari aset yang sama; jangan menggambar ulang logo.
+• Folder baru assets/login/ berisi: maskot slime (SVG), objek ritel dekoratif (SVG atau WebP), dan varian logo bila perlu.
+• Ilustrasi panel kiri harus mudah diganti: satu berkas gambar (SVG, PNG, atau WebP) dengan object-fit: contain, tanpa mengubah kode saat diganti.
+• Tema musiman (Natal dan sejenisnya) tidak dipakai sebagai bawaan.
+9.2 Struktur komponen
+Ikuti konvensi dan stack proyek yang ada. Pembagian tanggung jawab yang diharapkan:
+Komponen
+Tugas
+LiquidLayer
+Menggambar dua pita cairan, menjalankan loop, menyediakan flood(), sweep(), ripple()
+Mascot
+Menampilkan slime dan menerima state (idle, watching, hiding, error, happy)
+LoginForm
+Form login yang sudah ada, hanya dibungkus ulang secara visual. Logika tidak diubah
+TransitionController
+Mengatur urutan bagian 7 lewat play({ onCovered }), membatalkan dengan runId, menangani reduced motion
+9.3 Di luar cakupan
+• Registrasi, lupa password, atau tampilan pendaftaran apa pun.
+• Perubahan backend autentikasi, database, peran, session, atau token.
+• Isi dan desain dashboard (hanya perilaku muncul setelah sapuan).
+• Halaman lain selain login.
+• Versi Android dan aplikasi mobile.
+10. Prioritas dan checklist penerimaan
+10.1 Prioritas
+Prioritas
+Pekerjaan
+P0
+Tata letak dua panel, form login, animasi cairan (banjir dan sapuan), integrasi dengan autentikasi yang ada
+P1
+Maskot slime yang bisa diganti, responsif desktop, tablet, mobile, state loading, validasi, dan kesalahan
+P2
+Optimasi performa, gerak dikurangi, penyempurnaan aksesibilitas
+10.2 Checklist penerimaan
+[ ] Warna merah dan hitam diambil dari token atau variabel proyek, tanpa warna merah baru.
+[ ] Logo dan nama Velo Dash memakai aset yang sudah ada.
+[ ] Tidak ada tampilan atau tombol registrasi.
+[ ] Autentikasi, session, dan token berperilaku persis seperti sebelum perubahan.
+[ ] Banjir dan sapuan hanya berjalan setelah login benar-benar berhasil.
+[ ] Login gagal: maskot error, form bergoyang, pesan tampil, tanpa banjir.
+[ ] Dashboard muncul penuh sekitar 2,9 detik setelah login berhasil dan tidak ada kedipan putih.
+[ ] Tata letak benar di desktop, tablet, dan mobile (sumbu vertikal), termasuk saat keyboard layar muncul.
+[ ] Maskot bereaksi: mata mengikuti, tangan menutup saat password, senang saat sukses.
+[ ] Tombol atau ketukan saat transisi melompati animasi ke akhir.
+[ ] Pindah halaman atau Back saat animasi tidak meninggalkan overlay.
+[ ] Gerak dikurangi: tanpa cairan bergerak, perpindahan memudar sekitar 250 ms.
+[ ] Seluruh alur dapat dipakai dengan keyboard; kontras dan label sesuai bagian 8.
+[ ] Tidak ada pustaka baru; loop animasi berhenti setelah transisi selesai.

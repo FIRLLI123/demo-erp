@@ -11,7 +11,7 @@ use App\Models\User;
 class AuthController extends Controller
 {
     /**
-     * Tampilkan Halaman Login Wahana POS
+     * Tampilkan Halaman Login Velo Dash
      */
     public function showLoginForm()
     {
@@ -51,16 +51,12 @@ class AuthController extends Controller
         $user = User::where('email', $credentials['email'])->first();
 
         if (!$user || !Hash::check($credentials['password'], $user->password)) {
-            return back()->withInput($request->only('email', 'remember'))->withErrors([
-                'email' => 'Email atau kata sandi yang Anda masukkan tidak sesuai.',
-            ]);
+            return $this->loginFailed($request, 'Email atau kata sandi yang Anda masukkan tidak sesuai.');
         }
 
         // Cek status keaktifan user (00 vs 99)
         if (!$user->is_active) {
-            return back()->withInput($request->only('email', 'remember'))->withErrors([
-                'email' => 'Akun pengguna ini berstatus NON-AKTIF (99). Akses ke Wahana POS ditutup.',
-            ]);
+            return $this->loginFailed($request, 'Akun pengguna ini berstatus NON-AKTIF (99). Akses ke Velo Dash ditutup.');
         }
 
         // Sinkronkan role_id dengan Spatie model_has_roles bila belum tersinkron
@@ -94,7 +90,7 @@ class AuthController extends Controller
                 'module' => 'AUTHENTICATION',
                 'doc_number' => "SESSION-" . session()->getId(),
                 'severity' => 'INFO',
-                'description' => "Pengguna '{$user->name}' berhasil masuk ke Wahana POS [Scope: {$tapName}]",
+                'description' => "Pengguna '{$user->name}' berhasil masuk ke Velo Dash [Scope: {$tapName}]",
                 'ip_address' => $request->ip() ?? '127.0.0.1',
                 'user_agent' => $request->userAgent() ?? 'System',
                 'created_at' => now(),
@@ -102,7 +98,35 @@ class AuthController extends Controller
             ]);
         }
 
-        return redirect()->intended(route('dashboard'));
+        $redirect = redirect()->intended(route('dashboard'));
+
+        // Permintaan AJAX dari halaman login (animasi liquid morph): beri tahu tujuan setelah berhasil.
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'redirect' => $redirect->getTargetUrl(),
+            ]);
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * Respons login gagal: JSON untuk AJAX, redirect back() seperti biasa untuk form non-JS.
+     */
+    private function loginFailed(Request $request, string $message)
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+                'errors' => ['email' => [$message]],
+            ], 422);
+        }
+
+        return back()->withInput($request->only('email', 'remember'))->withErrors([
+            'email' => $message,
+        ]);
     }
 
     /**
@@ -215,7 +239,7 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('success', 'Anda telah berhasil keluar dari sistem Wahana POS.');
+        return redirect()->route('login')->with('success', 'Anda telah berhasil keluar dari sistem Velo Dash.');
     }
 }
 

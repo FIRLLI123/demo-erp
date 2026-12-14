@@ -82,7 +82,7 @@ class MobileAuthController extends Controller
 
         $plainSecret = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $plainSecret);
-        $deviceName = trim((string) ($request->input('device_name') ?: $request->userAgent() ?: 'WAHANA POS Android'));
+        $deviceName = trim((string) ($request->input('device_name') ?: $request->userAgent() ?: 'Velo Force Android'));
 
         $tokenId = DB::table('mobile_access_tokens')->insertGetId([
             'user_id' => $user->id,
@@ -112,7 +112,7 @@ class MobileAuthController extends Controller
                     'module' => 'MOBILE_AUTH',
                     'doc_number' => 'MOB-TOKEN-' . $tokenId,
                     'severity' => 'INFO',
-                    'description' => "Sales '{$salesProfile['name']}' ({$salesProfile['code']}) login via WAHANA POS Mobile.",
+                    'description' => "Sales '{$salesProfile['name']}' ({$salesProfile['code']}) login via Velo Force Mobile.",
                     'ip_address' => $request->ip() ?? '127.0.0.1',
                     'user_agent' => mb_substr((string) ($request->userAgent() ?? 'Android'), 0, 255),
                     'created_at' => now(),
@@ -254,7 +254,7 @@ class MobileAuthController extends Controller
                     'module' => 'MOBILE_AUTH',
                     'doc_number' => 'MOB-PWD-' . $freshUser->id,
                     'severity' => 'INFO',
-                    'description' => "Pengguna '{$freshUser->name}' memperbarui password melalui WAHANA POS Mobile.",
+                    'description' => "Pengguna '{$freshUser->name}' memperbarui password melalui Velo Force Mobile.",
                     'ip_address' => $request->ip() ?? '127.0.0.1',
                     'user_agent' => mb_substr((string) ($request->userAgent() ?? 'Android'), 0, 255),
                     'created_at' => now(),
@@ -405,7 +405,7 @@ class MobileAuthController extends Controller
     }
 
     /**
-     * Ringkasan data real-time untuk layar Dashboard Mobile (WAHANA POS).
+     * Ringkasan data real-time untuk layar Dashboard Mobile (Velo Force).
      */
     private function buildDashboardSummary(array $salesProfile): array
     {

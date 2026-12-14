@@ -7,6 +7,35 @@
     <title>{{ $title ?? 'Dashboard' }} | Velo Dash</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo_wahana.png') }}">
 
+    <!-- Liquid Morph Reveal: bila datang dari login sukses, tutup layar dengan overlay gelap sejak render pertama (tanpa kedipan putih) -->
+    <script>
+        (function () {
+            try {
+                var m = sessionStorage.getItem('vd-reveal');
+                if (!m) { return; }
+                sessionStorage.removeItem('vd-reveal');
+                if (Date.now() - (parseInt(m, 10) || 0) > 15000) { return; }
+                if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    window.__vdFade = 1;
+                    document.documentElement.style.opacity = '0';
+                    return;
+                }
+                window.__vdReveal = 1;
+                var o = document.createElement('div');
+                o.id = 'vd-overlay';
+                o.setAttribute('aria-hidden', 'true');
+                o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:linear-gradient(135deg,#0F172A,#1E293B)';
+                document.documentElement.appendChild(o);
+                // Pengaman: overlay tidak boleh menggantung bila skrip reveal gagal dimuat.
+                setTimeout(function () {
+                    var el = document.getElementById('vd-overlay');
+                    if (el && !window.__vdRunning && el.parentNode) { el.parentNode.removeChild(el); }
+                }, 8000);
+            } catch (e) {}
+        })();
+    </script>
+    <script src="{{ asset('js/velo-liquid.js') }}?v={{ @filemtime(public_path('js/velo-liquid.js')) }}" defer></script>
+
     <!-- Google Fonts: Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
