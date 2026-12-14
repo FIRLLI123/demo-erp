@@ -5,6 +5,10 @@
  */
 
 /* Same-Document View Transition untuk Circular Boundary + Glowing Edge Ring (Opsi 2) */
+::view-transition-group(root) {
+    animation: none;
+    z-index: 1;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
     animation: none;
@@ -12,9 +16,10 @@
 }
 ::view-transition-old(root) { z-index: 1; }
 ::view-transition-new(root) { z-index: 2; }
+
 ::view-transition-group(vd-theme-ring) {
     animation: none;
-    z-index: 5;
+    z-index: 10;
     overflow: visible;
 }
 ::view-transition-old(vd-theme-ring) {

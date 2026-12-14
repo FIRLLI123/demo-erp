@@ -864,15 +864,21 @@
                                  const oldRing = document.getElementById('vd-theme-ring');
                                  if (oldRing && oldRing.parentNode) { oldRing.parentNode.removeChild(oldRing); }
 
+                                 // Ukuran cincin berlubang 100% di dalam viewport agar snapshot View Transition tidak terpotong
+                                 const baseSize = Math.max(220, Math.min(480, Math.floor(Math.min(window.innerWidth, window.innerHeight) - 48)));
+                                 const half = baseSize / 2;
+                                 const endScale = (maxR / half).toFixed(4);
+                                 const tx = (x - half).toFixed(1);
+                                 const ty = (y - half).toFixed(1);
+
                                  const ring = document.createElement('div');
                                  ring.id = 'vd-theme-ring';
                                  ring.setAttribute('aria-hidden', 'true');
                                  ring.style.cssText =
-                                     'position:fixed;pointer-events:none;border-radius:50%;' +
-                                     'left:' + (x - maxR) + 'px;top:' + (y - maxR) + 'px;' +
-                                     'width:' + (maxR * 2) + 'px;height:' + (maxR * 2) + 'px;' +
-                                     'border:3px solid ' + ringColor + ';' +
-                                     'box-shadow:0 0 28px ' + ringColor + ',inset 0 0 22px ' + ringColor + ';' +
+                                     'position:fixed;left:0;top:0;pointer-events:none;border-radius:50%;background:transparent;' +
+                                     'width:' + baseSize + 'px;height:' + baseSize + 'px;' +
+                                     'border:2.5px solid ' + ringColor + ';' +
+                                     'box-shadow:0 0 18px ' + ringColor + ',inset 0 0 14px ' + ringColor + ';' +
                                      'view-transition-name:vd-theme-ring;';
 
                                  try {
@@ -880,8 +886,8 @@
                                          apply();
                                          document.body.appendChild(ring);
                                      });
-                                     const duration = 920;
-                                     const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+                                     const duration = 1180;
+                                     const easing = 'cubic-bezier(0.4, 0, 0.2, 1)';
                                      vt.ready.then(() => {
                                          document.documentElement.animate(
                                              {
@@ -897,17 +903,22 @@
                                              }
                                          );
                                          document.documentElement.animate(
-                                             { transform: ['scale(0)', 'scale(1)'] },
+                                             {
+                                                 transform: [
+                                                     `translate(${tx}px, ${ty}px) scale(0.01)`,
+                                                     `translate(${tx}px, ${ty}px) scale(${endScale})`
+                                                 ]
+                                             },
                                              {
                                                  duration,
                                                  easing,
-                                                 pseudoElement: '::view-transition-new(vd-theme-ring)'
+                                                 pseudoElement: '::view-transition-group(vd-theme-ring)'
                                              }
                                          );
                                          document.documentElement.animate(
                                              [
-                                                 { opacity: 0.98, offset: 0 },
-                                                 { opacity: 0.9, offset: 0.72 },
+                                                 { opacity: 1, offset: 0 },
+                                                 { opacity: 0.92, offset: 0.72 },
                                                  { opacity: 0, offset: 1 }
                                              ],
                                              {
