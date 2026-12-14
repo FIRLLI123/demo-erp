@@ -194,6 +194,7 @@ Route::middleware(['auth'])->group(function () {
     // Sales (SO, Approval, GD, Cetak Nota, Retur, Target & Komisi, Deposit LA/FINPAY)
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('/', [SalesController::class, 'index'])->middleware('perm:so.view|delivery.view')->name('index');
+        Route::get('/consignments', [\App\Http\Controllers\ConsignmentWebController::class, 'index'])->middleware('perm:so.view|delivery.view')->name('consignments');
         Route::get('/deposits', [\App\Http\Controllers\DepositController::class, 'index'])->middleware('perm:so.view|finance.view')->name('deposits');
         Route::post('/deposits/void/{id}', [\App\Http\Controllers\DepositController::class, 'void'])->middleware('perm:so.void|finance.void_payment')->name('deposits.void');
         Route::get('/returns', [SalesController::class, 'returnsIndex'])->middleware('perm:so.view|delivery.view')->name('returns');

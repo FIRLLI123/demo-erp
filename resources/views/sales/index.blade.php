@@ -620,6 +620,13 @@
                 <div class="flex items-center gap-2.5 flex-wrap">
                     <!-- Dropdown Filter Status SO -->
                     <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1 text-xs shadow-2xs">
+                        <span class="text-slate-400 font-semibold text-[11px]">Sumber:</span>
+                        <select x-model="sourceFilter" @change="resetPage(); syncSelection(); refreshIcons()" class="text-xs font-bold text-teal-800 bg-transparent focus:outline-none cursor-pointer">
+                            <option value="">Semua SO</option>
+                            <option value="DIRECT">SO Langsung</option>
+                            <option value="CONSIGNMENT">SO Konsinyasi</option>
+                        </select>
+                        <span class="text-slate-300">|</span>
                         <span class="text-slate-400 font-semibold text-[11px]">Status:</span>
                         <select x-model="statusFilter" @change="resetPage(); syncSelection(); refreshIcons()" class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer">
                             <option value="">Semua Status</option>
@@ -674,10 +681,20 @@
                                 
                                 <td class="py-3.5 px-4 font-mono font-bold text-slate-900">
                                     <div class="flex items-center gap-1.5">
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-600 text-white font-mono font-bold">SO</span>
+                                        @if(($so->order_source ?? 'DIRECT') === 'CONSIGNMENT')
+                                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-teal-700 text-white font-mono font-bold">KN</span>
+                                        @else
+                                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-600 text-white font-mono font-bold">SO</span>
+                                        @endif
                                         <span>{{ $so->doc_number }}</span>
                                     </div>
-                                    <span class="text-[10px] text-slate-400 block font-normal">{{ $so->channel }}</span>
+                                    @if(($so->order_source ?? 'DIRECT') === 'CONSIGNMENT')
+                                        <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-teal-50 text-teal-800 border border-teal-200 font-sans">
+                                            Konsinyasi{{ !empty($so->consignment_number) ? ' • ' . $so->consignment_number : '' }}
+                                        </span>
+                                    @else
+                                        <span class="text-[10px] text-slate-400 block font-normal">{{ $so->channel }}</span>
+                                    @endif
                                 </td>
 
                                 <td class="py-3.5 px-4 text-slate-600">
@@ -1148,6 +1165,7 @@
                 selectedCluster: '',
                 selectedTap: '',
                 searchSo: '',
+                sourceFilter: '',
                 statusFilter: '',
                 showVoid: false,
 
@@ -1305,7 +1323,7 @@
                 },
 
                 hasActiveFilter() {
-                    return Boolean(this.selectedArea || this.selectedCluster || this.selectedTap || this.searchSo || this.startDate || this.endDate || this.statusFilter || this.showVoid);
+                    return Boolean(this.selectedArea || this.selectedCluster || this.selectedTap || this.searchSo || this.startDate || this.endDate || this.sourceFilter || this.statusFilter || this.showVoid);
                 },
 
                 resetFilter() {
@@ -1313,6 +1331,7 @@
                     this.selectedCluster = '';
                     this.selectedTap = '';
                     this.searchSo = '';
+                    this.sourceFilter = '';
                     this.statusFilter = '';
                     this.showVoid = false;
                     this.setClientDatePreset('all');
@@ -1386,6 +1405,10 @@
                     if (this.selectedCluster && String(so.cluster_id) !== String(this.selectedCluster)) return false;
                     if (this.selectedTap && String(so.tap_id) !== String(this.selectedTap)) return false;
 
+                    if (this.sourceFilter) {
+                        const src = (so.order_source || 'DIRECT').toUpperCase();
+                        if (src !== this.sourceFilter) return false;
+                    }
                     if (this.statusFilter && so.status !== this.statusFilter) return false;
 
                     if (this.startDate) {

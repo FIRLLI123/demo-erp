@@ -19,6 +19,7 @@ class SalesController extends Controller
             ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
             ->leftJoin('areas', 'clusters.area_id', '=', 'areas.id')
             ->join('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
+            ->leftJoin('consignments', 'sales_orders.consignment_id', '=', 'consignments.id')
             ->select(
                 'sales_orders.*',
                 'customers.name as customer_name',
@@ -31,7 +32,8 @@ class SalesController extends Controller
                 'clusters.area_id',
                 'areas.name as area_name',
                 'warehouses.name as warehouse_name',
-                'warehouses.type as warehouse_type'
+                'warehouses.type as warehouse_type',
+                'consignments.doc_number as consignment_number'
             )
             ->orderBy('sales_orders.id', 'desc')
             ->get();

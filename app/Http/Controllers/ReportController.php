@@ -21,6 +21,10 @@ class ReportController extends Controller
         $docType = $request->input('doc_type', 'ALL');
         $depositType = $request->input('deposit_type', 'ALL');
         $arStatus = $request->input('ar_status', 'ALL');
+        $orderSource = strtoupper((string) $request->input('order_source', 'ALL'));
+        if (!in_array($orderSource, ['ALL', 'DIRECT', 'CONSIGNMENT'], true)) {
+            $orderSource = 'ALL';
+        }
 
         // Master data filter dibatasi sesuai TerritoryScope user
         $areas = TerritoryScope::applyAreaScope(
@@ -65,6 +69,7 @@ class ReportController extends Controller
             'docType' => $docType,
             'depositType' => $depositType,
             'arStatus' => $arStatus,
+            'orderSource' => $orderSource,
             'startDate' => $startDate,
             'endDate' => $endDate,
             'areaId' => $areaId,
@@ -347,8 +352,19 @@ class ReportController extends Controller
             ->join('taps', 'sales_orders.tap_id', '=', 'taps.id')
             ->join('clusters', 'taps.cluster_id', '=', 'clusters.id')
             ->whereBetween('sales_orders.order_date', [$start, $end])
-            ->whereNotIn('sales_orders.status', $excludedStatuses)
-            ->select(
+            ->whereNotIn('sales_orders.status', $excludedStatuses);
+
+        $orderSource = strtoupper((string) request()->input('order_source', 'ALL'));
+        if ($orderSource === 'CONSIGNMENT') {
+            $query->where('sales_orders.order_source', 'CONSIGNMENT');
+        } elseif ($orderSource === 'DIRECT') {
+            $query->where(function ($q) {
+                $q->whereNull('sales_orders.order_source')
+                    ->orWhere('sales_orders.order_source', 'DIRECT');
+            });
+        }
+
+        $query->select(
                 'sales_order_items.id as item_row_id',
                 'sales_order_items.sales_order_id',
                 'sales_order_items.product_id',
@@ -584,9 +600,22 @@ class ReportController extends Controller
             ->join('clusters', 'taps.cluster_id', '=', 'clusters.id')
             ->leftJoin('goods_deliveries', 'sales_orders.id', '=', 'goods_deliveries.sales_order_id')
             ->leftJoin('accounts_receivable', 'sales_orders.id', '=', 'accounts_receivable.sales_order_id')
-            ->whereBetween('sales_orders.order_date', [$start, $end])
-            ->select(
+            ->leftJoin('consignments', 'sales_orders.consignment_id', '=', 'consignments.id')
+            ->whereBetween('sales_orders.order_date', [$start, $end]);
+
+        $orderSource = strtoupper((string) request()->input('order_source', 'ALL'));
+        if ($orderSource === 'CONSIGNMENT') {
+            $query->where('sales_orders.order_source', 'CONSIGNMENT');
+        } elseif ($orderSource === 'DIRECT') {
+            $query->where(function ($q) {
+                $q->whereNull('sales_orders.order_source')
+                    ->orWhere('sales_orders.order_source', 'DIRECT');
+            });
+        }
+
+        $query->select(
                 'sales_orders.*',
+                'consignments.doc_number as consignment_number',
                 'customers.name as customer_name',
                 'customers.code as customer_code',
                 'customers.type as customer_type',
