@@ -114,7 +114,153 @@
         .animate-spin-smooth {
             animation: spinSlow 0.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
         }
+
+        /* ============================================================ */
+        /* SMOOTH SIDEBAR NAVIGATION: OPSI A (BOUNCY SLIME PILL)        */
+        /* ============================================================ */
+        @view-transition {
+            navigation: auto;
+        }
+
+        aside[data-vd-sidebar] {
+            view-transition-name: vd-sidebar;
+        }
+        header[data-vd-topbar] {
+            view-transition-name: vd-topbar;
+        }
+        main[data-vd-main] {
+            view-transition-name: vd-main;
+        }
+        /* Match langsung dari <head> CSS agar terbaca sejak first paint */
+        aside[data-vd-sidebar] nav a.border-l-4,
+        aside[data-vd-sidebar] nav a.vd-sidebar-active-pill {
+            view-transition-name: vd-sidebar-pill;
+        }
+
+        /* Kunci sidebar & topbar agar tidak berkedip saat pindah menu */
+        ::view-transition-old(vd-sidebar),
+        ::view-transition-new(vd-sidebar),
+        ::view-transition-old(vd-topbar),
+        ::view-transition-new(vd-topbar) {
+            animation: none;
+            mix-blend-mode: normal;
+        }
+
+        /* Opsi A: Pil aktif meluncur & memantul kenyal ala slime */
+        ::view-transition-group(vd-sidebar-pill) {
+            animation-duration: 380ms;
+            animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        ::view-transition-old(vd-sidebar-pill),
+        ::view-transition-new(vd-sidebar-pill) {
+            height: 100%;
+            animation-duration: 200ms;
+        }
+
+        /* Konten utama cross-fade + naik lembut 8px */
+        @keyframes vdMainOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        @keyframes vdMainIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        ::view-transition-old(vd-main) {
+            animation: vdMainOut 140ms ease-out both;
+        }
+        ::view-transition-new(vd-main) {
+            animation: vdMainIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        /* Universal Slime Pill (berjalan di semua browser & localhost) */
+        aside[data-vd-sidebar] nav {
+            position: relative;
+        }
+        #vdSlimePill {
+            position: absolute;
+            left: 12px;
+            right: 12px;
+            top: 0;
+            height: 36px;
+            border-radius: 12px;
+            background: rgba(30, 41, 59, 0.92);
+            border-left: 4px solid #F43F5E;
+            box-shadow: 0 6px 16px rgba(2, 6, 23, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0;
+            will-change: transform, height, opacity;
+            transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1),
+                        height 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+                        opacity 180ms ease;
+        }
+        aside[data-vd-sidebar] nav > * {
+            position: relative;
+            z-index: 1;
+        }
+        aside[data-vd-sidebar] nav #vdSlimePill {
+            z-index: 0;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            ::view-transition-group(*),
+            ::view-transition-old(*),
+            ::view-transition-new(*) {
+                animation: none !important;
+            }
+            #vdSlimePill {
+                transition: none !important;
+            }
+        }
+
+        /* Mikro-interaksi hover pada link sidebar */
+        aside[data-vd-sidebar] nav a {
+            transition: background-color 180ms ease, color 180ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        aside[data-vd-sidebar] nav a:active {
+            transform: scale(0.98);
+        }
+
+        /* Garis progress cair tipis 2.5px di tepi atas layar (hanya muncul bila load > 110ms) */
+        #vdNavProgress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 2.5px;
+            width: 0%;
+            z-index: 99999;
+            background: linear-gradient(90deg, #E11D48, #F43F5E, #FB7185);
+            box-shadow: 0 0 10px rgba(244, 63, 94, 0.7);
+            opacity: 0;
+            pointer-events: none;
+            transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+        }
     </style>
+
+    <!-- Hover Prefetch (Speculation Rules API): unduh halaman tujuan saat kursor hover di link sidebar -->
+    <script type="speculationrules">
+        {
+            "prefetch": [
+                {
+                    "where": {
+                        "and": [
+                            { "href_matches": "/*" },
+                            { "not": { "href_matches": "/logout*" } },
+                            { "not": { "href_matches": "/switch-*" } },
+                            { "not": { "href_matches": "/api/*" } },
+                            { "not": { "href_matches": "*export*" } },
+                            { "not": { "href_matches": "*download*" } },
+                            { "not": { "href_matches": "*print*" } },
+                            { "not": { "href_matches": "*pdf*" } },
+                            { "not": { "href_matches": "*excel*" } }
+                        ]
+                    },
+                    "eagerness": "moderate"
+                }
+            ]
+        }
+    </script>
     @stack('styles')
 </head>
 <body class="h-full text-slate-800 antialiased font-sans" x-data="globalApp()" x-init="initApp()"
@@ -234,9 +380,12 @@
     <x-confirm-modal />
     <x-response-modal />
 
+    <div id="vdNavProgress" aria-hidden="true"></div>
+
     <div class="min-h-full flex">
         <!-- Sidebar for Desktop & Mobile Overlay -->
         <aside 
+            data-vd-sidebar
             :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
             class="fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-300 transition-transform duration-300 ease-in-out flex flex-col shadow-2xl lg:shadow-none lg:static">
             
@@ -723,7 +872,7 @@
         <!-- Main Content Area -->
         <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50">
             <!-- Topbar Header -->
-            <header class="h-20 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm">
+            <header data-vd-topbar class="h-20 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm">
                 <div class="flex items-center gap-4">
                     <button @click="sidebarOpen = !sidebarOpen" class="lg:hidden text-slate-500 hover:text-slate-900 p-2 rounded-lg hover:bg-slate-100">
                         <i data-lucide="menu" class="w-6 h-6"></i>
@@ -850,7 +999,7 @@
             </header>
 
             <!-- Page Body -->
-            <main class="flex-1 overflow-y-auto p-6 md:p-8">
+            <main data-vd-main class="flex-1 overflow-y-auto p-6 md:p-8">
                 {{ $slot ?? '' }}
                 @yield('content')
             </main>
@@ -1371,6 +1520,189 @@
                 }
             }
         }
+        // ============================================================
+        // SMOOTH SIDEBAR SLIME PILL, SCROLL RESTORE & TOP PROGRESS BAR
+        // ============================================================
+        (function () {
+            var nav = document.querySelector('aside[data-vd-sidebar] nav');
+            var bar = document.getElementById('vdNavProgress');
+            var barTimer = null;
+            var slimePill = null;
+            var prefetched = {};
+
+            function findActiveLink() {
+                if (!nav) return null;
+                var links = nav.querySelectorAll('a');
+                for (var i = 0; i < links.length; i++) {
+                    var cls = links[i].className || '';
+                    if (cls.indexOf('border-l-4') !== -1 || cls.indexOf('bg-[#1E293B]') !== -1 || cls.indexOf('from-rose-600') !== -1) {
+                        return links[i];
+                    }
+                }
+                return null;
+            }
+
+            function getOffsetTopInNav(el) {
+                if (!el || !nav) return null;
+                var navRect = nav.getBoundingClientRect();
+                var elRect = el.getBoundingClientRect();
+                if (elRect.height <= 0) return null;
+                return {
+                    top: (elRect.top - navRect.top) + nav.scrollTop,
+                    height: elRect.height
+                };
+            }
+
+            function ensureSlimePill() {
+                if (!nav || slimePill) return slimePill;
+                slimePill = document.createElement('div');
+                slimePill.id = 'vdSlimePill';
+                slimePill.setAttribute('aria-hidden', 'true');
+                nav.insertBefore(slimePill, nav.firstChild);
+                return slimePill;
+            }
+
+            function moveSlimePillTo(el, animate) {
+                var pill = ensureSlimePill();
+                var pos = getOffsetTopInNav(el);
+                if (!pill || !pos) return;
+                if (!animate) {
+                    pill.style.transition = 'none';
+                    pill.style.transform = 'translateY(' + pos.top.toFixed(1) + 'px)';
+                    pill.style.height = pos.height.toFixed(1) + 'px';
+                    pill.style.opacity = '1';
+                    void pill.offsetWidth;
+                    pill.style.transition = '';
+                    return;
+                }
+                pill.style.opacity = '1';
+                pill.style.height = pos.height.toFixed(1) + 'px';
+                pill.style.transform = 'translateY(' + pos.top.toFixed(1) + 'px)';
+            }
+
+            function initSidebarSlime() {
+                if (!nav) return;
+                // Pulihkan posisi scroll sidebar
+                try {
+                    var savedScroll = parseInt(sessionStorage.getItem('vd-sb-scroll') || '0', 10);
+                    if (savedScroll > 0) nav.scrollTop = savedScroll;
+                } catch (e) {}
+
+                var active = findActiveLink();
+                if (!active) return;
+                active.classList.add('vd-sidebar-active-pill');
+
+                // Animasi meluncur kenyal dari posisi menu sebelumnya (bekerja di semua browser & localhost!)
+                var prevTop = null;
+                var prevHeight = null;
+                try {
+                    var raw = sessionStorage.getItem('vd-prev-pill');
+                    if (raw) {
+                        sessionStorage.removeItem('vd-prev-pill');
+                        var parsed = JSON.parse(raw);
+                        if (parsed && (Date.now() - parsed.ts) < 5000) {
+                            prevTop = parsed.top;
+                            prevHeight = parsed.height;
+                        }
+                    }
+                } catch (e) {}
+
+                var curPos = getOffsetTopInNav(active);
+                if (curPos && prevTop !== null && Math.abs(curPos.top - prevTop) > 2) {
+                    var pill = ensureSlimePill();
+                    pill.style.transition = 'none';
+                    pill.style.transform = 'translateY(' + prevTop.toFixed(1) + 'px)';
+                    pill.style.height = (prevHeight || curPos.height).toFixed(1) + 'px';
+                    pill.style.opacity = '1';
+                    void pill.offsetWidth;
+                    pill.style.transition = '';
+                    requestAnimationFrame(function () {
+                        moveSlimePillTo(active, true);
+                        setTimeout(function () {
+                            if (slimePill) slimePill.style.opacity = '0';
+                        }, 440);
+                    });
+                }
+            }
+
+            if (nav) {
+                nav.addEventListener('scroll', function () {
+                    try { sessionStorage.setItem('vd-sb-scroll', String(nav.scrollTop)); } catch (e) {}
+                }, { passive: true });
+
+                // Fallback hover prefetch untuk localhost / HTTP IP (selain Speculation Rules)
+                nav.addEventListener('pointerenter', function (e) {
+                    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                    if (!a || !a.href || prefetched[a.href]) return;
+                    if (a.href.indexOf('/logout') !== -1 || a.href.indexOf('export') !== -1 || a.href.indexOf('download') !== -1) return;
+                    prefetched[a.href] = true;
+                    var link = document.createElement('link');
+                    link.rel = 'prefetch';
+                    link.as = 'document';
+                    link.href = a.href;
+                    document.head.appendChild(link);
+                }, true);
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                // Tunggu 1 frame agar Alpine x-show dropdown sudah terbuka
+                requestAnimationFrame(initSidebarSlime);
+            });
+
+            // Garis progress cair tipis saat pindah halaman > 110ms
+            function resetBar() {
+                if (barTimer) { clearTimeout(barTimer); barTimer = null; }
+                if (!bar) return;
+                bar.style.opacity = '0';
+                bar.style.width = '0%';
+            }
+
+            document.addEventListener('click', function (e) {
+                if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (!a) return;
+                if (a.target && a.target !== '_self') return;
+                if (a.hasAttribute('download')) return;
+                var href = a.getAttribute('href') || '';
+                if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) return;
+                try {
+                    var u = new URL(a.href, window.location.href);
+                    if (u.origin !== window.location.origin) return;
+                    if (u.pathname === window.location.pathname && u.search === window.location.search) return;
+                } catch (err) { return; }
+
+                if (nav && nav.contains(a)) {
+                    try { sessionStorage.setItem('vd-sb-scroll', String(nav.scrollTop)); } catch (err) {}
+                    var active = findActiveLink();
+                    var activePos = getOffsetTopInNav(active);
+                    if (activePos) {
+                        try {
+                            sessionStorage.setItem('vd-prev-pill', JSON.stringify({
+                                top: activePos.top,
+                                height: activePos.height,
+                                ts: Date.now()
+                            }));
+                        } catch (err) {}
+                    }
+                    // Langsung luncurkan pil slime ke menu yang baru diklik saat halaman tujuan mulai dimuat!
+                    moveSlimePillTo(active || a, false);
+                    requestAnimationFrame(function () {
+                        moveSlimePillTo(a, true);
+                    });
+                }
+
+                if (bar) {
+                    if (barTimer) clearTimeout(barTimer);
+                    barTimer = setTimeout(function () {
+                        bar.style.opacity = '1';
+                        bar.style.width = '78%';
+                    }, 110);
+                }
+            });
+
+            window.addEventListener('pageshow', resetBar);
+            window.addEventListener('pagehide', resetBar);
+        })();
     </script>
     @stack('scripts')
 </body>
