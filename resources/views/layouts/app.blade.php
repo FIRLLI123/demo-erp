@@ -858,8 +858,30 @@
                                      Math.max(y, window.innerHeight - y)
                                  );
 
+                                 const foundTheme = this.themes.find(t => t.key === key);
+                                 const ringColor = foundTheme ? foundTheme.ring : '#F47292';
+
+                                 const oldRing = document.getElementById('vd-theme-ring');
+                                 if (oldRing && oldRing.parentNode) { oldRing.parentNode.removeChild(oldRing); }
+
+                                 const ring = document.createElement('div');
+                                 ring.id = 'vd-theme-ring';
+                                 ring.setAttribute('aria-hidden', 'true');
+                                 ring.style.cssText =
+                                     'position:fixed;pointer-events:none;border-radius:50%;' +
+                                     'left:' + (x - maxR) + 'px;top:' + (y - maxR) + 'px;' +
+                                     'width:' + (maxR * 2) + 'px;height:' + (maxR * 2) + 'px;' +
+                                     'border:3px solid ' + ringColor + ';' +
+                                     'box-shadow:0 0 28px ' + ringColor + ',inset 0 0 22px ' + ringColor + ';' +
+                                     'view-transition-name:vd-theme-ring;';
+
                                  try {
-                                     const vt = document.startViewTransition(apply);
+                                     const vt = document.startViewTransition(() => {
+                                         apply();
+                                         document.body.appendChild(ring);
+                                     });
+                                     const duration = 920;
+                                     const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
                                      vt.ready.then(() => {
                                          document.documentElement.animate(
                                              {
@@ -869,13 +891,37 @@
                                                  ]
                                              },
                                              {
-                                                 duration: 560,
-                                                 easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                                                 duration,
+                                                 easing,
                                                  pseudoElement: '::view-transition-new(root)'
                                              }
                                          );
+                                         document.documentElement.animate(
+                                             { transform: ['scale(0)', 'scale(1)'] },
+                                             {
+                                                 duration,
+                                                 easing,
+                                                 pseudoElement: '::view-transition-new(vd-theme-ring)'
+                                             }
+                                         );
+                                         document.documentElement.animate(
+                                             [
+                                                 { opacity: 0.98, offset: 0 },
+                                                 { opacity: 0.9, offset: 0.72 },
+                                                 { opacity: 0, offset: 1 }
+                                             ],
+                                             {
+                                                 duration,
+                                                 easing: 'linear',
+                                                 pseudoElement: '::view-transition-new(vd-theme-ring)'
+                                             }
+                                         );
+                                     });
+                                     vt.finished.finally(() => {
+                                         if (ring.parentNode) { ring.parentNode.removeChild(ring); }
                                      });
                                  } catch (e) {
+                                     if (ring.parentNode) { ring.parentNode.removeChild(ring); }
                                      apply();
                                  }
                              },

@@ -4,7 +4,7 @@
  * Hanya mengubah palet warna, gradasi, & kedalaman visual tanpa mengubah animasi/fungsi.
  */
 
-/* Same-Document View Transition untuk Circular Boundary ganti tema */
+/* Same-Document View Transition untuk Circular Boundary + Glowing Edge Ring (Opsi 2) */
 ::view-transition-old(root),
 ::view-transition-new(root) {
     animation: none;
@@ -12,6 +12,19 @@
 }
 ::view-transition-old(root) { z-index: 1; }
 ::view-transition-new(root) { z-index: 2; }
+::view-transition-group(vd-theme-ring) {
+    animation: none;
+    z-index: 5;
+    overflow: visible;
+}
+::view-transition-old(vd-theme-ring) {
+    display: none;
+}
+::view-transition-new(vd-theme-ring) {
+    animation: none;
+    mix-blend-mode: normal;
+    transform-origin: center center;
+}
 
 /* Silk wave SVG default tersembunyi di tema Original */
 .vd-sb-wave {
