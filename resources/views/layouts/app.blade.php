@@ -7,6 +7,19 @@
     <title>{{ $title ?? 'Dashboard' }} | Velo Dash</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo_wahana.png') }}">
 
+    <!-- Instant Theme Loader: pasang tema tersimpan sebelum first paint (nol kedipan warna) -->
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('vd-theme');
+                if (t && ['original', 'burgundy', 'soft-burgundy', 'emerald', 'navy'].indexOf(t) !== -1) {
+                    document.documentElement.setAttribute('data-vd-theme', t);
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="{{ asset('css/velo-themes.css') }}?v={{ @filemtime(public_path('css/velo-themes.css')) }}">
+
     <!-- Split Door Reveal: bila datang dari login sukses, pasang pintu maroon tertutup sejak render pertama (tanpa kedipan putih) -->
     <script>
         (function () {
@@ -249,7 +262,13 @@
         <!-- Sidebar for Desktop & Mobile Overlay -->
         <aside 
             :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-            class="fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-300 transition-transform duration-300 ease-in-out flex flex-col shadow-2xl lg:shadow-none lg:static">
+            class="fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-300 transition-transform duration-300 ease-in-out flex flex-col shadow-2xl lg:shadow-none lg:static lg:relative">
+            <!-- Silk Wave Decor (aktif pada tema non-Original) -->
+            <svg class="vd-sb-wave" viewBox="0 0 260 220" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M0,115 C60,72 150,158 260,96 L260,220 L0,220 Z" style="fill: var(--vdt-wave-1)"/>
+                <path d="M0,150 C85,108 165,184 260,132 L260,220 L0,220 Z" style="fill: var(--vdt-wave-2)"/>
+                <path d="M0,180 C95,150 175,204 260,164 L260,220 L0,220 Z" style="fill: var(--vdt-wave-3)"/>
+            </svg>
             
             <!-- Brand Header -->
             <div class="h-20 flex items-center justify-between px-5 border-b border-slate-800/80 bg-slate-950/60">
@@ -739,7 +758,7 @@
         </aside>
 
         <!-- Main Content Area -->
-        <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50">
+        <div data-vd-canvas class="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50">
             <!-- Topbar Header -->
             <header class="h-20 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm">
                 <div class="flex items-center gap-4">
@@ -767,7 +786,7 @@
 
                     <!-- Cluster Scope Switcher (Dinamis Sesuai Mapping Wilayah User) -->
                     @if($accessibleClusters->count() > 1)
-                        <form method="POST" action="{{ route('switch-cluster') }}" class="flex items-center gap-1.5 bg-slate-900 text-white p-1 rounded-xl border border-slate-700/90 text-xs shadow-sm" data-no-loading>
+                        <form method="POST" action="{{ route('switch-cluster') }}" data-vd-cluster class="flex items-center gap-1.5 bg-slate-900 text-white p-1 rounded-xl border border-slate-700/90 text-xs shadow-sm" data-no-loading>
                             @csrf
                             <span class="text-rose-400 text-[10px] pl-2 pr-1 font-bold font-mono uppercase flex items-center gap-1">
                                 <i data-lucide="network" class="w-3.5 h-3.5 text-rose-500"></i>
@@ -786,12 +805,130 @@
                         </form>
                     @elseif($accessibleClusters->count() === 1)
                         @php $singleC = $accessibleClusters->first(); @endphp
-                        <div class="flex items-center gap-2 bg-slate-900 border border-slate-700/80 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs">
+                        <div data-vd-cluster class="flex items-center gap-2 bg-slate-900 border border-slate-700/80 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs">
                             <i data-lucide="network" class="w-3.5 h-3.5 text-rose-400"></i>
                             <span class="text-slate-400 text-[11px]">Cluster:</span>
                             <span class="text-white">{{ $singleC->name }}</span>
                         </div>
                     @endif
+
+                    <!-- Theme Switcher (Opsi 1: Topbar Kanan) -->
+                    <div class="relative"
+                         x-data="{
+                             themeOpen: false,
+                             currentTheme: document.documentElement.getAttribute('data-vd-theme') || 'original',
+                             themes: [
+                                 { key: 'original', label: 'Original', desc: 'Slate Dark', dot: '#0F172A', ring: '#E11D48' },
+                                 { key: 'burgundy', label: 'Burgundy', desc: 'Deep Maroon', dot: '#7A0E2C', ring: '#B81D46' },
+                                 { key: 'soft-burgundy', label: 'Soft Burgundy', desc: 'Warm Wine', dot: '#6E2B3E', ring: '#94435A' },
+                                 { key: 'emerald', label: 'Emerald', desc: 'Forest Green', dot: '#065F46', ring: '#10B981' },
+                                 { key: 'navy', label: 'Navy', desc: 'Royal Blue', dot: '#0E2A4D', ring: '#1D63D8' }
+                             ],
+                             pickTheme(key, evt) {
+                                 if (key === this.currentTheme) {
+                                     this.themeOpen = false;
+                                     return;
+                                 }
+                                 const apply = () => {
+                                     this.currentTheme = key;
+                                     if (key === 'original') {
+                                         document.documentElement.removeAttribute('data-vd-theme');
+                                     } else {
+                                         document.documentElement.setAttribute('data-vd-theme', key);
+                                     }
+                                     try { localStorage.setItem('vd-theme', key); } catch (e) {}
+                                     this.themeOpen = false;
+                                 };
+
+                                 const rm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                                 if (rm || typeof document.startViewTransition !== 'function') {
+                                     apply();
+                                     return;
+                                 }
+
+                                 let x = evt && evt.clientX ? evt.clientX : window.innerWidth - 96;
+                                 let y = evt && evt.clientY ? evt.clientY : 40;
+                                 if ((!evt || (!evt.clientX && !evt.clientY)) && evt && evt.currentTarget) {
+                                     const r = evt.currentTarget.getBoundingClientRect();
+                                     x = r.left + r.width / 2;
+                                     y = r.top + r.height / 2;
+                                 }
+                                 const maxR = Math.hypot(
+                                     Math.max(x, window.innerWidth - x),
+                                     Math.max(y, window.innerHeight - y)
+                                 );
+
+                                 try {
+                                     const vt = document.startViewTransition(apply);
+                                     vt.ready.then(() => {
+                                         document.documentElement.animate(
+                                             {
+                                                 clipPath: [
+                                                     `circle(0px at ${x}px ${y}px)`,
+                                                     `circle(${maxR}px at ${x}px ${y}px)`
+                                                 ]
+                                             },
+                                             {
+                                                 duration: 560,
+                                                 easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                                                 pseudoElement: '::view-transition-new(root)'
+                                             }
+                                         );
+                                     });
+                                 } catch (e) {
+                                     apply();
+                                 }
+                             },
+                             activeDot() {
+                                 const found = this.themes.find(t => t.key === this.currentTheme);
+                                 return found ? found.dot : '#0F172A';
+                             }
+                         }"
+                         @keydown.escape.window="themeOpen = false">
+                        <button type="button"
+                                @click="themeOpen = !themeOpen"
+                                title="Ganti Tema Warna"
+                                class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200/80 flex items-center justify-center text-slate-600 transition-colors relative cursor-pointer">
+                            <i data-lucide="palette" class="w-5 h-5"></i>
+                            <span class="absolute bottom-1.5 right-1.5 w-2.5 h-2.5 rounded-full ring-2 ring-white"
+                                  :style="'background:' + activeDot()"></span>
+                        </button>
+
+                        <div x-show="themeOpen"
+                             x-cloak
+                             @click.outside="themeOpen = false"
+                             x-transition:enter="transition ease-out duration-150"
+                             x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                             x-transition:leave="transition ease-in duration-100"
+                             x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                             x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                             class="absolute right-0 mt-2.5 w-56 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-2 z-50 overflow-hidden">
+                            <div class="px-3.5 py-2 border-b border-slate-100">
+                                <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Tema Warna</p>
+                            </div>
+                            <div class="p-1.5 space-y-0.5">
+                                <template x-for="t in themes" :key="t.key">
+                                    <button type="button"
+                                            @click="pickTheme(t.key, $event)"
+                                            :class="currentTheme === t.key ? 'bg-slate-100/90 text-slate-900' : 'text-slate-700 hover:bg-slate-50'"
+                                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition cursor-pointer">
+                                        <span class="flex items-center gap-2.5">
+                                            <span class="w-5 h-5 rounded-full shadow-inner shrink-0 ring-2 ring-offset-1"
+                                                  :style="'background:' + t.dot + '; --tw-ring-color:' + (currentTheme === t.key ? t.ring : 'transparent')"></span>
+                                            <span>
+                                                <span class="block text-xs font-bold leading-tight" x-text="t.label"></span>
+                                                <span class="block text-[10px] text-slate-400 font-medium" x-text="t.desc"></span>
+                                            </span>
+                                        </span>
+                                        <span x-show="currentTheme === t.key"
+                                              class="w-4 h-4 rounded-full flex items-center justify-center text-white text-[10px] font-bold"
+                                              :style="'background:' + t.dot">✓</span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
 
                     <!-- Notification Pill -->
                     <div class="relative">
@@ -817,6 +954,7 @@
                         <button type="button"
                                 @click="profileOpen = !profileOpen"
                                 title="Profil Akun & Pengaturan"
+                                data-vd-avatar
                                 class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8A1538] to-[#650D2B] hover:opacity-95 text-white flex items-center justify-center font-extrabold text-xs shadow-sm ring-2 ring-rose-100 transition-all cursor-pointer">
                             {{ $navInitials ?: 'US' }}
                         </button>
