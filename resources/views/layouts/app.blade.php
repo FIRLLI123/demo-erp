@@ -7,7 +7,7 @@
     <title>{{ $title ?? 'Dashboard' }} | Velo Dash</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo_wahana.png') }}">
 
-    <!-- Liquid Morph Reveal: bila datang dari login sukses, tutup layar dengan overlay gelap sejak render pertama (tanpa kedipan putih) -->
+    <!-- Split Door Reveal: bila datang dari login sukses, pasang pintu maroon tertutup sejak render pertama (tanpa kedipan putih) -->
     <script>
         (function () {
             try {
@@ -24,17 +24,27 @@
                 var o = document.createElement('div');
                 o.id = 'vd-overlay';
                 o.setAttribute('aria-hidden', 'true');
-                o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:linear-gradient(135deg,#0F172A,#1E293B)';
+                o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:hidden;pointer-events:auto';
+                o.innerHTML =
+                    '<div data-vd-door="left" style="position:absolute;top:0;bottom:0;left:0;width:50.5%;background:linear-gradient(145deg,#9E193E 0%,#7A102D 58%,#4E0A1D 100%);box-shadow:8px 0 32px rgba(0,0,0,.32);will-change:transform"></div>' +
+                    '<div data-vd-door="right" style="position:absolute;top:0;bottom:0;right:0;width:50.5%;background:linear-gradient(215deg,#9E193E 0%,#7A102D 58%,#4E0A1D 100%);box-shadow:-8px 0 32px rgba(0,0,0,.32);will-change:transform"></div>' +
+                    '<div data-vd-door="seam" style="position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:linear-gradient(180deg,transparent,rgba(244,114,146,.65),transparent)"></div>' +
+                    '<div data-vd-door="crest" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:12px;color:#fff;font-family:\'Plus Jakarta Sans\',system-ui,sans-serif">' +
+                        '<div style="width:68px;height:68px;border-radius:18px;background:#fff;padding:9px;box-shadow:0 18px 38px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center">' +
+                            '<img src="{{ asset('images/logo_wahana.png') }}" alt="" style="width:100%;height:100%;object-fit:contain;display:block">' +
+                        '</div>' +
+                        '<div style="font-size:18px;font-weight:800;letter-spacing:.2px">Velo <span style="color:#F47292">Dash</span></div>' +
+                    '</div>';
                 document.documentElement.appendChild(o);
                 // Pengaman: overlay tidak boleh menggantung bila skrip reveal gagal dimuat.
                 setTimeout(function () {
                     var el = document.getElementById('vd-overlay');
                     if (el && !window.__vdRunning && el.parentNode) { el.parentNode.removeChild(el); }
-                }, 8000);
+                }, 6000);
             } catch (e) {}
         })();
     </script>
-    <script src="{{ asset('js/velo-liquid.js') }}?v={{ @filemtime(public_path('js/velo-liquid.js')) }}" defer></script>
+    <script src="{{ asset('js/velo-reveal.js') }}?v={{ @filemtime(public_path('js/velo-reveal.js')) }}" defer></script>
 
     <!-- Google Fonts: Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

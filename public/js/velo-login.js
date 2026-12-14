@@ -1,16 +1,15 @@
 /*!
- * Velo Dash — Halaman Login (Liquid Morph)
- * Membungkus form login yang sudah ada: autentikasi tetap lewat POST /login (AuthController::login),
- * animasi banjir HANYA dijalankan setelah server menyatakan login berhasil.
+ * Velo Dash — Halaman Login (Executive Split Door Transition)
+ * Autentikasi tetap melalui POST /login (AuthController::login).
+ * Transisi Split Door HANYA dijalankan setelah server menyatakan login berhasil.
  */
 (function () {
     'use strict';
 
-    var stage = document.getElementById('vdStage');
-    if (!stage || !window.VeloLiquid) { return; }
-
-    var RM = window.VeloLiquid.reduced;
     var form = document.getElementById('vdForm');
+    if (!form) { return; }
+
+    var RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var formCol = document.getElementById('vdFormCol');
     var em = document.getElementById('vdEmail');
     var pw = document.getElementById('vdPass');
@@ -19,119 +18,29 @@
     var eyeOff = document.getElementById('vdEyeOff');
     var errEl = document.getElementById('vdError');
     var btn = document.getElementById('vdSubmit');
-    var mascot = document.getElementById('vdMascot');
+    var doorOverlay = document.getElementById('vdDoorOverlay');
     var remember = form.querySelector('input[name="remember"]');
 
-    var layer = new window.VeloLiquid.Layer(document.getElementById('vdLiquid'));
     var busy = false;
-    var flooding = false;
+    var transitioning = false;
     var navigated = false;
     var showPw = false;
-    var lockMascot = false;
     var runId = 0;
     var skipFn = null;
 
     function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-    /* ---------------- Posisi diam cairan (responsif) ---------------- */
-    var baseH = Math.max(window.innerHeight, (window.visualViewport && window.visualViewport.height) || 0);
-
-    function restTargets() {
-        var w = window.innerWidth;
-        var kb = stage.classList.contains('vd-kb');
-        if (w >= 1024) { return { v: false, b: 0.452, r: 0.498 }; }
-        if (w >= 768) { return { v: false, b: 0.40, r: 0.44 }; }
-        return kb ? { v: true, b: 0.195, r: 0.22 } : { v: true, b: 0.30, r: 0.335 };
-    }
-
-    function applyRest(immediate) {
-        if (flooding) { return; }
-        var t = restTargets();
-        if (layer.vertical !== t.v) { layer.setVertical(t.v); immediate = true; }
-        layer.moveRest(t.b, t.r, immediate ? 0 : 350);
-    }
-
-    function checkKeyboard() {
-        var vv = window.visualViewport;
-        if (!vv || window.innerWidth >= 768) {
-            if (stage.classList.contains('vd-kb')) { stage.classList.remove('vd-kb'); stage.style.height = ''; applyRest(false); }
-            return;
-        }
-        if (vv.height > baseH) { baseH = vv.height; }
-        var kb = vv.height < baseH * 0.78;
-        if (kb !== stage.classList.contains('vd-kb')) {
-            stage.classList.toggle('vd-kb', kb);
-            stage.style.height = kb ? (vv.height + 'px') : '';
-            applyRest(false);
-        } else if (kb) {
-            stage.style.height = vv.height + 'px';
-        }
-    }
-
-    applyRest(true);
-    if (!RM) { layer.start(); }
-    window.addEventListener('resize', function () { baseH = Math.max(baseH, window.innerHeight); applyRest(false); checkKeyboard(); });
-    window.addEventListener('orientationchange', function () { setTimeout(function () { baseH = window.innerHeight; checkKeyboard(); applyRest(true); }, 250); });
-    if (window.visualViewport) { window.visualViewport.addEventListener('resize', checkKeyboard); }
-
-    /* ---------------- Maskot ---------------- */
-    function baseState() {
-        var a = document.activeElement;
-        if (a === pw) { return showPw ? 'peek' : 'hiding'; }
-        if (a === em) { return 'watching'; }
-        return 'idle';
-    }
-
-    function updateEyes() {
-        var s = mascot.dataset.state, ex = 0, ey = 0;
-        if (!RM) {
-            if (s === 'watching') {
-                var n = Math.min(em.value.length, 14);
-                ex = -6 + (n / 14) * 12;
-                ey = 5;
-            } else if (s === 'peek') {
-                ex = -6; ey = -4;
-            }
-        }
-        mascot.style.setProperty('--ex', ex);
-        mascot.style.setProperty('--ey', ey);
-    }
-
-    function setMascot(state) {
-        mascot.dataset.state = state;
-        updateEyes();
-    }
-
-    function refreshMascot() {
-        if (lockMascot) { return; }
-        setMascot(baseState());
-    }
-
-    em.addEventListener('focus', refreshMascot);
-    em.addEventListener('input', function () { if (!lockMascot) { updateEyes(); } });
-    em.addEventListener('blur', function () { setTimeout(refreshMascot, 0); });
-    pw.addEventListener('focus', refreshMascot);
-    pw.addEventListener('blur', function () { setTimeout(refreshMascot, 0); });
-
-    eyeBtn.addEventListener('click', function () {
-        showPw = !showPw;
-        pw.type = showPw ? 'text' : 'password';
-        eyeBtn.setAttribute('aria-pressed', showPw ? 'true' : 'false');
-        eyeBtn.setAttribute('aria-label', showPw ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
-        eyeOn.style.display = showPw ? 'none' : '';
-        eyeOff.style.display = showPw ? '' : 'none';
-        // Saat tombol mata ditekan fokus pindah ke tombol; tetap perlakukan sebagai interaksi password.
-        if (!lockMascot) { setMascot(showPw ? 'peek' : (document.activeElement === pw ? 'hiding' : 'idle')); }
-    });
-
-    // Fokus di mobile: pastikan field yang diisi tidak tertutup keyboard.
-    [em, pw].forEach(function (f) {
-        f.addEventListener('focus', function () {
-            if (window.innerWidth < 768) {
-                setTimeout(function () { try { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 300);
-            }
+    /* ---------------- Toggle kata sandi ---------------- */
+    if (eyeBtn) {
+        eyeBtn.addEventListener('click', function () {
+            showPw = !showPw;
+            pw.type = showPw ? 'text' : 'password';
+            eyeBtn.setAttribute('aria-pressed', showPw ? 'true' : 'false');
+            eyeBtn.setAttribute('aria-label', showPw ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+            if (eyeOn) { eyeOn.style.display = showPw ? 'none' : ''; }
+            if (eyeOff) { eyeOff.style.display = showPw ? '' : 'none'; }
         });
-    });
+    }
 
     /* ---------------- Status loading / error ---------------- */
     function setLoading(on) {
@@ -140,7 +49,7 @@
         btn.setAttribute('aria-busy', on ? 'true' : 'false');
         em.disabled = on;
         pw.disabled = on;
-        eyeBtn.disabled = on;
+        if (eyeBtn) { eyeBtn.disabled = on; }
         if (remember) { remember.disabled = on; }
     }
 
@@ -169,31 +78,24 @@
         return data.message || '';
     }
 
-    function failSequence(msg, data) {
+    function failSequence(msg) {
         setLoading(false);
         var emailBad = !em.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em.value.trim());
         var target = emailBad ? em : pw;
         if (target === pw) { pw.value = ''; }
         showError(msg, target);
 
-        layer.ripple();
-        lockMascot = true;
-        setMascot('error');
-        if (!RM) {
+        if (!RM && formCol) {
             formCol.classList.remove('vd-shake');
             void formCol.offsetWidth;
             formCol.classList.add('vd-shake');
+            setTimeout(function () { formCol.classList.remove('vd-shake'); }, 520);
         }
-        setTimeout(function () {
-            formCol.classList.remove('vd-shake');
-            lockMascot = false;
-            refreshMascot();
-        }, 800);
         target.focus();
         busy = false;
     }
 
-    /* ---------------- Urutan sukses (PRD 7.1) ---------------- */
+    /* ---------------- Transisi sukses: Opsi C Split Door ---------------- */
     function goDashboard(url) {
         if (navigated) { return; }
         navigated = true;
@@ -203,36 +105,37 @@
 
     async function playSuccess(url) {
         var id = ++runId;
-        flooding = true;
-        stage.classList.add('vd-flooding');
-        lockMascot = true;
-        setMascot('happy');
+        transitioning = true;
         skipFn = function () { goDashboard(url); };
 
-        if (RM) {
-            // Gerak dikurangi: tanpa banjir, memudar ~250 ms lalu pindah.
-            document.documentElement.style.transition = 'opacity 250ms ease';
+        if (RM || !doorOverlay) {
+            document.documentElement.style.transition = 'opacity 220ms ease';
             document.documentElement.style.opacity = '0';
-            await sleep(260);
+            await sleep(230);
             if (id !== runId) { return; }
             goDashboard(url);
             return;
         }
 
-        await sleep(400);
-        if (id !== runId) { return; }
-        layer.flood();
+        doorOverlay.classList.add('active');
+        // Pastikan browser membaca state awal sebelum menutup pintu.
+        void doorOverlay.offsetWidth;
+        doorOverlay.classList.add('closed');
 
-        // t = 1400 ms: layar sudah tertutup; ganti di bawah cairan lalu pindah ke dashboard.
-        await sleep(1000);
+        // Tunggu pintu maroon menutup rapat + logo Velo Dash tampil sebentar (~520 ms) lalu pindah.
+        await sleep(520);
         if (id !== runId) { return; }
-        stage.classList.add('vd-leaving');
         goDashboard(url);
     }
 
-    function skipOnInput() { if (skipFn) { skipFn(); } }
+    function skipOnInput() { if (skipFn && transitioning) { skipFn(); } }
     document.addEventListener('pointerdown', skipOnInput, true);
-    document.addEventListener('keydown', function (e) { if (skipFn && flooding) { e.preventDefault(); skipFn(); } }, true);
+    document.addEventListener('keydown', function (e) {
+        if (skipFn && transitioning) {
+            e.preventDefault();
+            skipFn();
+        }
+    }, true);
 
     /* ---------------- Submit ---------------- */
     form.addEventListener('submit', async function (e) {
@@ -243,12 +146,12 @@
 
         var emailVal = em.value.trim();
         if (!emailVal || !pw.value) {
-            failSequence(!emailVal ? 'Email wajib diisi.' : 'Kata sandi wajib diisi.', null);
+            failSequence(!emailVal ? 'Email wajib diisi.' : 'Kata sandi wajib diisi.');
             if (emailVal) { pw.focus(); }
             return;
         }
 
-        var body = new FormData(form); // diambil sebelum field dikunci
+        var body = new FormData(form);
         setLoading(true);
         var t0 = performance.now();
         var ok = false, data = null, msg = '', redirect = '';
@@ -277,8 +180,8 @@
             msg = 'Tidak dapat terhubung ke server. Periksa koneksi Anda lalu coba lagi.';
         }
 
-        // Loading tampil minimal 600 ms supaya tidak berkedip.
-        var wait = 600 - (performance.now() - t0);
+        // Loading tampil minimal 420 ms agar tidak berkedip terlalu cepat.
+        var wait = 420 - (performance.now() - t0);
         if (wait > 0) { await sleep(wait); }
 
         if (ok) {
@@ -286,13 +189,193 @@
             btn.setAttribute('aria-busy', 'false');
             playSuccess(redirect);
         } else {
-            failSequence(msg, data);
+            failSequence(msg);
         }
     });
 
-    // Back/forward cache atau pindah halaman saat animasi: batalkan dengan bersih.
-    window.addEventListener('pagehide', function () { runId++; layer.cancel(); layer.stop(); });
+    window.addEventListener('pagehide', function () { runId++; });
     window.addEventListener('pageshow', function (e) { if (e.persisted) { window.location.reload(); } });
 
-    refreshMascot();
+    /* ---------------- Reveal Split Door pasca Logout ---------------- */
+    function initLogoutReveal() {
+        if (window.__vdLoginFade) {
+            var de = document.documentElement;
+            window.requestAnimationFrame(function () {
+                de.style.transition = 'opacity 240ms ease';
+                de.style.opacity = '1';
+                setTimeout(function () { de.style.transition = ''; de.style.opacity = ''; }, 280);
+            });
+            return;
+        }
+        if (!window.__vdLogoutReveal) { return; }
+
+        var overlay = document.getElementById('vd-login-reveal-overlay');
+        if (!overlay) { return; }
+        window.__vdLoginRevealRunning = true;
+
+        var leftDoor = overlay.querySelector('[data-vd-door="left"]');
+        var rightDoor = overlay.querySelector('[data-vd-door="right"]');
+        var seam = overlay.querySelector('[data-vd-door="seam"]');
+        var crest = overlay.querySelector('[data-vd-door="crest"]');
+        var done = false;
+
+        function finish() {
+            if (done) { return; }
+            done = true;
+            if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); }
+            document.removeEventListener('keydown', finish, true);
+        }
+
+        overlay.addEventListener('pointerdown', finish, { once: true });
+        document.addEventListener('keydown', finish, true);
+
+        setTimeout(function () {
+            if (done) { return; }
+            if (crest) {
+                crest.style.transition = 'opacity 180ms ease, transform 200ms ease';
+                crest.style.opacity = '0';
+                crest.style.transform = 'translate(-50%, -50%) scale(0.92)';
+            }
+            if (seam) {
+                seam.style.transition = 'opacity 160ms ease';
+                seam.style.opacity = '0';
+            }
+            setTimeout(function () {
+                if (done) { return; }
+                var ease = 'transform 600ms cubic-bezier(0.76, 0, 0.24, 1)';
+                if (leftDoor) {
+                    leftDoor.style.transition = ease;
+                    leftDoor.style.transform = 'translateX(-103%)';
+                }
+                if (rightDoor) {
+                    rightDoor.style.transition = ease;
+                    rightDoor.style.transform = 'translateX(103%)';
+                }
+                setTimeout(finish, 640);
+            }, 120);
+        }, 100);
+    }
+
+    /* ---------------- Opsi 3: Center Logo Intro -> Diagonal Dock ---------------- */
+    function initCenterIntro() {
+        if (!window.__vdCenterIntro) { return; }
+
+        var intro = document.getElementById('vd-intro-overlay');
+        if (!intro) {
+            document.documentElement.classList.remove('vd-intro-pending');
+            return;
+        }
+        window.__vdIntroRunning = true;
+
+        var crest = intro.querySelector('[data-vd-intro="crest"]');
+        var done = false;
+
+        function finish() {
+            if (done) { return; }
+            done = true;
+            document.documentElement.classList.remove('vd-intro-pending');
+            document.documentElement.classList.add('vd-intro-reveal');
+            if (intro.parentNode) { intro.parentNode.removeChild(intro); }
+            document.removeEventListener('keydown', finish, true);
+        }
+
+        intro.addEventListener('pointerdown', finish, { once: true });
+        document.addEventListener('keydown', finish, true);
+
+        setTimeout(function () {
+            if (done) { return; }
+            if (crest) {
+                crest.style.opacity = '0';
+                crest.style.transform = 'scale(0.92)';
+            }
+
+            setTimeout(function () {
+                if (done) { return; }
+                var targetClip = window.innerWidth >= 1024
+                    ? 'polygon(0 0, 53% 0, 43.46% 100%, 0 100%)'
+                    : 'polygon(0 0, 100% 0, 100% 24%, 0 28%)';
+
+                intro.style.transition = 'clip-path 620ms cubic-bezier(0.76, 0, 0.24, 1)';
+                intro.style.clipPath = targetClip;
+
+                document.documentElement.classList.remove('vd-intro-pending');
+                document.documentElement.classList.add('vd-intro-reveal');
+
+                setTimeout(function () {
+                    if (done) { return; }
+                    intro.style.transition = 'opacity 260ms ease';
+                    intro.style.opacity = '0';
+                    intro.style.pointerEvents = 'none';
+                    setTimeout(finish, 270);
+                }, 560);
+            }, 130);
+        }, 300);
+    }
+
+    /* ---------------- Opsi B: Precision Ring Cursor (desktop mouse only) ---------------- */
+    function initCursorRing() {
+        var ring = document.getElementById('vdCursorRing');
+        if (!ring || RM) { return; }
+        if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) { return; }
+
+        var tx = -100, ty = -100, rx = -100, ry = -100;
+        var visible = false;
+        var raf = 0;
+
+        function tick() {
+            rx += (tx - rx) * 0.22;
+            ry += (ty - ry) * 0.22;
+            ring.style.transform = 'translate3d(' + rx.toFixed(1) + 'px,' + ry.toFixed(1) + 'px,0)';
+            if (visible) {
+                raf = window.requestAnimationFrame(tick);
+            } else {
+                raf = 0;
+            }
+        }
+
+        function hideRing() {
+            visible = false;
+            ring.classList.remove('visible', 'on-dark', 'on-mod', 'on-field', 'on-btn');
+        }
+
+        document.addEventListener('pointermove', function (e) {
+            if (e.pointerType && e.pointerType !== 'mouse') { hideRing(); return; }
+            if (transitioning || document.getElementById('vd-intro-overlay') || document.getElementById('vd-login-reveal-overlay')) {
+                hideRing();
+                return;
+            }
+            tx = e.clientX;
+            ty = e.clientY;
+            if (!visible) {
+                rx = tx;
+                ry = ty;
+                visible = true;
+                ring.classList.add('visible');
+                if (!raf) { raf = window.requestAnimationFrame(tick); }
+            }
+
+            var target = e.target;
+            if (target && target.closest) {
+                var onLeft = !!target.closest('.vd-left');
+                var onMod = !!target.closest('.vd-mod-card');
+                var onField = !!target.closest('.vd-input-wrap');
+                var onBtn = !!target.closest('.vd-btn');
+                ring.classList.toggle('on-dark', onLeft);
+                ring.classList.toggle('on-mod', onMod);
+                ring.classList.toggle('on-field', onField);
+                ring.classList.toggle('on-btn', onBtn);
+            }
+        }, { passive: true });
+
+        document.addEventListener('pointerleave', hideRing);
+        window.addEventListener('blur', hideRing);
+        window.addEventListener('pagehide', function () {
+            hideRing();
+            if (raf) { window.cancelAnimationFrame(raf); raf = 0; }
+        });
+    }
+
+    initLogoutReveal();
+    initCenterIntro();
+    initCursorRing();
 })();

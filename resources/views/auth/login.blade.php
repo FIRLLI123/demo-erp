@@ -8,22 +8,89 @@
     <title>Login Masuk &bull; Velo Dash</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo_wahana.png') }}">
 
+    <!-- Split Door Reveal pasca Logout ATAU Opsi 3 Center Intro saat awal buka Login -->
+    <script>
+        (function () {
+            try {
+                var rm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                var m = sessionStorage.getItem('vd-logout-reveal');
+                if (m) {
+                    sessionStorage.removeItem('vd-logout-reveal');
+                    if (Date.now() - (parseInt(m, 10) || 0) <= 15000) {
+                        document.documentElement.classList.add('vd-from-logout');
+                        if (rm) {
+                            window.__vdLoginFade = 1;
+                            document.documentElement.style.opacity = '0';
+                            return;
+                        }
+                        window.__vdLogoutReveal = 1;
+                        var o = document.createElement('div');
+                        o.id = 'vd-login-reveal-overlay';
+                        o.setAttribute('aria-hidden', 'true');
+                        o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:hidden;pointer-events:auto';
+                        o.innerHTML =
+                            '<div data-vd-door="left" style="position:absolute;top:0;bottom:0;left:0;width:50.5%;background:linear-gradient(145deg,#9E193E 0%,#7A102D 58%,#4E0A1D 100%);box-shadow:8px 0 32px rgba(0,0,0,.32);will-change:transform"></div>' +
+                            '<div data-vd-door="right" style="position:absolute;top:0;bottom:0;right:0;width:50.5%;background:linear-gradient(215deg,#9E193E 0%,#7A102D 58%,#4E0A1D 100%);box-shadow:-8px 0 32px rgba(0,0,0,.32);will-change:transform"></div>' +
+                            '<div data-vd-door="seam" style="position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:linear-gradient(180deg,transparent,rgba(244,114,146,.65),transparent)"></div>' +
+                            '<div data-vd-door="crest" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:12px;color:#fff;font-family:\'Plus Jakarta Sans\',system-ui,sans-serif">' +
+                                '<div style="width:68px;height:68px;border-radius:18px;background:#fff;padding:9px;box-shadow:0 18px 38px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center">' +
+                                    '<img src="{{ asset('images/logo_wahana.png') }}" alt="" style="width:100%;height:100%;object-fit:contain;display:block">' +
+                                '</div>' +
+                                '<div style="font-size:18px;font-weight:800;letter-spacing:.2px">Velo <span style="color:#F47292">Dash</span></div>' +
+                            '</div>';
+                        document.documentElement.appendChild(o);
+                        setTimeout(function () {
+                            var el = document.getElementById('vd-login-reveal-overlay');
+                            if (el && !window.__vdLoginRevealRunning && el.parentNode) { el.parentNode.removeChild(el); }
+                        }, 5000);
+                        return;
+                    }
+                }
+
+                // Kunjungan normal awal buka Login: Opsi 3 Center Logo Intro -> Diagonal Dock
+                if (!rm) {
+                    window.__vdCenterIntro = 1;
+                    document.documentElement.classList.add('vd-intro-pending');
+                    var intro = document.createElement('div');
+                    intro.id = 'vd-intro-overlay';
+                    intro.setAttribute('aria-hidden', 'true');
+                    intro.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:linear-gradient(145deg,#9E193E 0%,#7A102D 55%,#4E0A1D 100%);clip-path:polygon(0 0,100% 0,100% 100%,0 100%);display:flex;align-items:center;justify-content:center;pointer-events:auto;will-change:clip-path,opacity';
+                    intro.innerHTML =
+                        '<div data-vd-intro="crest" style="display:flex;flex-direction:column;align-items:center;gap:11px;color:#fff;font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;transition:opacity 200ms ease,transform 220ms ease">' +
+                            '<div style="width:72px;height:72px;border-radius:19px;background:#fff;padding:10px;box-shadow:0 20px 44px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center">' +
+                                '<img src="{{ asset('images/logo_wahana.png') }}" alt="" style="width:100%;height:100%;object-fit:contain;display:block">' +
+                            '</div>' +
+                            '<div style="font-size:21px;font-weight:800;letter-spacing:.2px">Velo <span style="color:#F47292">Dash</span></div>' +
+                            '<div style="font-size:11px;font-weight:700;letter-spacing:.9px;opacity:.86">PT. WAHANA PUTRA YUDHA</div>' +
+                        '</div>';
+                    document.documentElement.appendChild(intro);
+                    setTimeout(function () {
+                        var el = document.getElementById('vd-intro-overlay');
+                        if (el && !window.__vdIntroRunning && el.parentNode) {
+                            el.parentNode.removeChild(el);
+                            document.documentElement.classList.remove('vd-intro-pending');
+                        }
+                    }, 4000);
+                }
+            } catch (e) {}
+        })();
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <style>
         :root {
-            /* Token tema Velo Dash (rose & slate yang sudah dipakai di seluruh dashboard) */
-            --vd-red: #E11D48;
-            --vd-red-dark: #BE123C;
-            --vd-red-light: #F43F5E;
-            --vd-black: #0F172A;
-            --vd-black-2: #1E293B;
-            --vd-surface: #F8FAFC;
+            --vd-maroon-1: #9E193E;
+            --vd-maroon-2: #7A102D;
+            --vd-maroon-3: #4E0A1D;
+            --vd-maroon-soft: #F47292;
+            --vd-green: #16A34A;
             --vd-ink: #0F172A;
             --vd-muted: #64748B;
-            --vd-border: #E2E8F0;
+            --vd-border: #DCE3EE;
+            --vd-surface: #F4F6FA;
         }
         * { box-sizing: border-box; }
         html, body { margin: 0; padding: 0; min-height: 100%; }
@@ -38,244 +105,543 @@
         .vd-stage {
             position: relative;
             width: 100%;
-            height: 100vh;
-            height: 100dvh;
-            min-height: 600px;
+            min-height: 100vh;
+            min-height: 100dvh;
             overflow: hidden;
-            background: var(--vd-surface);
+            background:
+                radial-gradient(circle at 92% 16%, rgba(158, 25, 62, 0.055), transparent 36%),
+                radial-gradient(circle at 62% 88%, rgba(148, 163, 184, 0.14), transparent 44%),
+                linear-gradient(135deg, #FFFFFF 0%, #F2F4F9 100%);
         }
-        .vd-stage.vd-kb { min-height: 0; }
 
-        /* Lapisan 1: panel form */
-        .vd-form-panel {
-            position: absolute;
-            z-index: 1;
-            top: 0; bottom: 0; right: 0;
-            left: 54%;
+        /* ============ LEFT MAROON DIAGONAL PANEL ============ */
+        .vd-left {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: 53%;
+            clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%);
+            background:
+                radial-gradient(circle at 80% 10%, rgba(235, 80, 118, 0.36), transparent 46%),
+                linear-gradient(145deg, var(--vd-maroon-1) 0%, var(--vd-maroon-2) 52%, var(--vd-maroon-3) 100%);
+            color: #fff;
+            padding: 52px 76px 40px 56px;
+            overflow: hidden;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .vd-left-brand {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            position: relative;
+            z-index: 2;
+        }
+        .vd-logo-box {
+            width: 58px;
+            height: 58px;
+            border-radius: 15px;
+            background: #fff;
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.24);
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 24px;
-            overflow-y: auto;
-            background: var(--vd-surface);
-            transition: opacity .2s ease;
+            padding: 7px;
+            flex-shrink: 0;
         }
-        .vd-form-col { width: 100%; max-width: 380px; margin: auto 0; }
-
-        /* Lapisan 3-4: cairan */
-        .vd-liquid { position: absolute; inset: 0; z-index: 3; pointer-events: none; contain: paint; }
-
-        /* Lapisan 5: isi panel kiri */
-        .vd-left {
-            position: absolute;
-            z-index: 5;
-            top: 0; left: 0; bottom: 0;
-            width: 42%;
-            pointer-events: none;
+        .vd-logo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        .vd-left-title {
+            font-size: 34px;
+            font-weight: 800;
+            letter-spacing: -0.6px;
+            line-height: 1;
             color: #fff;
-            transition: opacity .35s ease;
         }
-        .vd-stage.vd-leaving .vd-form-panel { opacity: 0; }
-        .vd-stage.vd-leaving .vd-left { opacity: 0; }
-        .vd-stage.vd-flooding .vd-form-panel { pointer-events: none; }
+        .vd-left-title span {
+            color: var(--vd-maroon-soft);
+        }
+        .vd-left-sub {
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+            color: rgba(255, 255, 255, 0.86);
+            margin-top: 6px;
+        }
 
-        .vd-brand-pill {
-            position: absolute;
-            left: 36px; top: 34px;
-            display: inline-flex; align-items: center; gap: 9px;
-            background: #fff;
+        .vd-left-divider {
+            width: 72px;
+            height: 2px;
+            margin: 22px 0 24px;
+            position: relative;
+            z-index: 2;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.08));
+        }
+
+        .vd-left-headline {
+            margin: 0;
+            font-size: clamp(22px, 2.2vw, 30px);
+            line-height: 1.28;
+            font-weight: 800;
+            max-width: 410px;
+            position: relative;
+            z-index: 2;
+            letter-spacing: -0.3px;
+        }
+
+        .vd-mod-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 26px;
+            position: relative;
+            z-index: 2;
+            max-width: 390px;
+        }
+        .vd-mod-card {
+            width: 84px;
+            padding: 13px 6px;
             border-radius: 14px;
-            padding: 6px 14px 6px 6px;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, .25);
+            background: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            text-align: center;
+            transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background 200ms ease, border-color 200ms ease, box-shadow 220ms ease;
+            cursor: default;
         }
-        .vd-brand-pill img { width: 32px; height: 32px; object-fit: contain; border-radius: 9px; display: block; }
-        .vd-brand-pill span { font-size: 15px; font-weight: 800; color: var(--vd-ink); letter-spacing: .2px; }
-        .vd-brand-pill b { color: var(--vd-red); font-weight: 800; }
+        .vd-mod-card:hover {
+            background: rgba(255, 255, 255, 0.20);
+            border-color: rgba(255, 255, 255, 0.48);
+            transform: translateY(-3px);
+            box-shadow: 0 10px 22px rgba(0, 0, 0, 0.22);
+        }
+        .vd-mod-card svg {
+            width: 22px;
+            height: 22px;
+            stroke: #fff;
+            fill: none;
+            stroke-width: 1.85;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        .vd-mod-card span {
+            display: block;
+            margin-top: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.94);
+        }
 
-        .vd-tagline {
+        .vd-warehouse-art {
             position: absolute;
-            left: 36px; right: 36px; bottom: 46px;
-        }
-        .vd-tagline h2 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 800; color: #fff; }
-        .vd-tagline p { margin: 8px 0 0; font-size: 13px; color: rgba(255, 255, 255, .65); line-height: 1.5; }
-
-        /* ============ MASKOT ============ */
-        .vd-mascot-wrap {
-            position: absolute;
-            left: 50%; top: 46%;
-            width: 240px;
-            transform: translate(-50%, -50%);
-        }
-        .vd-mascot { position: relative; width: 100%; }
-        .vd-mascot::after {
-            content: "";
-            position: absolute;
-            left: 14%; right: 14%; bottom: -10px; height: 22px;
-            background: radial-gradient(ellipse at center, rgba(244, 63, 94, .45), transparent 70%);
-            filter: blur(4px);
-            z-index: -1;
-        }
-        .vd-mascot-svg { display: block; width: 100%; height: auto; overflow: visible; transform-origin: 50% 100%; }
-        .vd-mascot[data-state="idle"] .vd-mascot-svg,
-        .vd-mascot[data-state="watching"] .vd-mascot-svg,
-        .vd-mascot[data-state="hiding"] .vd-mascot-svg,
-        .vd-mascot[data-state="peek"] .vd-mascot-svg { animation: vdBreathe 2.4s ease-in-out infinite; }
-        .vd-mascot[data-state="error"] .vd-mascot-svg { animation: vdSquashShake .6s ease-in-out both; }
-        .vd-mascot[data-state="happy"] .vd-mascot-svg { animation: vdJump .7s ease-in-out infinite; }
-
-        @keyframes vdBreathe {
-            0%, 100% { transform: scale(1, 1); }
-            25% { transform: scale(1.07, .92); }
-            50% { transform: scale(.95, 1.07); }
-            75% { transform: scale(1.04, .96); }
-        }
-        @keyframes vdSquashShake {
-            0% { transform: scale(1, 1); }
-            15% { transform: scale(1.18, .78) translateX(0); }
-            35% { transform: scale(1.18, .78) translateX(-6px); }
-            55% { transform: scale(1.1, .86) translateX(6px); }
-            75% { transform: scale(1.04, .95) translateX(-3px); }
-            100% { transform: scale(1, 1) translateX(0); }
-        }
-        @keyframes vdJump {
-            0% { transform: translateY(0) scale(1.14, .82); }
-            50% { transform: translateY(-34px) scale(.9, 1.14); }
-            100% { transform: translateY(0) scale(1.14, .82); }
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: 100%;
+            height: 240px;
+            pointer-events: none;
+            z-index: 1;
         }
 
-        .m-face { transition: transform .2s ease; transform: translate(calc(var(--ex, 0) * .25px), calc(var(--ey, 0) * .25px)); }
-        .m-eyes { transition: transform .2s ease; transform: translate(calc(var(--ex, 0) * 1px), calc(var(--ey, 0) * 1px)); }
-        .m-eye-open { transform-box: fill-box; transform-origin: center; animation: vdBlink 4.2s infinite; }
-        @keyframes vdBlink { 0%, 94%, 100% { transform: scaleY(1); } 96.5% { transform: scaleY(.1); } }
-        .m-hand { transition: transform .45s cubic-bezier(.3, 1.5, .5, 1); transform-box: fill-box; transform-origin: center; }
-        .vd-mascot[data-state="idle"] .m-hand-l, .vd-mascot[data-state="watching"] .m-hand-l { animation: vdHand 2.4s ease-in-out infinite; }
-        .vd-mascot[data-state="idle"] .m-hand-r, .vd-mascot[data-state="watching"] .m-hand-r { animation: vdHand 2.4s ease-in-out .4s infinite; }
-        @keyframes vdHand { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3px) scale(1.06); } }
-        .vd-mascot[data-state="hiding"] .m-hand-l { transform: translate(24px, -54px); }
-        .vd-mascot[data-state="hiding"] .m-hand-r { transform: translate(-24px, -54px); }
-
-        .m-eye-x, .m-eye-happy, .m-mouth-open, .m-mouth-sad { display: none; }
-        .vd-mascot[data-state="error"] .m-eye-open,
-        .vd-mascot[data-state="happy"] .m-eye-open { display: none; }
-        .vd-mascot[data-state="error"] .m-eye-x { display: inline; }
-        .vd-mascot[data-state="happy"] .m-eye-happy { display: inline; }
-        .vd-mascot[data-state="error"] .m-mouth-smile,
-        .vd-mascot[data-state="happy"] .m-mouth-smile { display: none; }
-        .vd-mascot[data-state="error"] .m-mouth-sad { display: inline; }
-        .vd-mascot[data-state="happy"] .m-mouth-open { display: inline; }
-
-        /* Objek ritel melayang & gelembung */
-        .vd-obj { position: absolute; animation: vdFloat 5s ease-in-out infinite alternate; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .35)); }
-        .vd-obj-coin { left: 12%; top: 20%; width: 46px; animation-delay: 0s; }
-        .vd-obj-box { right: 12%; top: 26%; width: 50px; animation-delay: -1.7s; }
-        .vd-obj-receipt { left: 18%; top: 66%; width: 44px; animation-delay: -3.1s; }
-        @keyframes vdFloat {
-            0% { transform: translateY(0) rotate(-4deg); }
-            100% { transform: translateY(-10px) rotate(4deg); }
-        }
-        .vd-bub {
-            position: absolute; bottom: 70px; border-radius: 50%;
-            background: radial-gradient(circle at 30% 30%, rgba(244, 63, 94, .55), rgba(225, 29, 72, .08));
-            opacity: 0;
-            animation: vdRise 9s linear infinite;
-        }
-        @keyframes vdRise {
-            0% { transform: translateY(0) scale(.6); opacity: 0; }
-            15% { opacity: .9; }
-            85% { opacity: .9; }
-            100% { transform: translateY(-260px) scale(1.1); opacity: 0; }
+        /* ============ RIGHT FLOATING CARD PANEL ============ */
+        .vd-right {
+            position: relative;
+            z-index: 3;
+            margin-left: 48%;
+            width: 52%;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px 28px;
         }
 
-        /* ============ FORM ============ */
-        .vd-head { display: flex; align-items: center; gap: 14px; margin: 0 0 26px; }
-        .vd-logo { flex: 0 0 auto; display: block; width: 52px; height: 52px; object-fit: contain; }
-        .vd-title { margin: 0; font-size: 27px; line-height: 1.15; font-weight: 800; letter-spacing: -.3px; color: var(--vd-ink); }
+        .vd-card {
+            width: 100%;
+            max-width: 428px;
+            background: #fff;
+            border-radius: 24px;
+            padding: 36px 36px 28px;
+            box-shadow:
+                0 24px 54px rgba(15, 23, 42, 0.085),
+                0 0 0 1px rgba(226, 232, 240, 0.85);
+            text-align: center;
+        }
+
+        .vd-card-logo {
+            width: 58px;
+            height: 58px;
+            margin: 0 auto 10px;
+            border-radius: 15px;
+            border: 1.5px solid #F1D5DC;
+            background: #FFF9FA;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 7px;
+        }
+        .vd-card-logo img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        .vd-card-co {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.45px;
+            color: var(--vd-ink);
+        }
+        .vd-card-co .g {
+            color: var(--vd-green);
+        }
+        .vd-card-title {
+            margin: 12px 0 6px;
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -0.35px;
+            color: var(--vd-ink);
+            line-height: 1.2;
+        }
+        .vd-card-title span {
+            color: var(--vd-maroon-1);
+        }
+        .vd-card-sub {
+            margin: 0 0 24px;
+            font-size: 13px;
+            color: var(--vd-muted);
+            line-height: 1.5;
+        }
 
         .vd-notice {
-            display: flex; align-items: center; gap: 8px;
-            margin: 0 0 14px; padding: 10px 12px; border-radius: 12px;
-            background: #fff; border: 1.5px solid var(--vd-border);
-            font-size: 12.5px; color: var(--vd-ink);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 16px;
+            padding: 10px 13px;
+            border-radius: 12px;
+            background: #F0FDF4;
+            border: 1px solid #BBF7D0;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #166534;
+            text-align: left;
         }
-        .vd-field { margin-bottom: 14px; }
-        .vd-field label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--vd-ink); }
-        .vd-input-wrap { position: relative; }
+
+        .vd-field {
+            text-align: left;
+            margin-bottom: 14px;
+        }
+        .vd-field label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+            transition: color 180ms ease;
+        }
+        .vd-field:hover label,
+        .vd-field:focus-within label {
+            color: var(--vd-maroon-1);
+        }
+        .vd-input-wrap {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .vd-input-wrap::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 8px;
+            bottom: 8px;
+            width: 3.5px;
+            border-radius: 0 4px 4px 0;
+            background: linear-gradient(180deg, var(--vd-maroon-1), var(--vd-maroon-soft));
+            transform: scaleY(0);
+            transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+            z-index: 3;
+            pointer-events: none;
+        }
+        .vd-input-wrap:hover::before,
+        .vd-input-wrap:focus-within::before {
+            transform: scaleY(1);
+        }
         .vd-input-wrap .vd-ic {
-            position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; margin-top: -9px;
-            color: var(--vd-muted); transition: color .2s ease; pointer-events: none;
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            width: 17px;
+            height: 17px;
+            margin-top: -8.5px;
+            color: var(--vd-maroon-1);
+            opacity: 0.72;
+            pointer-events: none;
+            z-index: 2;
+            transition: opacity .2s ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
         }
-        .vd-input-wrap:focus-within .vd-ic { color: var(--vd-red); }
+        .vd-input-wrap:hover .vd-ic,
+        .vd-input-wrap:focus-within .vd-ic {
+            opacity: 1;
+            transform: translateX(2px);
+        }
         .vd-input {
-            width: 100%; height: 50px;
-            padding: 0 14px 0 44px;
+            width: 100%;
+            height: 48px;
+            padding: 0 14px 0 42px;
             background: #fff;
             border: 1.5px solid var(--vd-border);
-            border-radius: 13px;
-            font: inherit; font-size: 14px; font-weight: 500; color: var(--vd-ink);
-            transition: border-color .2s ease, box-shadow .2s ease;
+            border-radius: 12px;
+            font: inherit;
+            font-size: 13.5px;
+            font-weight: 500;
+            color: var(--vd-ink);
             outline: none;
+            transition: border-color .22s ease, box-shadow .22s ease, background-color .22s ease;
         }
-        .vd-input.has-eye { padding-right: 48px; }
-        .vd-input::placeholder { color: var(--vd-muted); opacity: 1; }
-        .vd-input:focus { border-color: var(--vd-red); box-shadow: 0 0 0 4px rgba(225, 29, 72, .12); }
-        .vd-input[aria-invalid="true"] { border-color: var(--vd-red); }
-        .vd-input:disabled { opacity: .65; cursor: not-allowed; }
+        .vd-input-wrap:hover .vd-input:not(:disabled) {
+            border-color: rgba(158, 25, 62, 0.50);
+            background-color: #FFF9FA;
+            box-shadow: 0 4px 14px rgba(158, 25, 62, 0.08);
+        }
+        .vd-input.has-eye {
+            padding-right: 46px;
+        }
+        .vd-input::placeholder {
+            color: #94A3B8;
+            opacity: 1;
+        }
+        .vd-input:focus {
+            border-color: var(--vd-maroon-1);
+            box-shadow: 0 0 0 4px rgba(158, 25, 62, 0.11);
+        }
+        .vd-input[aria-invalid="true"] {
+            border-color: #DC2626;
+        }
+        .vd-input:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
         .vd-eye {
-            position: absolute; right: 6px; top: 50%; width: 38px; height: 38px; margin-top: -19px;
-            display: inline-flex; align-items: center; justify-content: center;
-            background: transparent; border: 0; border-radius: 10px; color: var(--vd-muted); cursor: pointer;
+            position: absolute;
+            right: 5px;
+            top: 50%;
+            width: 38px;
+            height: 38px;
+            margin-top: -19px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            border: 0;
+            border-radius: 10px;
+            color: var(--vd-muted);
+            cursor: pointer;
         }
         .vd-eye:hover { color: var(--vd-ink); }
-        .vd-eye:focus-visible, .vd-check input:focus-visible, .vd-btn:focus-visible {
-            outline: 3px solid var(--vd-red); outline-offset: 2px;
+        .vd-eye:focus-visible,
+        .vd-check input:focus-visible,
+        .vd-btn:focus-visible {
+            outline: 3px solid var(--vd-maroon-1);
+            outline-offset: 2px;
         }
         .vd-eye svg { width: 18px; height: 18px; }
 
-        .vd-row { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 6px; }
-        .vd-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12.5px; color: var(--vd-muted); user-select: none; }
+        .vd-row {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            margin: 4px 0 6px;
+        }
+        .vd-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #475569;
+            user-select: none;
+        }
         .vd-check input {
-            appearance: none; -webkit-appearance: none;
-            width: 18px; height: 18px; margin: 0;
-            border: 1.5px solid var(--vd-border); border-radius: 6px; background: #fff; cursor: pointer;
-            display: inline-grid; place-content: center; transition: background .15s ease, border-color .15s ease;
+            appearance: none;
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            margin: 0;
+            border: 1.5px solid #CBD5E1;
+            border-radius: 6px;
+            background: #fff;
+            cursor: pointer;
+            display: inline-grid;
+            place-content: center;
+            transition: background .15s ease, border-color .15s ease;
         }
         .vd-check input::after {
-            content: ""; width: 9px; height: 5px;
-            border-left: 2px solid #fff; border-bottom: 2px solid #fff;
-            transform: rotate(-45deg) scale(0); margin-top: -2px; transition: transform .12s ease;
+            content: "";
+            width: 9px;
+            height: 5px;
+            border-left: 2px solid #fff;
+            border-bottom: 2px solid #fff;
+            transform: rotate(-45deg) scale(0);
+            margin-top: -2px;
+            transition: transform .12s ease;
         }
-        .vd-check input:checked { background: var(--vd-red); border-color: var(--vd-red); }
-        .vd-check input:checked::after { transform: rotate(-45deg) scale(1); }
+        .vd-check input:checked {
+            background: var(--vd-maroon-1);
+            border-color: var(--vd-maroon-1);
+        }
+        .vd-check input:checked::after {
+            transform: rotate(-45deg) scale(1);
+        }
 
         .vd-error {
-            min-height: 20px; margin: 4px 0 10px;
-            font-size: 12.5px; font-weight: 500; line-height: 1.4; color: var(--vd-red);
+            min-height: 18px;
+            margin: 4px 0 12px;
+            font-size: 12.5px;
+            font-weight: 600;
+            line-height: 1.4;
+            color: #DC2626;
+            text-align: left;
         }
         .vd-error.show { animation: vdFadeIn .15s ease both; }
         @keyframes vdFadeIn { from { opacity: 0; } to { opacity: 1; } }
 
         .vd-btn {
-            width: 100%; height: 52px;
-            border: 0; border-radius: 14px;
-            background: linear-gradient(135deg, var(--vd-red), var(--vd-red-dark));
-            color: #fff; font: inherit; font-size: 15px; font-weight: 600;
-            box-shadow: 0 10px 20px rgba(225, 29, 72, .32);
+            position: relative;
+            overflow: hidden;
+            width: 100%;
+            height: 50px;
+            border: 0;
+            border-radius: 13px;
+            background: linear-gradient(135deg, var(--vd-maroon-1) 0%, var(--vd-maroon-3) 100%);
+            color: #fff;
+            font: inherit;
+            font-size: 14.5px;
+            font-weight: 700;
+            box-shadow: 0 12px 24px rgba(158, 25, 62, 0.30);
             cursor: pointer;
-            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-            transition: transform .12s ease, box-shadow .2s ease, opacity .2s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: transform .16s ease, filter .18s ease, box-shadow .22s ease;
+        }
+        .vd-btn::after {
+            content: "";
+            position: absolute;
+            top: -20%;
+            left: -60%;
+            width: 45%;
+            height: 140%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
+            transform: skewX(-24deg);
+            transition: left 550ms cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+        }
+        .vd-btn:hover:not(:disabled) {
+            transform: translateY(-1.5px);
+            filter: brightness(1.06);
+            box-shadow: 0 14px 28px rgba(158, 25, 62, 0.40);
+        }
+        .vd-btn:hover:not(:disabled)::after {
+            left: 130%;
         }
         .vd-btn:active:not(:disabled) { transform: scale(.985); }
-        .vd-btn:disabled { cursor: not-allowed; }
+        .vd-btn:disabled { cursor: not-allowed; opacity: .9; }
+
+        /* ============ OPSI B: PRECISION RING CURSOR ============ */
+        .vd-cursor-ring {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 28px;
+            height: 28px;
+            margin-left: -14px;
+            margin-top: -14px;
+            border-radius: 50%;
+            border: 1.5px solid rgba(158, 25, 62, 0.55);
+            background: rgba(158, 25, 62, 0.06);
+            pointer-events: none;
+            z-index: 9990;
+            opacity: 0;
+            transition:
+                width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                margin 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 200ms ease,
+                background-color 200ms ease,
+                opacity 200ms ease;
+            will-change: transform;
+        }
+        .vd-cursor-ring.visible { opacity: 1; }
+        .vd-cursor-ring.on-dark {
+            border-color: rgba(255, 255, 255, 0.65);
+            background: rgba(255, 255, 255, 0.08);
+        }
+        .vd-cursor-ring.on-mod {
+            width: 38px;
+            height: 38px;
+            margin-left: -19px;
+            margin-top: -19px;
+            border-color: rgba(255, 255, 255, 0.85);
+            background: rgba(255, 255, 255, 0.14);
+        }
+        .vd-cursor-ring.on-field {
+            width: 40px;
+            height: 40px;
+            margin-left: -20px;
+            margin-top: -20px;
+            border-color: rgba(158, 25, 62, 0.78);
+            background: rgba(158, 25, 62, 0.09);
+        }
+        .vd-cursor-ring.on-btn {
+            width: 46px;
+            height: 46px;
+            margin-left: -23px;
+            margin-top: -23px;
+            border-color: rgba(244, 114, 146, 0.92);
+            background: rgba(255, 255, 255, 0.14);
+        }
+        @media (hover: none), (pointer: coarse) {
+            .vd-cursor-ring { display: none !important; }
+        }
+
         .vd-dots { display: none; align-items: center; gap: 6px; }
-        .vd-dots i { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: vdDot .9s ease-in-out infinite; }
+        .vd-dots i {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #fff;
+            animation: vdDot .9s ease-in-out infinite;
+        }
         .vd-dots i:nth-child(2) { animation-delay: .15s; }
         .vd-dots i:nth-child(3) { animation-delay: .3s; }
-        @keyframes vdDot { 0%, 100% { transform: scale(.55); opacity: .7; } 50% { transform: scale(1); opacity: 1; } }
+        @keyframes vdDot {
+            0%, 100% { transform: scale(.55); opacity: .7; }
+            50% { transform: scale(1); opacity: 1; }
+        }
         .vd-btn.loading .vd-btn-label { display: none; }
         .vd-btn.loading .vd-dots { display: inline-flex; }
 
-        .vd-foot { margin: 16px 0 0; text-align: center; font-size: 11.5px; color: var(--vd-muted); }
-        .vd-form-col.vd-shake { animation: vdShakeX .5s ease both; }
+        .vd-foot {
+            margin: 20px 0 0;
+            text-align: center;
+            font-size: 11px;
+            color: #94A3B8;
+        }
+
+        .vd-card.vd-shake { animation: vdShakeX .48s ease both; }
         @keyframes vdShakeX {
             0%, 100% { transform: translateX(0); }
             20% { transform: translateX(-6px); }
@@ -284,57 +650,218 @@
             88% { transform: translateX(3px); }
         }
 
-        /* ============ TABLET ============ */
+        /* ============ OPSI C: SPLIT DOOR OVERLAY ============ */
+        .vd-door-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        .vd-door-overlay.active {
+            pointer-events: auto;
+        }
+        .vd-door-half {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 50.5%;
+            will-change: transform;
+            transition: transform 420ms cubic-bezier(0.76, 0, 0.24, 1);
+        }
+        .vd-door-left {
+            left: 0;
+            background: linear-gradient(145deg, #9E193E 0%, #7A102D 58%, #4E0A1D 100%);
+            transform: translateX(-102%);
+            box-shadow: 8px 0 32px rgba(0, 0, 0, 0.32);
+        }
+        .vd-door-right {
+            right: 0;
+            background: linear-gradient(215deg, #9E193E 0%, #7A102D 58%, #4E0A1D 100%);
+            transform: translateX(102%);
+            box-shadow: -8px 0 32px rgba(0, 0, 0, 0.32);
+        }
+        .vd-door-overlay.closed .vd-door-left,
+        .vd-door-overlay.closed .vd-door-right {
+            transform: translateX(0);
+        }
+        .vd-door-seam {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            width: 2px;
+            margin-left: -1px;
+            background: linear-gradient(180deg, transparent, rgba(244, 114, 146, 0.65), transparent);
+            opacity: 0;
+            transition: opacity 220ms ease;
+        }
+        .vd-door-overlay.closed .vd-door-seam {
+            opacity: 1;
+        }
+        .vd-door-crest {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.88);
+            opacity: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            color: #fff;
+            transition: opacity 240ms ease 140ms, transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 140ms;
+        }
+        .vd-door-overlay.closed .vd-door-crest {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        .vd-door-crest-logo {
+            width: 68px;
+            height: 68px;
+            border-radius: 18px;
+            background: #fff;
+            padding: 9px;
+            box-shadow: 0 18px 38px rgba(0, 0, 0, 0.35);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .vd-door-crest-logo img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        .vd-door-crest-title {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+        }
+        .vd-door-crest-title span { color: var(--vd-maroon-soft); }
+
+        /* ============ TABLET & MOBILE ============ */
         @media (max-width: 1023px) {
-            .vd-form-panel { left: 48%; }
-            .vd-form-col { max-width: 340px; }
-            .vd-left { width: 38%; }
-            .vd-mascot-wrap { width: 200px; }
-            .vd-brand-pill { left: 24px; top: 26px; }
-            .vd-tagline { left: 24px; right: 24px; bottom: 36px; }
-            .vd-tagline h2 { font-size: 18px; }
-            .vd-tagline p { font-size: 12px; }
-            .vd-obj-coin { left: 8%; }
-            .vd-obj-box { right: 8%; }
+            .vd-left {
+                position: relative;
+                width: 100%;
+                height: auto;
+                clip-path: polygon(0 0, 100% 0, 100% 88%, 0 100%);
+                padding: 28px 24px 44px;
+            }
+            .vd-left-title { font-size: 26px; }
+            .vd-left-divider { margin: 14px 0 14px; }
+            .vd-left-headline { font-size: 18px; max-width: 100%; }
+            .vd-mod-grid { display: none; }
+            .vd-warehouse-art { height: 120px; opacity: 0.55; }
+            .vd-right {
+                margin-left: 0;
+                width: 100%;
+                min-height: auto;
+                padding: 12px 20px 36px;
+                margin-top: -18px;
+            }
+            .vd-card { padding: 28px 24px 24px; }
         }
 
-        /* ============ MOBILE (sumbu cairan diputar) ============ */
-        @media (max-width: 767px) {
-            .vd-form-panel { left: 0; top: 36%; align-items: flex-start; padding: 22px 20px 28px; }
-            .vd-form-col { max-width: 420px; margin: 0 auto; }
-            .vd-head { gap: 12px; margin-bottom: 18px; }
-            .vd-logo { width: 44px; height: 44px; }
-            .vd-title { font-size: 22px; }
-            .vd-left { width: 100%; height: 34%; min-height: 220px; bottom: auto; }
-            .vd-mascot-wrap { width: 120px; top: 58%; }
-            .vd-brand-pill { left: 16px; top: 14px; padding: 4px 12px 4px 4px; }
-            .vd-brand-pill img { width: 26px; height: 26px; }
-            .vd-brand-pill span { font-size: 13px; }
-            .vd-tagline, .vd-obj, .vd-bub { display: none; }
-            .vd-stage.vd-kb .vd-left { height: 22%; min-height: 120px; }
-            .vd-stage.vd-kb .vd-form-panel { top: 24%; }
-            .vd-stage.vd-kb .vd-mascot-wrap { width: 80px; top: 60%; }
-            .vd-stage.vd-kb .vd-brand-pill { display: none; }
+        @media (max-width: 480px) {
+            .vd-left-headline { display: none; }
+            .vd-left-divider { display: none; }
+            .vd-left { padding: 22px 20px 34px; }
+            .vd-card-title { font-size: 21px; }
         }
 
-        /* ============ GERAK DIKURANGI ============ */
+        /* ============ OPSI 3: CENTER LOGO INTRO -> DIAGONAL DOCK ============ */
+        html.vd-intro-pending .vd-card {
+            opacity: 0;
+            filter: blur(10px);
+            transform: translateY(20px) scale(0.95);
+        }
+        @keyframes vdCardBlurIn {
+            0%   { opacity: 0; filter: blur(10px); transform: translateY(20px) scale(0.95); }
+            100% { opacity: 1; filter: blur(0);    transform: translateY(0) scale(1); }
+        }
+        html.vd-intro-reveal .vd-card {
+            animation: vdCardBlurIn 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        /* ============ REDUCED MOTION ============ */
         @media (prefers-reduced-motion: reduce) {
-            .vd-mascot-svg, .m-eye-open, .m-hand, .vd-obj, .vd-bub, .vd-form-col { animation: none !important; }
-            .m-face, .m-eyes, .m-hand, .vd-form-panel, .vd-left { transition: none !important; }
-            .vd-bub { display: none; }
+            .vd-card.vd-shake, .vd-dots i, .vd-card { animation: none !important; }
+            .vd-door-half, .vd-door-crest, .vd-door-seam { transition: none !important; }
         }
     </style>
 </head>
 <body>
 <main class="vd-stage" id="vdStage">
 
-    <!-- Lapisan 1: Panel form -->
-    <section class="vd-form-panel" id="vdFormPanel">
-        <div class="vd-form-col" id="vdFormCol">
-            <div class="vd-head">
-                <img class="vd-logo" src="{{ asset('images/logo_wahana.png') }}" alt="Velo Dash">
-                <h1 class="vd-title">Selamat datang kembali</h1>
+    <!-- Panel Kiri Maroon Diagonal -->
+    <aside class="vd-left" aria-hidden="true">
+        <div class="vd-left-brand">
+            <div class="vd-logo-box">
+                <img src="{{ asset('images/logo_wahana.png') }}" alt="">
             </div>
+            <div>
+                <div class="vd-left-title">Velo <span>Dash</span></div>
+                <div class="vd-left-sub">PT. WAHANA PUTRA YUDHA</div>
+            </div>
+        </div>
+
+        <div class="vd-left-divider"></div>
+        <h2 class="vd-left-headline">Integrated Sales &amp; Distribution Management System</h2>
+
+        <div class="vd-mod-grid">
+            <div class="vd-mod-card">
+                <svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
+                <span>Penjualan</span>
+            </div>
+            <div class="vd-mod-card">
+                <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                <span>Persediaan</span>
+            </div>
+            <div class="vd-mod-card">
+                <svg viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                <span>Distribusi</span>
+            </div>
+            <div class="vd-mod-card">
+                <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                <span>Laporan</span>
+            </div>
+        </div>
+
+        <!-- Ilustrasi Gudang & Truk Distribusi -->
+        <svg class="vd-warehouse-art" viewBox="0 0 580 220" preserveAspectRatio="none">
+            <defs>
+                <linearGradient id="vdWhGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+                    <stop offset="1" stop-color="#4E0A1D" stop-opacity="0.04"/>
+                </linearGradient>
+            </defs>
+            <polygon points="0,80 180,35 390,95 390,190 0,190" fill="url(#vdWhGrad)"/>
+            <rect x="42" y="105" width="76" height="65" rx="4" fill="#ffffff" opacity="0.10"/>
+            <rect x="134" y="105" width="76" height="65" rx="4" fill="#ffffff" opacity="0.08"/>
+            <g transform="translate(155, 118)" opacity="0.88">
+                <rect x="0" y="0" width="94" height="50" rx="5" fill="#FCE7EE"/>
+                <path d="M96 14h24l10 15v21H96z" fill="#F8D2DF"/>
+                <rect x="102" y="19" width="16" height="11" rx="2" fill="#7A102D" opacity="0.6"/>
+                <circle cx="24" cy="52" r="9" fill="#3B0816"/><circle cx="24" cy="52" r="4" fill="#E2E8F0"/>
+                <circle cx="112" cy="52" r="9" fill="#3B0816"/><circle cx="112" cy="52" r="4" fill="#E2E8F0"/>
+                <text x="47" y="32" text-anchor="middle" font-size="14" font-weight="900" fill="#9E193E" font-family="Plus Jakarta Sans, sans-serif">W</text>
+            </g>
+            <path d="M0,175 Q160,210 340,165 T580,145 L580,220 L0,220 Z" fill="#ffffff" opacity="0.86"/>
+            <path d="M0,192 Q180,222 360,175 T580,158 L580,220 L0,220 Z" fill="#9E193E"/>
+        </svg>
+    </aside>
+
+    <!-- Panel Kanan: Floating Login Card -->
+    <section class="vd-right">
+        <div class="vd-card" id="vdFormCol">
+            <div class="vd-card-logo">
+                <img src="{{ asset('images/logo_wahana.png') }}" alt="Velo Dash">
+            </div>
+            <div class="vd-card-co"><span class="g">PT. WAHANA</span> PUTRA YUDHA</div>
+            <h1 class="vd-card-title">Selamat Datang di <span>VeloDash</span></h1>
+            <p class="vd-card-sub">Silakan masuk untuk mengakses sistem<br>Sales &amp; Distribution.</p>
 
             @if(session('success'))
                 <div class="vd-notice" role="status">
@@ -352,7 +879,7 @@
                         <svg class="vd-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
                         <input class="vd-input" id="vdEmail" type="email" name="email"
                                value="{{ old('email', '') }}"
-                               placeholder="nama@distripos.com"
+                               placeholder="nama@wahanaputrayudha.co.id"
                                autocomplete="username" autofocus required
                                aria-describedby="vdError"
                                @if(isset($errors) && $errors->any()) aria-invalid="true" @endif>
@@ -389,74 +916,27 @@
                 </button>
             </form>
 
-            <p class="vd-foot">&copy; {{ date('Y') }} Velo Dash &bull; PT. Wahana Putra Yudha</p>
+            <p class="vd-foot">&copy; {{ date('Y') }} VeloDash &bull; PT. Wahana Putra Yudha. All rights reserved.</p>
         </div>
     </section>
 
-    <!-- Lapisan 3-4: Cairan merah (belakang) & hitam (depan) digambar oleh velo-liquid.js -->
-    <div class="vd-liquid" id="vdLiquid" aria-hidden="true"></div>
+    <!-- Precision Ring Cursor (Opsi B, desktop mouse only) -->
+    <div class="vd-cursor-ring" id="vdCursorRing" aria-hidden="true"></div>
 
-    <!-- Lapisan 5: Isi panel kiri (dekoratif) -->
-    <div class="vd-left" id="vdLeft" aria-hidden="true">
-        <div class="vd-brand-pill">
-            <img src="{{ asset('images/logo_wahana.png') }}" alt="">
-            <span>Velo <b>Dash</b></span>
-        </div>
-
-        <span class="vd-bub" style="left:14%; width:22px; height:22px; animation-delay:0s"></span>
-        <span class="vd-bub" style="left:62%; width:16px; height:16px; animation-delay:-2.6s"></span>
-        <span class="vd-bub" style="left:38%; width:46px; height:46px; animation-delay:-5.1s"></span>
-        <span class="vd-bub" style="left:80%; width:28px; height:28px; animation-delay:-7.2s"></span>
-
-        <svg class="vd-obj vd-obj-coin" viewBox="0 0 46 46"><circle cx="23" cy="23" r="21" fill="#FBD38D" stroke="#E0A33A" stroke-width="2"/><circle cx="23" cy="23" r="15.5" fill="none" stroke="#E0A33A" stroke-width="1.4" stroke-dasharray="2 3"/><text x="23" y="28" text-anchor="middle" font-size="14" font-weight="800" fill="#8A5A00" font-family="Plus Jakarta Sans, sans-serif">Rp</text></svg>
-        <svg class="vd-obj vd-obj-box" viewBox="0 0 50 52"><polygon points="25,4 46,15 25,26 4,15" fill="#FFE3E8"/><polygon points="4,15 25,26 25,48 4,37" fill="#FB7185"/><polygon points="46,15 25,26 25,48 46,37" fill="#E11D48"/><polygon points="14,10 35,21 35,26 29,23 29,17 8,7" fill="#fff" opacity=".35"/></svg>
-        <svg class="vd-obj vd-obj-receipt" viewBox="0 0 44 52"><path d="M4 2h36v46l-4.5-3-4.5 3-4.5-3-4.5 3-4.5-3-4.5 3-4.5-3-4.5 3z" fill="#fff"/><rect x="10" y="10" width="24" height="3" rx="1.5" fill="#CBD5E1"/><rect x="10" y="17" width="18" height="3" rx="1.5" fill="#CBD5E1"/><rect x="10" y="24" width="21" height="3" rx="1.5" fill="#CBD5E1"/><rect x="10" y="33" width="24" height="4" rx="2" fill="#E11D48"/></svg>
-
-        <div class="vd-mascot-wrap">
-            <div class="vd-mascot" id="vdMascot" data-state="idle">
-                <svg class="vd-mascot-svg" viewBox="0 0 200 170" xmlns="http://www.w3.org/2000/svg">
-                    <defs>
-                        <linearGradient id="vdSlimeBody" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0" stop-color="#FFF7E4"/>
-                            <stop offset="1" stop-color="#F3D9A6"/>
-                        </linearGradient>
-                    </defs>
-                    <ellipse cx="54" cy="40" rx="15" ry="19" transform="rotate(-18 54 40)" fill="#F8E7C0" stroke="#D9B97E" stroke-width="3"/>
-                    <ellipse cx="146" cy="40" rx="15" ry="19" transform="rotate(18 146 40)" fill="#F8E7C0" stroke="#D9B97E" stroke-width="3"/>
-                    <path d="M16 150C16 70 54 20 100 20s84 50 84 130c0 8-6 12-14 12H30c-8 0-14-4-14-12Z" fill="url(#vdSlimeBody)" stroke="#D9B97E" stroke-width="3"/>
-                    <g class="m-face">
-                        <ellipse cx="56" cy="110" rx="11" ry="7" fill="#FF9A8B" opacity=".7"/>
-                        <ellipse cx="144" cy="110" rx="11" ry="7" fill="#FF9A8B" opacity=".7"/>
-                        <g class="m-eyes">
-                            <g>
-                                <g class="m-eye-open"><ellipse cx="74" cy="92" rx="8" ry="10" fill="#2B1B12"/><circle cx="77" cy="88" r="3" fill="#fff"/></g>
-                                <path class="m-eye-x" d="M67 85 81 99M81 85 67 99" stroke="#2B1B12" stroke-width="3.4" stroke-linecap="round" fill="none"/>
-                                <path class="m-eye-happy" d="M65 97Q74 83 83 97" stroke="#2B1B12" stroke-width="3.6" stroke-linecap="round" fill="none"/>
-                            </g>
-                            <g>
-                                <g class="m-eye-open"><ellipse cx="126" cy="92" rx="8" ry="10" fill="#2B1B12"/><circle cx="129" cy="88" r="3" fill="#fff"/></g>
-                                <path class="m-eye-x" d="M119 85 133 99M133 85 119 99" stroke="#2B1B12" stroke-width="3.4" stroke-linecap="round" fill="none"/>
-                                <path class="m-eye-happy" d="M117 97Q126 83 135 97" stroke="#2B1B12" stroke-width="3.6" stroke-linecap="round" fill="none"/>
-                            </g>
-                        </g>
-                        <path class="m-mouth-smile" d="M88 114Q100 127 112 114" stroke="#BE123C" stroke-width="3.4" stroke-linecap="round" fill="none"/>
-                        <path class="m-mouth-open" d="M86 112Q100 142 114 112Z" fill="#BE123C" stroke="#BE123C" stroke-width="2" stroke-linejoin="round"/>
-                        <path class="m-mouth-sad" d="M89 125Q100 113 111 125" stroke="#BE123C" stroke-width="3.4" stroke-linecap="round" fill="none"/>
-                    </g>
-                    <g class="m-hand m-hand-l"><ellipse cx="50" cy="146" rx="15" ry="12" fill="#FFF1D0" stroke="#D9B97E" stroke-width="3"/></g>
-                    <g class="m-hand m-hand-r"><ellipse cx="150" cy="146" rx="15" ry="12" fill="#FFF1D0" stroke="#D9B97E" stroke-width="3"/></g>
-                </svg>
+    <!-- Overlay Transisi Opsi C: Split Door -->
+    <div class="vd-door-overlay" id="vdDoorOverlay" aria-hidden="true">
+        <div class="vd-door-half vd-door-left"></div>
+        <div class="vd-door-half vd-door-right"></div>
+        <div class="vd-door-seam"></div>
+        <div class="vd-door-crest">
+            <div class="vd-door-crest-logo">
+                <img src="{{ asset('images/logo_wahana.png') }}" alt="">
             </div>
-        </div>
-
-        <div class="vd-tagline">
-            <h2>Kelola penjualan, stok, dan outlet dalam satu tempat.</h2>
-            <p>Perdana, voucher, dan modem, rapi dan cepat.</p>
+            <div class="vd-door-crest-title">Velo <span>Dash</span></div>
         </div>
     </div>
 </main>
 
-<script src="{{ asset('js/velo-liquid.js') }}?v={{ @filemtime(public_path('js/velo-liquid.js')) }}"></script>
 <script src="{{ asset('js/velo-login.js') }}?v={{ @filemtime(public_path('js/velo-login.js')) }}"></script>
 </body>
 </html>
