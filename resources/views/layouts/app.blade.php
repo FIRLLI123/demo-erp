@@ -116,6 +116,7 @@
         }
     </style>
     @stack('styles')
+    <template id="vd-page-styles">@stack('styles')</template>
 </head>
 <body class="h-full text-slate-800 antialiased font-sans" x-data="globalApp()" x-init="initApp()"
       @show-global-loading.window="showLoading($event.detail.title, $event.detail.subtitle, $event.detail.docType)"
@@ -728,7 +729,7 @@
                     <button @click="sidebarOpen = !sidebarOpen" class="lg:hidden text-slate-500 hover:text-slate-900 p-2 rounded-lg hover:bg-slate-100">
                         <i data-lucide="menu" class="w-6 h-6"></i>
                     </button>
-                    <div>
+                    <div id="vd-header-title">
                         <h1 class="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
                             {{ $headerTitle ?? 'Dashboard Operasional' }}
                             @if(isset($badge))
@@ -850,7 +851,7 @@
             </header>
 
             <!-- Page Body -->
-            <main class="flex-1 overflow-y-auto p-6 md:p-8">
+            <main id="vd-main-content" class="flex-1 overflow-y-auto p-6 md:p-8">
                 {{ $slot ?? '' }}
                 @yield('content')
             </main>
@@ -1372,6 +1373,7 @@
             }
         }
     </script>
-    @stack('scripts')
+    <div id="vd-page-scripts">@stack('scripts')</div>
+    <script src="{{ asset('js/velo-pjax.js') }}?v={{ @filemtime(public_path('js/velo-pjax.js')) }}" defer></script>
 </body>
 </html>
