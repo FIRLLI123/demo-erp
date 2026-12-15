@@ -263,7 +263,17 @@
         <aside 
             :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
             class="fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-300 transition-transform duration-300 ease-in-out flex flex-col shadow-2xl lg:shadow-none lg:static lg:relative">
-            <!-- Silk Wave Decor (aktif pada tema non-Original) -->
+            <!-- Motif B: Topographic Contour Lines + Silk Wave Decor (aktif pada tema non-Original) -->
+            <svg class="vd-sb-motif" viewBox="0 0 280 560" preserveAspectRatio="none" aria-hidden="true">
+                <g fill="none" stroke="rgba(255,255,255,0.11)" stroke-width="1.2">
+                    <path d="M290,90 C180,115 210,220 120,275 C40,325 110,410 290,420"/>
+                    <path d="M290,120 C198,142 224,235 145,286 C75,332 135,398 290,404"/>
+                    <path d="M290,152 C216,170 238,248 172,294 C112,336 162,386 290,388"/>
+                    <path d="M290,185 C235,200 250,262 200,302 C152,340 192,374 290,372"/>
+                    <path d="M-10,250 C65,275 45,355 110,405"/>
+                    <path d="M-10,282 C52,302 35,368 88,412"/>
+                </g>
+            </svg>
             <svg class="vd-sb-wave" viewBox="0 0 260 220" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M0,115 C60,72 150,158 260,96 L260,220 L0,220 Z" style="fill: var(--vdt-wave-1)"/>
                 <path d="M0,150 C85,108 165,184 260,132 L260,220 L0,220 Z" style="fill: var(--vdt-wave-2)"/>

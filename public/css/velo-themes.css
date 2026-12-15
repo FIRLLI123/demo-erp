@@ -39,7 +39,16 @@
     --vdt-row-hover: rgba(241, 245, 249, 0.75);
 }
 
-/* Silk wave SVG default tersembunyi di tema Original */
+/* Silk wave & Topographic Contour SVG default tersembunyi di tema Original */
+.vd-sb-motif {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+}
 .vd-sb-wave {
     display: none;
     position: absolute;
@@ -75,6 +84,7 @@ html[data-vd-theme="burgundy"] {
     --vdt-wave-1: rgba(255, 255, 255, 0.06);
     --vdt-wave-2: rgba(244, 114, 146, 0.13);
     --vdt-wave-3: rgba(255, 255, 255, 0.08);
+    --vdt-rim: rgba(253, 164, 175, 0.45);
 
     --vdt-primary-grad: linear-gradient(135deg, #B81D46 0%, #7A0E2C 100%);
     --vdt-primary-hover-grad: linear-gradient(135deg, #A3173D 0%, #650B23 100%);
@@ -119,6 +129,7 @@ html[data-vd-theme="soft-burgundy"] {
     --vdt-wave-1: rgba(255, 255, 255, 0.06);
     --vdt-wave-2: rgba(242, 184, 198, 0.12);
     --vdt-wave-3: rgba(255, 255, 255, 0.08);
+    --vdt-rim: rgba(244, 192, 205, 0.42);
 
     --vdt-primary-grad: linear-gradient(135deg, #94435A 0%, #6A293B 100%);
     --vdt-primary-hover-grad: linear-gradient(135deg, #82384D 0%, #592131 100%);
@@ -163,6 +174,7 @@ html[data-vd-theme="emerald"] {
     --vdt-wave-1: rgba(255, 255, 255, 0.06);
     --vdt-wave-2: rgba(52, 211, 153, 0.13);
     --vdt-wave-3: rgba(255, 255, 255, 0.08);
+    --vdt-rim: rgba(110, 231, 183, 0.45);
 
     --vdt-primary-grad: linear-gradient(135deg, #059669 0%, #065F46 100%);
     --vdt-primary-hover-grad: linear-gradient(135deg, #047857 0%, #064E3B 100%);
@@ -207,6 +219,7 @@ html[data-vd-theme="navy"] {
     --vdt-wave-1: rgba(255, 255, 255, 0.06);
     --vdt-wave-2: rgba(96, 165, 250, 0.14);
     --vdt-wave-3: rgba(255, 255, 255, 0.08);
+    --vdt-rim: rgba(147, 197, 253, 0.45);
 
     --vdt-primary-grad: linear-gradient(135deg, #2563EB 0%, #154399 100%);
     --vdt-primary-hover-grad: linear-gradient(135deg, #1D4ED8 0%, #10357B 100%);
@@ -241,11 +254,24 @@ html[data-vd-theme]:not([data-vd-theme="original"]) aside {
     transition: background 260ms ease;
 }
 
-html[data-vd-theme]:not([data-vd-theme="original"]) aside > :not(.vd-sb-wave) {
+html[data-vd-theme]:not([data-vd-theme="original"]) aside > :not(.vd-sb-wave):not(.vd-sb-motif) {
     position: relative;
     z-index: 2;
 }
 
+html[data-vd-theme]:not([data-vd-theme="original"]) aside::after {
+    content: "";
+    position: absolute;
+    top: 12%;
+    right: 0;
+    bottom: 12%;
+    width: 2px;
+    background: linear-gradient(180deg, transparent, var(--vdt-rim), transparent);
+    pointer-events: none;
+    z-index: 3;
+}
+
+html[data-vd-theme]:not([data-vd-theme="original"]) .vd-sb-motif,
 html[data-vd-theme]:not([data-vd-theme="original"]) .vd-sb-wave {
     display: block;
 }
