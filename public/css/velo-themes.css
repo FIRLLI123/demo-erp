@@ -706,3 +706,18 @@ html[data-vd-theme]:not([data-vd-theme="original"]) main .border-indigo-200 {
 @media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
     #vd-dash-cursor { display: none !important; }
 }
+
+/* =========================================================================
+ * STANDAR KOTAK PENCARIAN TEGAS & ADAPTIF TEMA (<x-search-input>)
+ * ========================================================================= */
+.vd-search-wrap:hover .vd-search-field {
+    border-color: var(--vdt-cursor-border);
+}
+.vd-search-wrap:hover .vd-search-icon,
+.vd-search-wrap:focus-within .vd-search-icon {
+    color: var(--vdt-cursor-active);
+}
+.vd-search-field:focus {
+    border-color: var(--vdt-cursor-active) !important;
+    box-shadow: 0 0 0 3px var(--vdt-cursor-bg) !important;
+}

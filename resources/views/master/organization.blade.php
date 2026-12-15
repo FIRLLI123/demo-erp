@@ -69,7 +69,7 @@
                         <h3 class="font-bold text-slate-900 text-sm">Daftar Wilayah Operasional (Area)</h3>
                         <p class="text-xs text-slate-500">Tingkat wilayah tertinggi yang memayungi beberapa cluster regional.</p>
                     </div>
-                    <x-search-input model="searchArea" placeholder="Cari nama / kode area..." width="w-full sm:w-64" accent="cyan" />
+                    <x-search-input model="searchArea" placeholder="Cari nama / kode area..." width="w-full sm:w-72" />
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -110,10 +110,14 @@
                     :show-cluster="false"
                     :show-tap="false"
                     :show-type="false"
-                    :show-search="true"
-                    search-placeholder="Cari cluster atau area..."
+                    :show-search="false"
                     :areas="$areas"
                     :clusters="$clusters" />
+
+                <!-- Baris Search Konsisten Pojok Kanan Atas List -->
+                <div class="flex items-center justify-end mb-3">
+                    <x-search-input model="searchQuery" placeholder="Cari cluster atau area..." width="w-full sm:w-72" />
+                </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" x-show="filteredClustersCount > 0">
                     @foreach($clusters as $cls)
@@ -189,10 +193,14 @@
                     :show-cluster="true"
                     :show-tap="false"
                     :show-type="false"
-                    :show-search="true"
-                    search-placeholder="Cari nama TAP, kode, alamat..."
+                    :show-search="false"
                     :areas="$areas"
                     :taps="$taps" />
+
+                <!-- Baris Search Konsisten Pojok Kanan Atas Tabel -->
+                <div class="flex items-center justify-end mb-3">
+                    <x-search-input model="searchQuery" placeholder="Cari nama TAP, kode, alamat..." width="w-full sm:w-72" />
+                </div>
 
                 <div class="overflow-x-auto rounded-2xl border border-slate-200" x-show="filteredTapsCount > 0">
                     <table class="w-full text-left text-xs">
@@ -327,10 +335,14 @@
                     :show-cluster="true"
                     :show-tap="true"
                     :show-type="true"
-                    :show-search="true"
-                    search-placeholder="Cari kode gudang, nama, TAP, sales..."
+                    :show-search="false"
                     :areas="$areas"
                     :warehouses="$warehouses" />
+
+                <!-- Baris Search Konsisten Pojok Kanan Atas Tabel -->
+                <div class="flex items-center justify-end mb-3">
+                    <x-search-input model="searchQuery" placeholder="Cari kode gudang, nama, TAP, sales..." width="w-full sm:w-72" />
+                </div>
 
                 <!-- Warehouses Table -->
                 <div class="overflow-x-auto rounded-2xl border border-slate-200" x-show="filteredWarehousesCount > 0">
