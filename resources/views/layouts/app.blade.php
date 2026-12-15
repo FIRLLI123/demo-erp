@@ -1619,7 +1619,6 @@
             }
         }
     </script>
-    <div id="vd-page-scripts">@stack('scripts')</div>
-    <script src="{{ asset('js/velo-pjax.js') }}?v={{ @filemtime(public_path('js/velo-pjax.js')) }}" defer></script>
+    @stack('scripts')
 </body>
 </html>

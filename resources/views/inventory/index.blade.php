@@ -6,99 +6,34 @@
     <div x-data="inventoryApp()" x-init="initData()">
 
         <!-- Top Header & Quick Action -->
-        <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="mb-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-                <h2 class="text-lg font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-                    <span>Monitoring Stok Fisik & Kartu Mutasi</span>
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">PT WAHANA PUTRA YUDHA</span>
+                <h2 class="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                    <span>Monitoring Stok Fisik &amp; Kartu Mutasi</span>
+                    <span class="px-2 py-0.5 rounded text-[10.5px] font-bold bg-rose-100 text-rose-800 border border-rose-200">PT WAHANA PUTRA YUDHA</span>
                 </h2>
-                <p class="text-xs text-slate-500">Laporan posisi saldo stok resmi PT Wahana Putra Yudha di seluruh gudang (MAIN, Persediaan & Kanvas Sales)</p>
+                <p class="text-[11.5px] text-slate-500">Posisi saldo stok resmi di seluruh gudang (MAIN, Persediaan &amp; Kanvas Sales)</p>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
                 @if(config('erp.enable_iccid', false))
-                <a href="{{ route('inventory.iccids') }}" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 shadow-xs transition-all">
+                <a href="{{ route('inventory.iccids') }}" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 shadow-2xs transition-all">
                     <i data-lucide="scan-barcode" class="w-4 h-4 text-purple-600"></i>
                     <span>Tracking Serial ICCID</span>
                 </a>
                 @endif
                 @can('stock_movement.view')
-                <a href="{{ route('stock-movement.index') }}" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 shadow-xs transition-all">
+                <a href="{{ route('stock-movement.index') }}" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 shadow-2xs transition-all">
                     <i data-lucide="arrow-left-right" class="w-4 h-4 text-cyan-600"></i>
                     <span>Transfer Antar Gudang (SM)</span>
                 </a>
                 @endcan
                 @canany(['stock_opname.view', 'stock_movement.view'])
-                <a href="{{ route('inventory.repack') }}" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 shadow-xs transition-all">
+                <a href="{{ route('inventory.repack') }}" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 shadow-2xs transition-all">
                     <i data-lucide="repeat" class="w-4 h-4 text-amber-600"></i>
                     <span>Repack 0K (RO &bull; RI)</span>
                 </a>
                 @endcanany
-            </div>
-        </div>
-
-        <!-- ============================================== -->
-        <!-- EXECUTIVE SUMMARY CARDS (RINGKASAN EKSEKUTIF) -->
-        <!-- ============================================== -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <!-- 1. Stok Gudang Utama (MAIN) -->
-            <div @click="setWarehouseTypeFilter('MAIN')" 
-                 class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs cursor-pointer hover:border-slate-400 hover:shadow-md transition-all"
-                 :class="selectedWhType === 'MAIN' ? 'ring-2 ring-slate-900 border-slate-900' : ''">
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Gudang Utama (MAIN)</span>
-                    <span class="w-2.5 h-2.5 rounded-full bg-slate-900"></span>
-                </div>
-                <div class="text-2xl font-extrabold font-mono text-slate-900">
-                    <span x-text="kpiMainStock.toLocaleString('id-ID')"></span>
-                    <span class="text-xs font-normal text-slate-400">unit</span>
-                </div>
-                <span class="text-[10px] text-slate-400 block mt-1">Stok induk hasil penerimaan PO</span>
-            </div>
-
-            <!-- 2. Stok Gudang Persediaan (INV) -->
-            <div @click="setWarehouseTypeFilter('INVENTORY')" 
-                 class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs cursor-pointer hover:border-cyan-400 hover:shadow-md transition-all"
-                 :class="selectedWhType === 'INVENTORY' ? 'ring-2 ring-cyan-600 border-cyan-600' : ''">
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] font-bold text-cyan-700 uppercase tracking-wider">Gudang Persediaan (INV)</span>
-                    <span class="w-2.5 h-2.5 rounded-full bg-cyan-600"></span>
-                </div>
-                <div class="text-2xl font-extrabold font-mono text-cyan-950">
-                    <span x-text="kpiInvStock.toLocaleString('id-ID')"></span>
-                    <span class="text-xs font-normal text-slate-400">unit</span>
-                </div>
-                <span class="text-[10px] text-slate-400 block mt-1">Buffer stok persiapan distribusi</span>
-            </div>
-
-            <!-- 3. Stok Kanvas Sales (SALES) -->
-            <div @click="setWarehouseTypeFilter('SALES')" 
-                 class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs cursor-pointer hover:border-rose-400 hover:shadow-md transition-all"
-                 :class="selectedWhType === 'SALES' ? 'ring-2 ring-rose-600 border-rose-600' : ''">
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] font-bold text-rose-700 uppercase tracking-wider">Kanvas Sales (Mobile)</span>
-                    <span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span>
-                </div>
-                <div class="text-2xl font-extrabold font-mono text-rose-950">
-                    <span x-text="kpiSalesStock.toLocaleString('id-ID')"></span>
-                    <span class="text-xs font-normal text-slate-400">unit</span>
-                </div>
-                <span class="text-[10px] text-slate-400 block mt-1">Stok bergerak di motor sales</span>
-            </div>
-
-            <!-- 4. Bahan Repack & Saldo Bulk -->
-            <div @click="setProductTypeFilter('RAW_BULK')" 
-                 class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs cursor-pointer hover:border-amber-400 hover:shadow-md transition-all"
-                 :class="selectedProductType === 'RAW_BULK' ? 'ring-2 ring-amber-600 border-amber-600' : ''">
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Bahan Baku 0K & Saldo</span>
-                    <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                </div>
-                <div class="text-2xl font-extrabold font-mono text-amber-950">
-                    <span x-text="kpiRawStock.toLocaleString('id-ID')"></span>
-                    <span class="text-xs font-normal text-slate-400">0K / Saldo</span>
-                </div>
-                <span class="text-[10px] text-slate-400 block mt-1">Komponen untuk proses Repack RO &bull; RI</span>
             </div>
         </div>
 
@@ -300,17 +235,9 @@
                                         </template>
                                     </td>
                                     <td class="py-3 px-4">
-                                        <template x-if="item.sku.startsWith('RAW-') || item.sku.startsWith('BULK-')">
-                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                                BAHAN REPACK
-                                            </span>
-                                        </template>
-                                        <template x-if="!item.sku.startsWith('RAW-') && !item.sku.startsWith('BULK-')">
-                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold"
-                                                  :class="item.product_type === 'SA' ? 'bg-purple-100 text-purple-700 border border-purple-200' : (item.product_type === 'VOUCHER' ? 'bg-indigo-100 text-indigo-700 border border-indigo-200' : 'bg-cyan-100 text-cyan-700 border border-cyan-200')"
-                                                  x-text="item.product_type">
-                                            </span>
-                                        </template>
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                              x-text="item.category_name || item.product_type || '-'">
+                                        </span>
                                     </td>
                                     <td class="py-3 px-4 font-mono font-semibold text-slate-600" x-text="item.sku"></td>
                                     <td class="py-3 px-4 font-bold text-slate-900" x-text="item.product_name"></td>
@@ -565,6 +492,7 @@
                 allBalances: @json($stockBalances),
                 allMutations: @json($mutations),
                 allIccids: @json($iccids),
+                categoryMap: @json($productCategories->keyBy('id')),
 
                 // Filters for Tab 1 (Balances)
                 selectedWhType: 'ALL',       // 'ALL', 'MAIN', 'INVENTORY', 'SALES'
@@ -654,13 +582,29 @@
                             return false;
                         }
 
-                        // 3. Filter Tipe / Kategori Produk (dinamis dari product_categories)
+                        // 3. Filter Tipe / Kategori Produk (dinamis dari product_categories + fallback produk lama)
                         if (this.selectedProductType !== 'ALL') {
                             if (this.selectedProductType === 'RAW_BULK') {
                                 if (!item.sku.startsWith('RAW-') && !item.sku.startsWith('BULK-')) return false;
                             } else if (this.selectedProductType.startsWith('CAT_')) {
                                 const catId = this.selectedProductType.replace('CAT_', '');
-                                if (String(item.category_id || '') !== catId) return false;
+                                const itemCatId = (item.category_id !== null && item.category_id !== undefined && String(item.category_id) !== '')
+                                    ? String(item.category_id)
+                                    : '';
+                                if (itemCatId !== '') {
+                                    if (itemCatId !== catId) return false;
+                                } else {
+                                    const catMeta = this.categoryMap ? this.categoryMap[catId] : null;
+                                    if (!catMeta) return false;
+                                    const pType = String(item.product_type || '').toUpperCase().trim();
+                                    const cCode = String(catMeta.code || '').toUpperCase().trim();
+                                    const cName = String(catMeta.name || '').toUpperCase().trim();
+                                    const matched =
+                                        (cCode && pType === cCode) ||
+                                        (cCode && pType !== '' && cCode.endsWith('-' + pType)) ||
+                                        (cName && pType !== '' && cName.includes(pType));
+                                    if (!matched) return false;
+                                }
                             } else {
                                 if (item.product_type !== this.selectedProductType) return false;
                             }
