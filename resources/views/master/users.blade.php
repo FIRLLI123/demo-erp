@@ -354,10 +354,10 @@
         <!-- ============================================== -->
         <!-- FILTER WILAYAH & ROLE (SESUAI HAK AKSES)       -->
         <!-- ============================================== -->
-        <div class="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 mb-5 shadow-2xs transition-all">
+        <div class="bg-slate-200/75 border border-slate-300 rounded-2xl p-3.5 mb-4 shadow-xs transition-all">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mr-1">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5 mr-1">
                         <i data-lucide="filter" class="w-3.5 h-3.5 text-indigo-600"></i>
                         <span>Filter:</span>
                     </span>
@@ -472,7 +472,7 @@
                 </div>
 
                 <!-- Input Pencarian Universal -->
-                <x-search-input model="searchUser" placeholder="Cari nama, email, role, sales..." width="w-full sm:w-64" accent="indigo" />
+                <x-search-input model="searchUser" placeholder="Cari nama, email, role, sales..." width="w-full sm:w-72" />
             </div>
 
             <div class="overflow-x-auto">

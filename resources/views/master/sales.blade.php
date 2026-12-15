@@ -243,15 +243,20 @@
                 :show-type="true"
                 type-mode="sales"
                 :sales-types="$salesTypes"
-                :show-search="true"
-                model-search="searchSales"
-                search-placeholder="Cari nama, kode SLS, no HP, TAP..."
+                :show-search="false"
                 :areas="$areas"
                 :clusters="$clusters"
                 :taps="$taps" />
 
             <!-- TABEL MASTER SALES -->
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-extrabold text-slate-800">Daftar Tenaga Sales Force</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 text-slate-700" x-text="filteredCount + ' Sales'"></span>
+                    </div>
+                    <x-search-input model="searchSales" placeholder="Cari nama, kode SLS, no HP, TAP..." width="w-full sm:w-72" />
+                </div>
                 <div class="overflow-x-auto" x-show="filteredCount > 0">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-100 text-slate-700 font-bold uppercase tracking-wider border-b border-slate-200">

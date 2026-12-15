@@ -476,8 +476,7 @@
             :show-tap="true"
             :show-type="true"
             type-mode="customer"
-            :show-search="true"
-            search-placeholder="Cari nama, kode, DigiPOS, RS, PIC... (Enter)"
+            :show-search="false"
             :areas="$areas"
             :clusters="$clusters"
             :taps="$taps"
@@ -494,9 +493,35 @@
                 <div class="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
                 <span class="text-xs font-bold text-slate-700">Memuat data toko &amp; outlet...</span>
             </div>
-            <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-                <span class="text-xs font-extrabold text-slate-800">Daftar Toko & Outlet Pelanggan</span>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] bg-slate-200 text-slate-700 font-mono font-bold">{{ number_format($customers->total()) }} Toko</span>
+            <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-extrabold text-slate-800">Daftar Toko &amp; Outlet Pelanggan</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] bg-slate-200 text-slate-700 font-mono font-bold">{{ number_format($customers->total()) }} Toko</span>
+                </div>
+
+                <!-- Kotak Search Konsisten Pojok Kanan Atas Tabel (Server-Side) -->
+                <form method="GET" action="{{ route('master.customers') }}" @submit="isLoadingCustomers = true" data-no-loading class="flex items-center gap-1.5 w-full sm:w-auto">
+                    @foreach(['area_id', 'cluster_id', 'tap_id', 'type', 'per_page'] as $keepKey)
+                        @if(request()->filled($keepKey))
+                            <input type="hidden" name="{{ $keepKey }}" value="{{ request($keepKey) }}">
+                        @endif
+                    @endforeach
+                    <div class="vd-search-wrap relative inline-flex items-center flex-1 sm:w-72">
+                        <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600 transition-colors">
+                            <i data-lucide="search" class="w-4 h-4"></i>
+                        </div>
+                        <input type="text"
+                               name="search"
+                               value="{{ request('search', '') }}"
+                               placeholder="Cari nama, kode, DigiPOS, RS, PIC..."
+                               class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none transition-all">
+                    </div>
+                    <button type="submit"
+                            class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer shrink-0">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        <span>Cari</span>
+                    </button>
+                </form>
             </div>
 
             <div class="overflow-x-auto">

@@ -121,11 +121,14 @@
                   x-ref="productFilterForm"
                   @submit="isLoadingProducts = true"
                   data-no-loading
-                  class="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 mb-5 shadow-2xs">
+                  class="bg-slate-200/75 border border-slate-300 rounded-2xl p-3.5 mb-4 shadow-xs">
                 <input type="hidden" name="per_page" value="{{ $perPage }}">
+                @if($search !== '')
+                    <input type="hidden" name="search" value="{{ $search }}">
+                @endif
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mr-1">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5 mr-1">
                             <i data-lucide="filter" class="w-3.5 h-3.5 text-rose-600"></i>
                             <span>Filter:</span>
                         </span>
@@ -203,39 +206,20 @@
                             </div>
                         </div>
 
-                        <!-- Search (Tunggu tekan Enter atau klik tombol Cari) -->
-                        <div class="relative flex items-center gap-1.5 w-full sm:w-auto">
-                            <div class="relative flex-1 sm:w-64">
-                                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                                    <i data-lucide="search" class="w-3.5 h-3.5"></i>
-                                </div>
-                                <input type="text"
-                                       name="search"
-                                       value="{{ $search }}"
-                                       placeholder="Cari SKU / nama lalu tekan Enter..."
-                                       class="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500">
-                            </div>
-                            <button type="submit"
-                                    class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer shrink-0">
-                                <i data-lucide="search" class="w-3.5 h-3.5 text-emerald-400"></i>
-                                <span>Cari</span>
-                            </button>
-                        </div>
-
                         <!-- Reset -->
                         @if($hasActiveProductFilter)
                             <a href="{{ route('master.products', ['per_page' => $perPage]) }}"
                                @click="isLoadingProducts = true"
-                               class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-600 text-xs font-bold transition-all cursor-pointer">
+                               class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-300/80 hover:bg-rose-100 hover:text-rose-700 text-slate-700 text-xs font-bold transition-all cursor-pointer">
                                 <i data-lucide="x" class="w-3.5 h-3.5"></i>
                                 <span>Reset</span>
                             </a>
                         @endif
                     </div>
 
-                    <div class="flex items-center gap-2 text-xs font-medium text-slate-500 shrink-0">
+                    <div class="flex items-center gap-2 text-xs font-medium text-slate-600 shrink-0">
                         <span>Total:</span>
-                        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-800 shadow-2xs">
+                        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-800 shadow-2xs">
                             <strong class="text-rose-600">{{ number_format($products->total()) }}</strong>
                             <span class="text-slate-400 font-normal"> / {{ number_format($totalProductsCount) }} produk</span>
                         </span>
@@ -245,6 +229,35 @@
 
             <!-- Table Products (Server-Side + Loading Overlay) -->
             <div class="relative bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <!-- Header Tabel + Search Konsisten Pojok Kanan Atas -->
+                <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-extrabold text-slate-800">Daftar Katalog Produk</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] bg-slate-200 text-slate-700 font-mono font-bold">{{ number_format($products->total()) }} Produk</span>
+                    </div>
+                    <form method="GET" action="{{ route('master.products') }}" @submit="isLoadingProducts = true" data-no-loading class="flex items-center gap-1.5 w-full sm:w-auto">
+                        @foreach(['type', 'consignment', 'virtual', 'cluster_id', 'per_page'] as $keepKey)
+                            @if(request()->filled($keepKey))
+                                <input type="hidden" name="{{ $keepKey }}" value="{{ request($keepKey) }}">
+                            @endif
+                        @endforeach
+                        <div class="vd-search-wrap relative inline-flex items-center flex-1 sm:w-72">
+                            <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600 transition-colors">
+                                <i data-lucide="search" class="w-4 h-4"></i>
+                            </div>
+                            <input type="text"
+                                   name="search"
+                                   value="{{ $search }}"
+                                   placeholder="Cari SKU / nama produk..."
+                                   class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none transition-all">
+                        </div>
+                        <button type="submit"
+                                class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer shrink-0">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-emerald-400"></i>
+                            <span>Cari</span>
+                        </button>
+                    </form>
+                </div>
                 <!-- Loading Overlay saat pindah halaman / cari / filter -->
                 <div x-show="isLoadingProducts"
                      x-cloak
