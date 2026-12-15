@@ -1,10 +1,8 @@
-@extends('layouts.app', [
-    'title' => 'Informasi Device Pengguna',
-    'headerTitle' => 'Informasi Device Pengguna',
-    'badge' => 'Device & APK Monitor',
-])
+<x-app-layout>
+    <x-slot name="title">Informasi Device Pengguna</x-slot>
+    <x-slot name="headerTitle">Informasi Device Pengguna</x-slot>
+    <x-slot name="badge">Device &amp; APK Monitor</x-slot>
 
-@section('content')
 <div class="space-y-5">
     <!-- KPI Ringkas -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -219,4 +217,4 @@
         </div>
     </div>
 </div>
-@endsection
+</x-app-layout>

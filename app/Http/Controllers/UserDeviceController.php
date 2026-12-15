@@ -18,7 +18,7 @@ class UserDeviceController extends Controller
     public function index(Request $request)
     {
         $authUser = Auth::user();
-        $scope = TerritoryScope::getUserScope($authUser);
+        $scope = TerritoryScope::for($authUser);
         $isItDev = DeviceSessionGuard::isItDev($authUser);
 
         $platformFilter = strtoupper(trim((string) $request->query('platform', 'ALL')));
