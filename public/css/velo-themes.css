@@ -244,6 +244,231 @@ html[data-vd-theme="navy"] {
     --vdt-row-hover: rgba(239, 246, 255, 0.72);
 }
 
+html[data-vd-theme="teal"] {
+    --vdt-sb-bg:
+        radial-gradient(circle at 88% 8%, rgba(45, 212, 191, 0.32), transparent 42%),
+        radial-gradient(circle at 12% 92%, rgba(20, 184, 166, 0.26), transparent 48%),
+        linear-gradient(168deg, #0E666B 0%, #0A4A50 52%, #062E33 100%);
+    --vdt-sb-head: rgba(4, 38, 42, 0.46);
+    --vdt-sb-sub: rgba(4, 38, 42, 0.28);
+    --vdt-sb-border: rgba(255, 255, 255, 0.13);
+    --vdt-sb-hover: rgba(255, 255, 255, 0.11);
+    --vdt-sb-open: rgba(255, 255, 255, 0.15);
+    --vdt-sb-active: linear-gradient(135deg, #14B8A6 0%, #0F766E 100%);
+    --vdt-sb-active-shadow: 0 8px 20px rgba(20, 184, 166, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    --vdt-sb-subactive-bg: linear-gradient(90deg, rgba(20, 184, 166, 0.42), rgba(15, 118, 110, 0.18));
+    --vdt-sb-accent: #5EEAD4;
+    --vdt-sb-text: #CCFBF1;
+    --vdt-sb-muted: #99E0D6;
+    --vdt-sb-tree: rgba(255, 255, 255, 0.18);
+    --vdt-wave-1: rgba(255, 255, 255, 0.06);
+    --vdt-wave-2: rgba(45, 212, 191, 0.14);
+    --vdt-wave-3: rgba(255, 255, 255, 0.08);
+    --vdt-rim: rgba(94, 234, 212, 0.46);
+
+    --vdt-primary-grad: linear-gradient(135deg, #0D9488 0%, #115E59 100%);
+    --vdt-primary-hover-grad: linear-gradient(135deg, #0F766E 0%, #134E4A 100%);
+    --vdt-primary-shadow: 0 8px 18px rgba(15, 118, 110, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --vdt-primary-soft: #F0FDFA;
+    --vdt-primary-border: #99F6E4;
+    --vdt-primary-text: #0F766E;
+    --vdt-thead-grad: linear-gradient(90deg, #E6FAF7 0%, #DAF5F1 100%);
+    --vdt-thead-text: #115E59;
+    --vdt-avatar: linear-gradient(135deg, #14B8A6, #115E59);
+    --vdt-cluster-grad: linear-gradient(135deg, #0F766E 0%, #093F3C 100%);
+    --vdt-cluster-shadow: 0 6px 16px rgba(15, 118, 110, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --vdt-cluster-select: rgba(255, 255, 255, 0.14);
+    --vdt-topbar-line: linear-gradient(90deg, #0D9488 0%, #2DD4BF 42%, transparent 100%);
+    --vdt-canvas-bg:
+        radial-gradient(circle at 100% 0%, rgba(13, 148, 136, 0.065), transparent 36%),
+        radial-gradient(circle at 0% 100%, rgba(45, 212, 191, 0.05), transparent 38%),
+        #F8FAFC;
+    --vdt-cursor-border: rgba(15, 118, 110, 0.78);
+    --vdt-cursor-bg: rgba(20, 184, 166, 0.08);
+    --vdt-cursor-active: #0F766E;
+    --vdt-row-hover: rgba(240, 253, 250, 0.72);
+}
+
+html[data-vd-theme="plum"] {
+    --vdt-sb-bg:
+        radial-gradient(circle at 88% 8%, rgba(192, 132, 252, 0.32), transparent 42%),
+        radial-gradient(circle at 12% 92%, rgba(147, 51, 234, 0.28), transparent 48%),
+        linear-gradient(168deg, #581C87 0%, #3F1263 52%, #26093E 100%);
+    --vdt-sb-head: rgba(34, 8, 56, 0.46);
+    --vdt-sb-sub: rgba(34, 8, 56, 0.28);
+    --vdt-sb-border: rgba(255, 255, 255, 0.13);
+    --vdt-sb-hover: rgba(255, 255, 255, 0.11);
+    --vdt-sb-open: rgba(255, 255, 255, 0.15);
+    --vdt-sb-active: linear-gradient(135deg, #9333EA 0%, #6B21A8 100%);
+    --vdt-sb-active-shadow: 0 8px 20px rgba(147, 51, 234, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    --vdt-sb-subactive-bg: linear-gradient(90deg, rgba(147, 51, 234, 0.44), rgba(107, 33, 168, 0.18));
+    --vdt-sb-accent: #D8B4FE;
+    --vdt-sb-text: #F3E8FF;
+    --vdt-sb-muted: #CBB3E6;
+    --vdt-sb-tree: rgba(255, 255, 255, 0.18);
+    --vdt-wave-1: rgba(255, 255, 255, 0.06);
+    --vdt-wave-2: rgba(192, 132, 252, 0.14);
+    --vdt-wave-3: rgba(255, 255, 255, 0.08);
+    --vdt-rim: rgba(216, 180, 254, 0.46);
+
+    --vdt-primary-grad: linear-gradient(135deg, #7E22CE 0%, #581C87 100%);
+    --vdt-primary-hover-grad: linear-gradient(135deg, #6B21A8 0%, #4A1473 100%);
+    --vdt-primary-shadow: 0 8px 18px rgba(126, 34, 206, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --vdt-primary-soft: #FAF5FF;
+    --vdt-primary-border: #E9D5FF;
+    --vdt-primary-text: #7E22CE;
+    --vdt-thead-grad: linear-gradient(90deg, #F5ECFE 0%, #EDE0FC 100%);
+    --vdt-thead-text: #581C87;
+    --vdt-avatar: linear-gradient(135deg, #9333EA, #581C87);
+    --vdt-cluster-grad: linear-gradient(135deg, #6B21A8 0%, #3B0764 100%);
+    --vdt-cluster-shadow: 0 6px 16px rgba(107, 33, 168, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --vdt-cluster-select: rgba(255, 255, 255, 0.14);
+    --vdt-topbar-line: linear-gradient(90deg, #7E22CE 0%, #C084FC 42%, transparent 100%);
+    --vdt-canvas-bg:
+        radial-gradient(circle at 100% 0%, rgba(126, 34, 206, 0.065), transparent 36%),
+        radial-gradient(circle at 0% 100%, rgba(192, 132, 252, 0.05), transparent 38%),
+        #F8FAFC;
+    --vdt-cursor-border: rgba(126, 34, 206, 0.78);
+    --vdt-cursor-bg: rgba(147, 51, 234, 0.08);
+    --vdt-cursor-active: #7E22CE;
+    --vdt-row-hover: rgba(250, 245, 255, 0.72);
+}
+
+html[data-vd-theme="indigo"] {
+    --vdt-sb-bg:
+        radial-gradient(circle at 88% 8%, rgba(129, 140, 248, 0.34), transparent 42%),
+        radial-gradient(circle at 12% 92%, rgba(79, 70, 229, 0.28), transparent 48%),
+        linear-gradient(168deg, #312E81 0%, #232063 52%, #15133E 100%);
+    --vdt-sb-head: rgba(20, 18, 58, 0.46);
+    --vdt-sb-sub: rgba(20, 18, 58, 0.28);
+    --vdt-sb-border: rgba(255, 255, 255, 0.13);
+    --vdt-sb-hover: rgba(255, 255, 255, 0.11);
+    --vdt-sb-open: rgba(255, 255, 255, 0.15);
+    --vdt-sb-active: linear-gradient(135deg, #6366F1 0%, #4338CA 100%);
+    --vdt-sb-active-shadow: 0 8px 20px rgba(99, 102, 241, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    --vdt-sb-subactive-bg: linear-gradient(90deg, rgba(99, 102, 241, 0.44), rgba(67, 56, 202, 0.18));
+    --vdt-sb-accent: #A5B4FC;
+    --vdt-sb-text: #E0E7FF;
+    --vdt-sb-muted: #B4BFF0;
+    --vdt-sb-tree: rgba(255, 255, 255, 0.18);
+    --vdt-wave-1: rgba(255, 255, 255, 0.06);
+    --vdt-wave-2: rgba(129, 140, 248, 0.14);
+    --vdt-wave-3: rgba(255, 255, 255, 0.08);
+    --vdt-rim: rgba(165, 180, 252, 0.46);
+
+    --vdt-primary-grad: linear-gradient(135deg, #4F46E5 0%, #3730A3 100%);
+    --vdt-primary-hover-grad: linear-gradient(135deg, #4338CA 0%, #312E81 100%);
+    --vdt-primary-shadow: 0 8px 18px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --vdt-primary-soft: #EEF2FF;
+    --vdt-primary-border: #C7D2FE;
+    --vdt-primary-text: #4338CA;
+    --vdt-thead-grad: linear-gradient(90deg, #ECEFFE 0%, #E0E7FF 100%);
+    --vdt-thead-text: #312E81;
+    --vdt-avatar: linear-gradient(135deg, #6366F1, #312E81);
+    --vdt-cluster-grad: linear-gradient(135deg, #3730A3 0%, #1E1B4B 100%);
+    --vdt-cluster-shadow: 0 6px 16px rgba(55, 48, 163, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --vdt-cluster-select: rgba(255, 255, 255, 0.14);
+    --vdt-topbar-line: linear-gradient(90deg, #4F46E5 0%, #818CF8 42%, transparent 100%);
+    --vdt-canvas-bg:
+        radial-gradient(circle at 100% 0%, rgba(79, 70, 229, 0.065), transparent 36%),
+        radial-gradient(circle at 0% 100%, rgba(129, 140, 248, 0.05), transparent 38%),
+        #F8FAFC;
+    --vdt-cursor-border: rgba(67, 56, 202, 0.78);
+    --vdt-cursor-bg: rgba(79, 70, 229, 0.08);
+    --vdt-cursor-active: #4338CA;
+    --vdt-row-hover: rgba(238, 242, 255, 0.72);
+}
+
+html[data-vd-theme="espresso"] {
+    --vdt-sb-bg:
+        radial-gradient(circle at 88% 8%, rgba(251, 191, 36, 0.24), transparent 42%),
+        radial-gradient(circle at 12% 92%, rgba(217, 119, 6, 0.24), transparent 48%),
+        linear-gradient(168deg, #633924 0%, #4A2919 52%, #2F190E 100%);
+    --vdt-sb-head: rgba(42, 22, 12, 0.46);
+    --vdt-sb-sub: rgba(42, 22, 12, 0.28);
+    --vdt-sb-border: rgba(255, 255, 255, 0.13);
+    --vdt-sb-hover: rgba(255, 255, 255, 0.11);
+    --vdt-sb-open: rgba(255, 255, 255, 0.14);
+    --vdt-sb-active: linear-gradient(135deg, #D97706 0%, #B45309 100%);
+    --vdt-sb-active-shadow: 0 8px 20px rgba(217, 119, 6, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+    --vdt-sb-subactive-bg: linear-gradient(90deg, rgba(217, 119, 6, 0.42), rgba(180, 83, 9, 0.18));
+    --vdt-sb-accent: #FCD34D;
+    --vdt-sb-text: #FEF3C7;
+    --vdt-sb-muted: #DEC3A5;
+    --vdt-sb-tree: rgba(255, 255, 255, 0.18);
+    --vdt-wave-1: rgba(255, 255, 255, 0.06);
+    --vdt-wave-2: rgba(251, 191, 36, 0.13);
+    --vdt-wave-3: rgba(255, 255, 255, 0.08);
+    --vdt-rim: rgba(252, 211, 77, 0.42);
+
+    --vdt-primary-grad: linear-gradient(135deg, #B45309 0%, #78350F 100%);
+    --vdt-primary-hover-grad: linear-gradient(135deg, #92400E 0%, #632B0C 100%);
+    --vdt-primary-shadow: 0 8px 18px rgba(180, 83, 9, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --vdt-primary-soft: #FFFBEB;
+    --vdt-primary-border: #FDE68A;
+    --vdt-primary-text: #B45309;
+    --vdt-thead-grad: linear-gradient(90deg, #FDF6E7 0%, #F8EBD0 100%);
+    --vdt-thead-text: #78350F;
+    --vdt-avatar: linear-gradient(135deg, #D97706, #78350F);
+    --vdt-cluster-grad: linear-gradient(135deg, #633924 0%, #3A1F12 100%);
+    --vdt-cluster-shadow: 0 6px 16px rgba(99, 57, 36, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --vdt-cluster-select: rgba(255, 255, 255, 0.14);
+    --vdt-topbar-line: linear-gradient(90deg, #B45309 0%, #F59E0B 42%, transparent 100%);
+    --vdt-canvas-bg:
+        radial-gradient(circle at 100% 0%, rgba(180, 83, 9, 0.06), transparent 36%),
+        radial-gradient(circle at 0% 100%, rgba(251, 191, 36, 0.05), transparent 38%),
+        #F8FAFC;
+    --vdt-cursor-border: rgba(180, 83, 9, 0.78);
+    --vdt-cursor-bg: rgba(217, 119, 6, 0.08);
+    --vdt-cursor-active: #B45309;
+    --vdt-row-hover: rgba(255, 251, 235, 0.72);
+}
+
+html[data-vd-theme="obsidian"] {
+    --vdt-sb-bg:
+        radial-gradient(circle at 88% 8%, rgba(234, 179, 8, 0.24), transparent 42%),
+        radial-gradient(circle at 12% 92%, rgba(202, 138, 4, 0.20), transparent 48%),
+        linear-gradient(168deg, #222229 0%, #16161C 52%, #0B0B0E 100%);
+    --vdt-sb-head: rgba(10, 10, 14, 0.56);
+    --vdt-sb-sub: rgba(10, 10, 14, 0.34);
+    --vdt-sb-border: rgba(255, 255, 255, 0.11);
+    --vdt-sb-hover: rgba(255, 255, 255, 0.09);
+    --vdt-sb-open: rgba(255, 255, 255, 0.12);
+    --vdt-sb-active: linear-gradient(135deg, #CA8A04 0%, #9A6700 100%);
+    --vdt-sb-active-shadow: 0 8px 20px rgba(202, 138, 4, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    --vdt-sb-subactive-bg: linear-gradient(90deg, rgba(202, 138, 4, 0.38), rgba(154, 103, 0, 0.16));
+    --vdt-sb-accent: #FDE047;
+    --vdt-sb-text: #F4F4F5;
+    --vdt-sb-muted: #A1A1AA;
+    --vdt-sb-tree: rgba(255, 255, 255, 0.16);
+    --vdt-wave-1: rgba(255, 255, 255, 0.05);
+    --vdt-wave-2: rgba(234, 179, 8, 0.13);
+    --vdt-wave-3: rgba(255, 255, 255, 0.07);
+    --vdt-rim: rgba(253, 224, 71, 0.42);
+
+    --vdt-primary-grad: linear-gradient(135deg, #27272A 0%, #09090B 100%);
+    --vdt-primary-hover-grad: linear-gradient(135deg, #18181B 0%, #000000 100%);
+    --vdt-primary-shadow: 0 8px 18px rgba(24, 24, 27, 0.30), inset 0 1px 0 rgba(253, 224, 71, 0.26);
+    --vdt-primary-soft: #FEFCE8;
+    --vdt-primary-border: #FEF08A;
+    --vdt-primary-text: #A16207;
+    --vdt-thead-grad: linear-gradient(90deg, #F4F4F5 0%, #FEF9C3 100%);
+    --vdt-thead-text: #18181B;
+    --vdt-avatar: linear-gradient(135deg, #CA8A04, #18181B);
+    --vdt-cluster-grad: linear-gradient(135deg, #27272A 0%, #09090B 100%);
+    --vdt-cluster-shadow: 0 6px 16px rgba(9, 9, 11, 0.30), inset 0 1px 0 rgba(253, 224, 71, 0.24);
+    --vdt-cluster-select: rgba(255, 255, 255, 0.12);
+    --vdt-topbar-line: linear-gradient(90deg, #CA8A04 0%, #FDE047 42%, transparent 100%);
+    --vdt-canvas-bg:
+        radial-gradient(circle at 100% 0%, rgba(202, 138, 4, 0.06), transparent 36%),
+        radial-gradient(circle at 0% 100%, rgba(24, 24, 27, 0.045), transparent 38%),
+        #F8FAFC;
+    --vdt-cursor-border: rgba(161, 98, 7, 0.80);
+    --vdt-cursor-bg: rgba(202, 138, 4, 0.09);
+    --vdt-cursor-active: #A16207;
+    --vdt-row-hover: rgba(254, 252, 232, 0.72);
+}
+
 /* =========================================================================
  * APPLY SKIN ONLY WHEN NON-ORIGINAL THEME IS ACTIVE
  * ========================================================================= */

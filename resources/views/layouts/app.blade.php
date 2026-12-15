@@ -12,7 +12,7 @@
         (function () {
             try {
                 var t = localStorage.getItem('vd-theme');
-                if (t && ['original', 'burgundy', 'soft-burgundy', 'emerald', 'navy'].indexOf(t) !== -1) {
+                if (t && ['original', 'burgundy', 'soft-burgundy', 'emerald', 'navy', 'teal', 'plum', 'indigo', 'espresso', 'obsidian'].indexOf(t) !== -1) {
                     document.documentElement.setAttribute('data-vd-theme', t);
                 }
             } catch (e) {}
@@ -832,7 +832,12 @@
                                  { key: 'burgundy', label: 'Burgundy', desc: 'Deep Maroon', dot: '#7A0E2C', ring: '#B81D46' },
                                  { key: 'soft-burgundy', label: 'Soft Burgundy', desc: 'Warm Wine', dot: '#6E2B3E', ring: '#94435A' },
                                  { key: 'emerald', label: 'Emerald', desc: 'Forest Green', dot: '#065F46', ring: '#10B981' },
-                                 { key: 'navy', label: 'Navy', desc: 'Royal Blue', dot: '#0E2A4D', ring: '#1D63D8' }
+                                 { key: 'navy', label: 'Navy', desc: 'Royal Blue', dot: '#0E2A4D', ring: '#1D63D8' },
+                                 { key: 'teal', label: 'Ocean Teal', desc: 'Fresh Cyan', dot: '#0E666B', ring: '#14B8A6' },
+                                 { key: 'plum', label: 'Royal Plum', desc: 'Imperial Violet', dot: '#581C87', ring: '#9333EA' },
+                                 { key: 'indigo', label: 'Midnight Indigo', desc: 'Modern Cobalt', dot: '#312E81', ring: '#6366F1' },
+                                 { key: 'espresso', label: 'Warm Espresso', desc: 'Luxury Bronze', dot: '#633924', ring: '#D97706' },
+                                 { key: 'obsidian', label: 'Obsidian Gold', desc: 'Carbon & Gold', dot: '#18181B', ring: '#CA8A04' }
                              ],
                              pickTheme(key, evt) {
                                  if (key === this.currentTheme) {
@@ -981,26 +986,27 @@
                              x-transition:leave="transition ease-in duration-100"
                              x-transition:leave-start="opacity-100 scale-100 translate-y-0"
                              x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
-                             class="absolute right-0 mt-2.5 w-56 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-2 z-50 overflow-hidden">
-                            <div class="px-3.5 py-2 border-b border-slate-100">
+                             class="absolute right-0 mt-2.5 w-80 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-2 z-50 overflow-hidden">
+                            <div class="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
                                 <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Tema Warna</p>
+                                <span class="text-[10px] font-bold text-slate-400">10 Pilihan</span>
                             </div>
-                            <div class="p-1.5 space-y-0.5">
+                            <div class="p-2 grid grid-cols-2 gap-1">
                                 <template x-for="t in themes" :key="t.key">
                                     <button type="button"
                                             @click="pickTheme(t.key, $event)"
-                                            :class="currentTheme === t.key ? 'bg-slate-100/90 text-slate-900' : 'text-slate-700 hover:bg-slate-50'"
-                                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition cursor-pointer">
-                                        <span class="flex items-center gap-2.5">
-                                            <span class="w-5 h-5 rounded-full shadow-inner shrink-0 ring-2 ring-offset-1"
+                                            :class="currentTheme === t.key ? 'bg-slate-100/95 text-slate-900 ring-1 ring-slate-200' : 'text-slate-700 hover:bg-slate-50'"
+                                            class="w-full flex items-center justify-between px-2 py-2 rounded-xl text-left transition cursor-pointer">
+                                        <span class="flex items-center gap-2 min-w-0">
+                                            <span class="w-4 h-4 rounded-full shadow-inner shrink-0 ring-2 ring-offset-1"
                                                   :style="'background:' + t.dot + '; --tw-ring-color:' + (currentTheme === t.key ? t.ring : 'transparent')"></span>
-                                            <span>
-                                                <span class="block text-xs font-bold leading-tight" x-text="t.label"></span>
-                                                <span class="block text-[10px] text-slate-400 font-medium" x-text="t.desc"></span>
+                                            <span class="min-w-0">
+                                                <span class="block text-[11.5px] font-bold leading-tight truncate" x-text="t.label"></span>
+                                                <span class="block text-[9.5px] text-slate-400 font-medium truncate" x-text="t.desc"></span>
                                             </span>
                                         </span>
                                         <span x-show="currentTheme === t.key"
-                                              class="w-4 h-4 rounded-full flex items-center justify-center text-white text-[10px] font-bold"
+                                              class="w-3.5 h-3.5 rounded-full flex items-center justify-center text-white text-[9px] font-bold shrink-0"
                                               :style="'background:' + t.dot">✓</span>
                                     </button>
                                 </template>
