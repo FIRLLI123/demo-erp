@@ -889,6 +889,9 @@
                                      const duration = 1180;
                                      const easing = 'cubic-bezier(0.4, 0, 0.2, 1)';
                                      vt.ready.then(() => {
+                                         // Snapshot ring sudah tertangkap; sembunyikan elemen DOM asli agar tidak berkedip 1 frame di kiri atas saat transisi selesai
+                                         ring.style.visibility = 'hidden';
+                                         ring.style.opacity = '0';
                                          document.documentElement.animate(
                                              {
                                                  clipPath: [
@@ -899,6 +902,7 @@
                                              {
                                                  duration,
                                                  easing,
+                                                 fill: 'forwards',
                                                  pseudoElement: '::view-transition-new(root)'
                                              }
                                          );
@@ -912,6 +916,7 @@
                                              {
                                                  duration,
                                                  easing,
+                                                 fill: 'forwards',
                                                  pseudoElement: '::view-transition-group(vd-theme-ring)'
                                              }
                                          );
@@ -924,6 +929,7 @@
                                              {
                                                  duration,
                                                  easing: 'linear',
+                                                 fill: 'forwards',
                                                  pseudoElement: '::view-transition-new(vd-theme-ring)'
                                              }
                                          );
