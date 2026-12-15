@@ -888,10 +888,8 @@
                                      });
                                      const duration = 1180;
                                      const easing = 'cubic-bezier(0.4, 0, 0.2, 1)';
+                                     let hideTimer = null;
                                      vt.ready.then(() => {
-                                         // Snapshot ring sudah tertangkap; sembunyikan elemen DOM asli agar tidak berkedip 1 frame di kiri atas saat transisi selesai
-                                         ring.style.visibility = 'hidden';
-                                         ring.style.opacity = '0';
                                          document.documentElement.animate(
                                              {
                                                  clipPath: [
@@ -924,6 +922,7 @@
                                              [
                                                  { opacity: 1, offset: 0 },
                                                  { opacity: 0.92, offset: 0.72 },
+                                                 { opacity: 0, offset: 0.92 },
                                                  { opacity: 0, offset: 1 }
                                              ],
                                              {
@@ -933,8 +932,14 @@
                                                  pseudoElement: '::view-transition-new(vd-theme-ring)'
                                              }
                                          );
+                                         // Sembunyikan elemen DOM asli setelah ring selesai memudar (92%), tepat sebelum View Transition berakhir agar nol kedipan di kiri atas
+                                         hideTimer = setTimeout(() => {
+                                             ring.style.visibility = 'hidden';
+                                             ring.style.opacity = '0';
+                                         }, Math.round(duration * 0.93));
                                      });
                                      vt.finished.finally(() => {
+                                         if (hideTimer) { clearTimeout(hideTimer); }
                                          if (ring.parentNode) { ring.parentNode.removeChild(ring); }
                                      });
                                  } catch (e) {
