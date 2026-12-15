@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\DeviceSessionGuard;
+use App\Services\UserDeviceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -114,6 +115,9 @@ class AuthController extends Controller
                     'updated_at' => now(),
                 ]);
         }
+
+        // Rekam info device terakhir Web (1 user = 1 baris; skip DB write bila identik)
+        UserDeviceService::recordWebLogin((int) $user->id, $request);
 
         // Load TAP context
         $tap = $user->tap_id ? DB::table('taps')->where('id', $user->tap_id)->first() : null;

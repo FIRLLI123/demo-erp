@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\MobileMenuController;
 use App\Services\DeviceSessionGuard;
+use App\Services\UserDeviceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -160,6 +161,24 @@ class MobileAuthController extends Controller
         $tokenId = (int) $lockResult['token_id'];
         $fullToken = $tokenId . '|' . $plainSecret;
 
+        // Rekam info device lengkap + versi APK (1 user = 1 baris; skip DB write bila sama persis)
+        UserDeviceService::recordMobileDevice(
+            (int) $user->id,
+            [
+                'device_id' => $deviceId,
+                'device_brand' => $request->input('device_brand'),
+                'device_model' => $request->input('device_model'),
+                'device_name' => $deviceName,
+                'os_name' => $request->input('os_name', 'Android'),
+                'os_version' => $request->input('os_version'),
+                'app_version' => $request->input('app_version'),
+                'app_build' => $request->input('app_build'),
+            ],
+            $request->ip(),
+            $request->userAgent(),
+            true
+        );
+
         // Catat Audit Log bila tabel activity_logs tersedia
         try {
             if (Schema::hasTable('activity_logs')) {
@@ -218,6 +237,18 @@ class MobileAuthController extends Controller
                 'success' => false,
                 'message' => 'Data Master Sales tidak ditemukan.',
             ], 404);
+        }
+
+        // Auto-Sync ringan: hanya proses jika header device/versi APK dikirim & berbeda dari DB
+        $hdrDevice = UserDeviceService::extractMobileHeaders($request);
+        if ($hdrDevice !== null) {
+            UserDeviceService::recordMobileDevice(
+                (int) $user->id,
+                $hdrDevice,
+                $request->ip(),
+                $request->userAgent(),
+                false
+            );
         }
 
         return response()->json([

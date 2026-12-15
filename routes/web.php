@@ -11,6 +11,7 @@ use App\Http\Controllers\SalesController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\UserDeviceController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AiAssistantController;
@@ -242,6 +243,7 @@ Route::middleware(['auth', 'single.session'])->group(function () {
     Route::prefix('reports')->name('reports.')->group(function () {
         Route::get('/', [ReportController::class, 'index'])->middleware('perm:reports.view')->name('index');
         Route::get('/audit', [AuditLogController::class, 'index'])->middleware('perm:audit.view')->name('audit');
+        Route::get('/devices', [UserDeviceController::class, 'index'])->middleware('perm:audit.view')->name('devices');
         Route::get('/export-excel', [ReportController::class, 'exportExcel'])->middleware('perm:reports.view')->name('export-excel');
         Route::get('/print-pdf', [ReportController::class, 'printPdf'])->middleware('perm:reports.view')->name('print-pdf');
     });
