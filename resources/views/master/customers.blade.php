@@ -761,12 +761,7 @@
                     </button>
                 </div>
 
-                <div class="relative w-full sm:w-72">
-                    <input type="text"
-                           x-model="reqSearch"
-                           placeholder="Cari nama outlet, kode ORQ, sales, TAP..."
-                           class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                </div>
+                <x-search-input model="reqSearch" placeholder="Cari nama outlet, kode ORQ, sales, TAP..." width="w-full sm:w-72" />
             </div>
 
             <!-- Tabel Pengajuan -->

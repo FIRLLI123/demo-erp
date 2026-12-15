@@ -181,11 +181,14 @@
         </div>
 
         <!-- Filter Bar -->
-        <div class="mb-5 bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-            <form method="GET" action="{{ route('master.pjp') }}" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Filter Sales</label>
-                    <select name="sales_id" onchange="this.form.submit()" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
+        <div class="mb-4 bg-slate-200/75 rounded-2xl border border-slate-300 p-3.5 shadow-xs">
+            <form method="GET" action="{{ route('master.pjp') }}" class="flex flex-wrap items-end gap-3">
+                @if(request()->filled('search'))
+                    <input type="hidden" name="search" value="{{ request('search') }}">
+                @endif
+                <div class="min-w-[180px] flex-1 sm:flex-initial">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Filter Sales</label>
+                    <select name="sales_id" onchange="this.form.submit()" class="w-full text-xs font-bold bg-white border border-slate-300 rounded-xl px-3 py-2 focus:outline-none">
                         <option value="ALL">Semua Sales</option>
                         @foreach($salesList as $s)
                             <option value="{{ $s->id }}" {{ request('sales_id') == $s->id ? 'selected' : '' }}>[{{ $s->code }}] {{ $s->name }}</option>
@@ -193,9 +196,9 @@
                     </select>
                 </div>
 
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Filter Hari</label>
-                    <select name="day" onchange="this.form.submit()" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
+                <div class="min-w-[150px] flex-1 sm:flex-initial">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Filter Hari</label>
+                    <select name="day" onchange="this.form.submit()" class="w-full text-xs font-bold bg-white border border-slate-300 rounded-xl px-3 py-2 focus:outline-none">
                         <option value="ALL">Semua Hari</option>
                         @foreach($days as $day)
                             <option value="{{ $day }}" {{ request('day') == $day ? 'selected' : '' }}>{{ $day }}</option>
@@ -203,9 +206,9 @@
                     </select>
                 </div>
 
-                <div>
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Filter Wilayah TAP</label>
-                    <select name="tap_id" onchange="this.form.submit()" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
+                <div class="min-w-[170px] flex-1 sm:flex-initial">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Filter Wilayah TAP</label>
+                    <select name="tap_id" onchange="this.form.submit()" class="w-full text-xs font-bold bg-white border border-slate-300 rounded-xl px-3 py-2 focus:outline-none">
                         <option value="ALL">Semua TAP</option>
                         @foreach($taps as $tap)
                             <option value="{{ $tap->id }}" {{ request('tap_id') == $tap->id ? 'selected' : '' }}>{{ $tap->name }}</option>
@@ -213,28 +216,42 @@
                     </select>
                 </div>
 
-                <div class="sm:col-span-2">
-                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Pencarian</label>
-                    <div class="flex items-center gap-2">
-                        <input type="text" name="search" value="{{ request('search') }}" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
-                        <button type="submit" class="px-4 py-2 bg-slate-900 text-white font-bold rounded-xl text-xs shrink-0">
-                            Cari
-                        </button>
-                        @if(request()->hasAny(['sales_id', 'day', 'tap_id', 'search']))
-                            <a href="{{ route('master.pjp') }}" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl text-xs shrink-0">
-                                Reset
-                            </a>
-                        @endif
-                    </div>
-                </div>
+                @if(request()->hasAny(['sales_id', 'day', 'tap_id', 'search']))
+                    <a href="{{ route('master.pjp') }}" class="px-3.5 py-2 bg-slate-300/80 hover:bg-rose-100 hover:text-rose-700 text-slate-700 font-bold rounded-xl text-xs shrink-0 transition">
+                        Reset
+                    </a>
+                @endif
             </form>
         </div>
 
         <!-- Tabel Daftar PJP -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-                <span class="text-xs font-extrabold text-slate-800">Daftar Jadwal Kunjungan Sales</span>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] bg-slate-200 text-slate-700 font-mono font-bold">{{ number_format($pjps->total()) }} Baris</span>
+            <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-extrabold text-slate-800">Daftar Jadwal Kunjungan Sales</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] bg-slate-200 text-slate-700 font-mono font-bold">{{ number_format($pjps->total()) }} Baris</span>
+                </div>
+                <form method="GET" action="{{ route('master.pjp') }}" class="flex items-center gap-1.5 w-full sm:w-auto">
+                    @foreach(['sales_id', 'day', 'tap_id'] as $keepKey)
+                        @if(request()->filled($keepKey))
+                            <input type="hidden" name="{{ $keepKey }}" value="{{ request($keepKey) }}">
+                        @endif
+                    @endforeach
+                    <div class="vd-search-wrap relative inline-flex items-center flex-1 sm:w-72">
+                        <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600 transition-colors">
+                            <i data-lucide="search" class="w-4 h-4"></i>
+                        </div>
+                        <input type="text"
+                               name="search"
+                               value="{{ request('search') }}"
+                               placeholder="Cari outlet, sales, catatan PJP..."
+                               class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none transition-all">
+                    </div>
+                    <button type="submit" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        <span>Cari</span>
+                    </button>
+                </form>
             </div>
 
             <div class="overflow-x-auto">
