@@ -20,7 +20,7 @@
     'showCount' => true,
 ])
 
-<div class="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 mb-5 shadow-2xs transition-all">
+<div class="bg-slate-200/75 border border-slate-300 rounded-2xl p-3.5 mb-4 shadow-xs transition-all">
     @if($serverSide)
         <form method="GET" action="{{ $action }}" x-ref="filterForm" @submit="if (typeof onServerSubmit === 'function') onServerSubmit()">
             <input type="hidden" name="per_page" :value="perPage">
@@ -29,7 +29,7 @@
         
         <!-- Deretan Filter Spinner / Dropdown -->
         <div class="flex flex-wrap items-center gap-2.5 flex-1">
-            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mr-1">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5 mr-1">
                 <i data-lucide="filter" class="w-3.5 h-3.5 text-rose-600"></i>
                 <span>Filter:</span>
             </span>
@@ -43,7 +43,7 @@
                     <select @if($serverSide) name="area_id" @endif
                             x-model="selectedArea" 
                             @change="onAreaChange()"
-                            :class="selectedArea ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800'"
+                            :class="selectedArea ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-300 bg-white text-slate-800'"
                             class="w-full text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-rose-500 cursor-pointer shadow-2xs hover:border-slate-300 transition-all appearance-none">
                         <option value="">-- Semua Area --</option>
                         @foreach($areas as $ar)
@@ -65,7 +65,7 @@
                     <select @if($serverSide) name="cluster_id" @endif
                             x-model="selectedCluster" 
                             @change="onClusterChange()"
-                            :class="selectedCluster ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800'"
+                            :class="selectedCluster ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-300 bg-white text-slate-800'"
                             class="w-full text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-rose-500 cursor-pointer shadow-2xs hover:border-slate-300 transition-all appearance-none">
                         <option value="">-- Semua Cluster --</option>
                         <template x-for="cls in clusterOptions" :key="cls.id">
@@ -87,7 +87,7 @@
                     <select @if($serverSide) name="tap_id" @endif
                             x-model="selectedTap" 
                             @change="if (typeof onTapChange === 'function') onTapChange()"
-                            :class="selectedTap ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800'"
+                            :class="selectedTap ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-300 bg-white text-slate-800'"
                             class="w-full text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-rose-500 cursor-pointer shadow-2xs hover:border-slate-300 transition-all appearance-none">
                         <option value="">-- Semua Kantor TAP --</option>
                         <template x-for="tp in tapOptions" :key="tp.id">
@@ -109,7 +109,7 @@
                     <select @if($serverSide) name="type" @endif
                             x-model="selectedType" 
                             @change="if (typeof onTypeChange === 'function') onTypeChange()"
-                            :class="selectedType !== 'ALL' && selectedType !== '' ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-200 bg-white text-slate-800'"
+                            :class="selectedType !== 'ALL' && selectedType !== '' ? 'border-rose-500 ring-2 ring-rose-500/10 text-rose-900 bg-rose-50/20' : 'border-slate-300 bg-white text-slate-800'"
                             class="w-full text-xs font-bold border rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-rose-500 cursor-pointer shadow-2xs hover:border-slate-300 transition-all appearance-none">
                         @if($typeMode === 'customer')
                             <option value="ALL">-- Semua Tipe Toko --</option>
