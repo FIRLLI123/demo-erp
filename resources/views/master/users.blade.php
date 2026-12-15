@@ -503,7 +503,18 @@
                                         </div>
                                         <div>
                                             <span class="font-extrabold text-slate-900 block text-xs">{{ $u->name }}</span>
-                                            <span class="text-[11px] text-slate-500 font-mono">{{ $u->email }}</span>
+                                            <span class="text-[11px] text-slate-500 font-mono block">{{ $u->email }}</span>
+                                            @if(!empty($u->is_it_dev_account))
+                                                <span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 text-[9.5px] font-bold">
+                                                    Multi-Login (IT-DEV)
+                                                </span>
+                                            @elseif(!empty($u->has_active_session))
+                                                <span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-bold"
+                                                      title="Sedang login di {{ $u->active_session_device }} sejak {{ $u->active_session_since }}">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                                    <span>{{ $u->active_session_device }} &bull; {{ $u->active_session_since }}</span>
+                                                </span>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>
@@ -616,6 +627,23 @@
                                                 class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all cursor-pointer active:scale-95">
                                             Edit
                                         </button>
+                                        @endcan
+
+                                        @can('users.force_logout')
+                                            @if(!empty($u->has_active_session) && empty($u->is_it_dev_account))
+                                            <form method="POST"
+                                                  action="{{ route('master.users.force-logout', $u->id) }}"
+                                                  onsubmit="return confirm('Reset sesi / Paksa Logout untuk akun {{ addslashes($u->name) }} ({{ addslashes($u->active_session_device ?? '') }})?')"
+                                                  class="inline">
+                                                @csrf
+                                                <button type="submit"
+                                                        class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition-all inline-flex items-center gap-1 cursor-pointer active:scale-95"
+                                                        title="Paksa Logout / Reset Sesi Aktif">
+                                                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                                                    <span>Reset Sesi</span>
+                                                </button>
+                                            </form>
+                                            @endif
                                         @endcan
                                     </div>
                                 </td>

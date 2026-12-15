@@ -2162,7 +2162,19 @@ class MasterController extends Controller
             ->get()
             ->groupBy('user_id');
 
-        $users = $usersRaw->map(function ($u) use ($allMappings, $tapClusterMap, $clusterAreaMap, $tapsByCluster, $clustersByArea) {
+        // Ambil sesi mobile aktif per user untuk status & tombol Reset Sesi
+        $activeMobileTokens = Schema::hasTable('mobile_access_tokens')
+            ? DB::table('mobile_access_tokens')
+                ->whereIn('user_id', $userIds)
+                ->where(function ($q) {
+                    $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                })
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('user_id')
+            : collect();
+
+        $users = $usersRaw->map(function ($u) use ($allMappings, $activeMobileTokens, $tapClusterMap, $clusterAreaMap, $tapsByCluster, $clustersByArea) {
             $userMaps = $allMappings->get($u->id, collect([]));
             $u->mapped_area_ids = $userMaps->pluck('area_id')->filter()->unique()->values()->map('intval')->toArray();
             $u->mapped_cluster_ids = $userMaps->pluck('cluster_id')->filter()->unique()->values()->map('intval')->toArray();
@@ -2229,6 +2241,25 @@ class MasterController extends Controller
 
             $u->taps_count = count($u->effective_tap_ids);
             $u->warehouses_count = count($u->mapped_warehouse_ids);
+
+            // Info sesi aktif Web / Mobile (untuk monitoring & tombol Paksa Logout)
+            $u->is_it_dev_account = \App\Services\DeviceSessionGuard::isItDev($u);
+            $mobTok = $activeMobileTokens->get($u->id)?->first();
+            $hasWeb = !empty($u->active_web_session_id ?? null);
+            $u->has_active_session = $hasWeb || ($mobTok !== null);
+            if ($mobTok) {
+                $u->active_session_platform = 'MOBILE';
+                $u->active_session_device = (string) ($mobTok->device_name ?: 'Android');
+                $u->active_session_since = \App\Services\DeviceSessionGuard::formatSince($mobTok->created_at ?? $mobTok->last_used_at);
+            } elseif ($hasWeb) {
+                $u->active_session_platform = 'WEB';
+                $u->active_session_device = (string) ($u->active_web_device ?: 'Browser Web');
+                $u->active_session_since = \App\Services\DeviceSessionGuard::formatSince($u->active_web_login_at ?? null);
+            } else {
+                $u->active_session_platform = null;
+                $u->active_session_device = null;
+                $u->active_session_since = null;
+            }
             return $u;
         });
 
@@ -2328,6 +2359,29 @@ class MasterController extends Controller
             'clusters' => $clustersList,
             'taps' => $tapsList,
         ]);
+    }
+
+    /**
+     * Paksa Logout / Reset Sesi Aktif User (Web & Mobile)
+     * Memerlukan permission users.force_logout (atau user IT-DEV / Super User).
+     */
+    public function forceLogoutUser(Request $request, $id)
+    {
+        $res = \App\Services\DeviceSessionGuard::forceLogoutUser(
+            (int) $id,
+            \Illuminate\Support\Facades\Auth::user(),
+            $request->ip(),
+            $request->userAgent()
+        );
+
+        if (empty($res['found'])) {
+            return redirect()->back()->with('error', 'Akun pengguna tidak ditemukan.');
+        }
+
+        return redirect()->back()->with(
+            'success',
+            "Sesi aktif untuk akun '{$res['target_name']}' berhasil direset (Paksa Logout). User kini dapat login kembali."
+        );
     }
 
     public function storeUser(Request $request)

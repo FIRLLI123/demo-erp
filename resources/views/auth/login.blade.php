@@ -240,13 +240,29 @@
             color: rgba(255, 255, 255, 0.94);
         }
 
-        .vd-warehouse-art {
+        .vd-tap-wrap {
+            margin-top: auto;
+            padding-top: 28px;
+            padding-bottom: 14px;
+            position: relative;
+            z-index: 2;
+        }
+        .vd-tap-wrap img {
+            display: block;
+            height: clamp(86px, 12vh, 114px);
+            width: auto;
+            max-width: 82%;
+            object-fit: contain;
+            filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.24));
+        }
+
+        .vd-bottom-wave {
             position: absolute;
             left: 0;
             right: 0;
             bottom: 0;
             width: 100%;
-            height: 240px;
+            height: 160px;
             pointer-events: none;
             z-index: 1;
         }
@@ -753,7 +769,8 @@
             .vd-left-divider { margin: 14px 0 14px; }
             .vd-left-headline { font-size: 18px; max-width: 100%; }
             .vd-mod-grid { display: none; }
-            .vd-warehouse-art { height: 120px; opacity: 0.55; }
+            .vd-tap-wrap { display: none; }
+            .vd-bottom-wave { height: 90px; opacity: 0.65; }
             .vd-right {
                 margin-left: 0;
                 width: 100%;
@@ -829,27 +846,15 @@
             </div>
         </div>
 
-        <!-- Ilustrasi Gudang & Truk Distribusi -->
-        <svg class="vd-warehouse-art" viewBox="0 0 580 220" preserveAspectRatio="none">
-            <defs>
-                <linearGradient id="vdWhGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
-                    <stop offset="1" stop-color="#4E0A1D" stop-opacity="0.04"/>
-                </linearGradient>
-            </defs>
-            <polygon points="0,80 180,35 390,95 390,190 0,190" fill="url(#vdWhGrad)"/>
-            <rect x="42" y="105" width="76" height="65" rx="4" fill="#ffffff" opacity="0.10"/>
-            <rect x="134" y="105" width="76" height="65" rx="4" fill="#ffffff" opacity="0.08"/>
-            <g transform="translate(155, 118)" opacity="0.88">
-                <rect x="0" y="0" width="94" height="50" rx="5" fill="#FCE7EE"/>
-                <path d="M96 14h24l10 15v21H96z" fill="#F8D2DF"/>
-                <rect x="102" y="19" width="16" height="11" rx="2" fill="#7A102D" opacity="0.6"/>
-                <circle cx="24" cy="52" r="9" fill="#3B0816"/><circle cx="24" cy="52" r="4" fill="#E2E8F0"/>
-                <circle cx="112" cy="52" r="9" fill="#3B0816"/><circle cx="112" cy="52" r="4" fill="#E2E8F0"/>
-                <text x="47" y="32" text-anchor="middle" font-size="14" font-weight="900" fill="#9E193E" font-family="Plus Jakarta Sans, sans-serif">W</text>
-            </g>
-            <path d="M0,175 Q160,210 340,165 T580,145 L580,220 L0,220 Z" fill="#ffffff" opacity="0.86"/>
-            <path d="M0,192 Q180,222 360,175 T580,158 L580,220 L0,220 Z" fill="#9E193E"/>
+        <!-- Logo Telkomsel Authorized Partner (TAP) Putih Transparan -->
+        <div class="vd-tap-wrap">
+            <img src="{{ asset('images/logo_tap_white.png') }}?v={{ @filemtime(public_path('images/logo_tap_white.png')) }}" alt="Telkomsel Authorized Partner">
+        </div>
+
+        <!-- Gelombang Lembut Kiri Bawah -->
+        <svg class="vd-bottom-wave" viewBox="0 0 580 160" preserveAspectRatio="none">
+            <path d="M0,100 Q160,145 340,90 T580,58 L580,160 L0,160 Z" fill="rgba(255, 255, 255, 0.11)"/>
+            <path d="M0,126 Q180,156 360,112 T580,86 L580,160 L0,160 Z" fill="rgba(244, 114, 146, 0.14)"/>
         </svg>
     </aside>
 

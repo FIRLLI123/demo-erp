@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/');
         $middleware->alias([
             'perm' => \App\Http\Middleware\CheckPermission::class,
+            'single.session' => \App\Http\Middleware\EnsureSingleWebSession::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

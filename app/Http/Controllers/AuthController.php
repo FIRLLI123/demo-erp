@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Services\DeviceSessionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use App\Models\User;
+use Illuminate\Support\Facades\Schema;
 
 class AuthController extends Controller
 {
@@ -59,6 +61,36 @@ class AuthController extends Controller
             return $this->loginFailed($request, 'Akun pengguna ini berstatus NON-AKTIF (99). Akses ke Velo Dash ditutup.');
         }
 
+        $isItDev = DeviceSessionGuard::isItDev($user);
+
+        // Akun yang memiliki sales_id khusus untuk Mobile Velo Force (kecuali IT-DEV)
+        if (!$isItDev && !is_null($user->sales_id)) {
+            return $this->loginFailed($request, 'Akun ini khusus aplikasi Mobile (Velo Force) dan tidak dapat masuk ke Web.');
+        }
+
+        // Strict 1-User-1-Device Web Lock (tanpa auto-expire; kecuali IT-DEV)
+        $hasWebSessionCols = Schema::hasColumn('users', 'active_web_session_id');
+        if (!$isItDev && $hasWebSessionCols) {
+            $lockedMsg = DB::transaction(function () use ($user) {
+                $lockedRow = DB::table('users')
+                    ->where('id', $user->id)
+                    ->lockForUpdate()
+                    ->select('active_web_session_id', 'active_web_device', 'active_web_login_at')
+                    ->first();
+
+                if ($lockedRow && !empty($lockedRow->active_web_session_id)) {
+                    $deviceLabel = trim((string) ($lockedRow->active_web_device ?: 'Browser lain'));
+                    $since = DeviceSessionGuard::formatSince($lockedRow->active_web_login_at);
+                    return "Akun sedang aktif di {$deviceLabel} sejak {$since}. Silakan logout terlebih dahulu atau hubungi Admin.";
+                }
+                return null;
+            });
+
+            if ($lockedMsg !== null) {
+                return $this->loginFailed($request, $lockedMsg);
+            }
+        }
+
         // Sinkronkan role_id dengan Spatie model_has_roles bila belum tersinkron
         if ($user->role_id) {
             $roleRow = \Spatie\Permission\Models\Role::find($user->role_id);
@@ -69,6 +101,19 @@ class AuthController extends Controller
 
         Auth::login($user, $remember);
         $request->session()->regenerate();
+
+        // Kunci sesi Web aktif di database (untuk non-IT-DEV)
+        if (!$isItDev && $hasWebSessionCols) {
+            DB::table('users')
+                ->where('id', $user->id)
+                ->update([
+                    'active_web_session_id' => $request->session()->getId(),
+                    'active_web_device' => DeviceSessionGuard::parseWebDevice($request->userAgent()),
+                    'active_web_login_at' => now(),
+                    'active_web_ip' => $request->ip() ?? '127.0.0.1',
+                    'updated_at' => now(),
+                ]);
+        }
 
         // Load TAP context
         $tap = $user->tap_id ? DB::table('taps')->where('id', $user->tap_id)->first() : null;
@@ -217,8 +262,23 @@ class AuthController extends Controller
     public function logout(Request $request)
     {
         $user = Auth::user();
+        $currentSessionId = $request->session()->getId();
 
-        if ($user && \Illuminate\Support\Facades\Schema::hasTable('activity_logs')) {
+        if ($user && Schema::hasColumn('users', 'active_web_session_id')) {
+            // Lepas kunci sesi Web hanya jika cocok dengan session saat ini
+            DB::table('users')
+                ->where('id', $user->id)
+                ->where('active_web_session_id', $currentSessionId)
+                ->update([
+                    'active_web_session_id' => null,
+                    'active_web_device' => null,
+                    'active_web_login_at' => null,
+                    'active_web_ip' => null,
+                    'updated_at' => now(),
+                ]);
+        }
+
+        if ($user && Schema::hasTable('activity_logs')) {
             DB::table('activity_logs')->insert([
                 'user_id' => $user->id,
                 'user_name' => $user->name,

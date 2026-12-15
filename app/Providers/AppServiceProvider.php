@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\DeviceSessionGuard;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -22,7 +23,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::before(function ($user, $ability) {
             // has_full_access = cakupan WILAYAH (bukan hak akses menu), jadi tidak boleh bypass permission.
-            if ($user->hasRole('Super User')) {
+            // User dengan nama IT-DEV dan role Super User bypass seluruh permission.
+            if (DeviceSessionGuard::isItDev($user) || $user->hasRole('Super User')) {
                 return true;
             }
             return null;

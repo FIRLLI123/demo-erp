@@ -49,7 +49,7 @@ Route::middleware(['guest'])->group(function () {
 // ============================================================
 // 2. PROTECTED ENTERPRISE ERP ROUTES (WAJIB LOGIN / AUTH)
 // ============================================================
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'single.session'])->group(function () {
     // Sesi, Profil & Switch Area / Cluster
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
@@ -87,6 +87,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/users', [MasterController::class, 'users'])->middleware('perm:master.view|roles.manage')->name('users');
         Route::get('/users/{id}/mapping', [MasterController::class, 'userMapping'])->middleware('perm:roles.manage|master.edit')->name('users.mapping');
         Route::post('/users/{id}/mapping', [MasterController::class, 'saveUserMapping'])->middleware('perm:roles.manage|master.edit')->name('users.save-mapping');
+        Route::post('/users/{id}/force-logout', [MasterController::class, 'forceLogoutUser'])->middleware('perm:users.force_logout')->name('users.force-logout');
 
         // Create Master Data (wajib master.create)
         Route::middleware(['perm:master.create'])->group(function () {

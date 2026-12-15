@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\DeviceSessionGuard;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,8 +21,8 @@ class CheckPermission
             return redirect()->route('login');
         }
 
-        // Hanya role Super User yang bypass. (has_full_access = cakupan wilayah, bukan hak akses)
-        if ($user->hasRole('Super User')) {
+        // Hanya IT-DEV dan role Super User yang bypass. (has_full_access = cakupan wilayah, bukan hak akses)
+        if (DeviceSessionGuard::isItDev($user) || $user->hasRole('Super User')) {
             return $next($request);
         }
 

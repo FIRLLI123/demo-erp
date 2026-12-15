@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\MobileMenuController;
+use App\Services\DeviceSessionGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ class MobileAuthController extends Controller
             'email' => 'required|email',
             'password' => 'required|string',
             'device_name' => 'nullable|string|max:120',
+            'device_id' => 'nullable|string|max:120',
         ], [
             'email.required' => 'Email wajib diisi.',
             'email.email' => 'Format email tidak valid.',
@@ -83,18 +85,79 @@ class MobileAuthController extends Controller
         $plainSecret = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $plainSecret);
         $deviceName = trim((string) ($request->input('device_name') ?: $request->userAgent() ?: 'Velo Force Android'));
+        $deviceId = trim((string) $request->input('device_id', ''));
+        $isItDev = DeviceSessionGuard::isItDev($user);
+        $hasDeviceIdCol = Schema::hasColumn('mobile_access_tokens', 'device_id');
 
-        $tokenId = DB::table('mobile_access_tokens')->insertGetId([
-            'user_id' => $user->id,
-            'sales_id' => $user->sales_id,
-            'token_hash' => $tokenHash,
-            'device_name' => mb_substr($deviceName, 0, 120),
-            'last_used_at' => now(),
-            'expires_at' => null,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // Strict 1-User-1-Device Mobile Lock (tanpa auto-expire; kecuali IT-DEV)
+        // Login ulang dari HP yang SAMA PERSIS (device_id identik) diizinkan & menimpa token lamanya.
+        $lockResult = DB::transaction(function () use ($user, $isItDev, $hasDeviceIdCol, $deviceId, $deviceName, $tokenHash) {
+            DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
 
+            if (!$isItDev) {
+                $existingTokens = DB::table('mobile_access_tokens')
+                    ->where('user_id', $user->id)
+                    ->where(function ($q) {
+                        $q->whereNull('expires_at')
+                            ->orWhere('expires_at', '>', now());
+                    })
+                    ->orderByDesc('id')
+                    ->get();
+
+                if ($existingTokens->isNotEmpty()) {
+                    $latest = $existingTokens->first();
+                    $existingDeviceId = $hasDeviceIdCol ? trim((string) ($latest->device_id ?? '')) : '';
+                    $isSameDevice = $deviceId !== '' && $existingDeviceId !== ''
+                        && strcasecmp($deviceId, $existingDeviceId) === 0;
+
+                    if (!$isSameDevice) {
+                        $activeDevice = trim((string) ($latest->device_name ?: 'Perangkat lain'));
+                        $since = DeviceSessionGuard::formatSince($latest->created_at ?? $latest->last_used_at);
+                        return [
+                            'blocked' => true,
+                            'message' => "Akun sedang aktif di {$activeDevice} sejak {$since}. Silakan logout terlebih dahulu atau hubungi Admin.",
+                        ];
+                    }
+
+                    // HP sama persis (misal habis clear data / install ulang): hapus token lama miliknya sendiri
+                    DB::table('mobile_access_tokens')
+                        ->where('user_id', $user->id)
+                        ->delete();
+                }
+            }
+
+            $insertData = [
+                'user_id' => $user->id,
+                'sales_id' => $user->sales_id,
+                'token_hash' => $tokenHash,
+                'device_name' => mb_substr($deviceName, 0, 120),
+                'last_used_at' => now(),
+                'expires_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            if ($hasDeviceIdCol) {
+                $insertData['device_id'] = $deviceId !== '' ? mb_substr($deviceId, 0, 120) : null;
+            }
+
+            $tokenId = DB::table('mobile_access_tokens')->insertGetId($insertData);
+
+            return [
+                'blocked' => false,
+                'token_id' => $tokenId,
+            ];
+        });
+
+        if (!empty($lockResult['blocked'])) {
+            return response()->json([
+                'success' => false,
+                'code' => 'DEVICE_LOCKED',
+                'field' => 'email',
+                'message' => $lockResult['message'],
+            ], 423);
+        }
+
+        $tokenId = (int) $lockResult['token_id'];
         $fullToken = $tokenId . '|' . $plainSecret;
 
         // Catat Audit Log bila tabel activity_logs tersedia

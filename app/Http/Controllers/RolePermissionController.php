@@ -50,8 +50,8 @@ class RolePermissionController extends Controller
                 'color' => 'indigo'
             ],
             'Master Data & Sistem' => [
-                'prefix' => ['master.', 'roles.'],
-                'description' => 'Akses konfigurasi master produk, customer, harga, serta pengelolaan role & akses.',
+                'prefix' => ['master.', 'roles.', 'users.'],
+                'description' => 'Akses konfigurasi master produk, customer, harga, pengelolaan role & akses, serta reset sesi pengguna.',
                 'icon' => 'shield-check',
                 'color' => 'slate'
             ],
