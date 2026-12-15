@@ -95,6 +95,8 @@ class MobileStockRequestController extends Controller
                 ->where('products.status', 'ACTIVE')
                 ->whereIn('products.id', $availableTapProductIds);
 
+            $this->applyNonVirtualProductFilter($productsQuery, true);
+
             if (Schema::hasColumn('products', 'expired_date')) {
                 $todayStr = Carbon::today()->toDateString();
                 $productsQuery->where(function ($q) use ($todayStr) {
@@ -1047,10 +1049,15 @@ class MobileStockRequestController extends Controller
         }
         if (empty($grouped)) return [];
 
-        $products = DB::table('products')
-            ->whereIn('id', array_keys($grouped))
-            ->where('status', 'ACTIVE')
-            ->select('id', 'name', 'sku')
+        $productsQuery = DB::table('products')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->whereIn('products.id', array_keys($grouped))
+            ->where('products.status', 'ACTIVE');
+
+        $this->applyNonVirtualProductFilter($productsQuery, true);
+
+        $products = $productsQuery
+            ->select('products.id', 'products.name', 'products.sku')
             ->get()
             ->keyBy('id');
 
@@ -1064,6 +1071,28 @@ class MobileStockRequestController extends Controller
             ];
         }
         return $prepared;
+    }
+
+    /**
+     * Kecualikan produk virtual & saldo NGRS dari Request Stok fisik mobile.
+     */
+    private function applyNonVirtualProductFilter($query, bool $hasCategoryJoin = false): void
+    {
+        if (Schema::hasColumn('products', 'is_virtual')) {
+            $query->where(function ($q) {
+                $q->whereNull('products.is_virtual')
+                    ->orWhere('products.is_virtual', 0);
+            });
+        }
+
+        $query->where(function ($q) use ($hasCategoryJoin) {
+            $q->whereRaw('UPPER(COALESCE(products.name, "")) NOT LIKE ?', ['%NGRS%'])
+                ->whereRaw('UPPER(COALESCE(products.sku, "")) NOT LIKE ?', ['%NGRS%'])
+                ->whereRaw('UPPER(COALESCE(products.type, "")) NOT LIKE ?', ['%NGRS%']);
+            if ($hasCategoryJoin) {
+                $q->whereRaw('UPPER(COALESCE(product_categories.name, "")) NOT LIKE ?', ['%NGRS%']);
+            }
+        });
     }
 
     private function buildItemSummaryText(array $preparedItems): string
