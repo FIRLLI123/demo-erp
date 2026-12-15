@@ -31,6 +31,14 @@
     transform-origin: center center;
 }
 
+/* Token default untuk tema Original (dipakai oleh Soft Precision Ring cursor & row hover) */
+:root {
+    --vdt-cursor-border: rgba(225, 29, 72, 0.72);
+    --vdt-cursor-bg: rgba(225, 29, 72, 0.08);
+    --vdt-cursor-active: #E11D48;
+    --vdt-row-hover: rgba(241, 245, 249, 0.75);
+}
+
 /* Silk wave SVG default tersembunyi di tema Original */
 .vd-sb-wave {
     display: none;
@@ -85,6 +93,10 @@ html[data-vd-theme="burgundy"] {
         radial-gradient(circle at 100% 0%, rgba(158, 25, 62, 0.065), transparent 36%),
         radial-gradient(circle at 0% 100%, rgba(244, 114, 146, 0.05), transparent 38%),
         #F8FAFC;
+    --vdt-cursor-border: rgba(158, 25, 62, 0.78);
+    --vdt-cursor-bg: rgba(158, 25, 62, 0.08);
+    --vdt-cursor-active: #9E193E;
+    --vdt-row-hover: rgba(253, 236, 241, 0.65);
 }
 
 html[data-vd-theme="soft-burgundy"] {
@@ -125,6 +137,10 @@ html[data-vd-theme="soft-burgundy"] {
         radial-gradient(circle at 100% 0%, rgba(125, 51, 71, 0.055), transparent 36%),
         radial-gradient(circle at 0% 100%, rgba(217, 137, 160, 0.05), transparent 38%),
         #F8FAFC;
+    --vdt-cursor-border: rgba(125, 51, 71, 0.78);
+    --vdt-cursor-bg: rgba(125, 51, 71, 0.08);
+    --vdt-cursor-active: #7D3347;
+    --vdt-row-hover: rgba(249, 236, 239, 0.65);
 }
 
 html[data-vd-theme="emerald"] {
@@ -165,6 +181,10 @@ html[data-vd-theme="emerald"] {
         radial-gradient(circle at 100% 0%, rgba(5, 150, 105, 0.065), transparent 36%),
         radial-gradient(circle at 0% 100%, rgba(52, 211, 153, 0.05), transparent 38%),
         #F8FAFC;
+    --vdt-cursor-border: rgba(4, 120, 87, 0.78);
+    --vdt-cursor-bg: rgba(5, 150, 105, 0.08);
+    --vdt-cursor-active: #047857;
+    --vdt-row-hover: rgba(236, 253, 245, 0.70);
 }
 
 html[data-vd-theme="navy"] {
@@ -205,6 +225,10 @@ html[data-vd-theme="navy"] {
         radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.065), transparent 36%),
         radial-gradient(circle at 0% 100%, rgba(96, 165, 250, 0.05), transparent 38%),
         #F8FAFC;
+    --vdt-cursor-border: rgba(29, 78, 216, 0.78);
+    --vdt-cursor-bg: rgba(37, 99, 235, 0.08);
+    --vdt-cursor-active: #1D4ED8;
+    --vdt-row-hover: rgba(239, 246, 255, 0.72);
 }
 
 /* =========================================================================
@@ -370,4 +394,64 @@ html[data-vd-theme]:not([data-vd-theme="original"]) main .text-indigo-700 {
 }
 html[data-vd-theme]:not([data-vd-theme="original"]) main .border-indigo-200 {
     border-color: var(--vdt-primary-border) !important;
+}
+
+/* =========================================================================
+ * OPSI 1: SOFT PRECISION RING CURSOR (DASHBOARD WORKSPACE)
+ * Tetap kontras jelas di atas tabel/latar putih (tidak pudar putih),
+ * otomatis putih lembut hanya di atas sidebar/area gelap.
+ * ========================================================================= */
+#vd-dash-cursor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 22px;
+    height: 22px;
+    margin-left: -11px;
+    margin-top: -11px;
+    border-radius: 50%;
+    border: 1.75px solid var(--vdt-cursor-border);
+    background: var(--vdt-cursor-bg);
+    pointer-events: none;
+    z-index: 9995;
+    opacity: 0;
+    transition:
+        width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        margin 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 180ms ease,
+        background-color 180ms ease,
+        opacity 180ms ease;
+    will-change: transform;
+}
+#vd-dash-cursor.visible {
+    opacity: 1;
+}
+#vd-dash-cursor.on-dark {
+    border-color: rgba(255, 255, 255, 0.72);
+    background: rgba(255, 255, 255, 0.10);
+}
+#vd-dash-cursor.on-action {
+    width: 34px;
+    height: 34px;
+    margin-left: -17px;
+    margin-top: -17px;
+    border-color: var(--vdt-cursor-active);
+    background: var(--vdt-cursor-bg);
+}
+#vd-dash-cursor.on-dark.on-action {
+    border-color: #ffffff;
+    background: rgba(255, 255, 255, 0.18);
+}
+/* Di atas tabel / input teks: tetap warna tema kontras & tengah transparan agar seleksi teks tetap tajam */
+#vd-dash-cursor.on-table {
+    width: 20px;
+    height: 20px;
+    margin-left: -10px;
+    margin-top: -10px;
+    border-color: var(--vdt-cursor-active);
+    background: transparent;
+}
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+    #vd-dash-cursor { display: none !important; }
 }

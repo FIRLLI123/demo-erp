@@ -179,13 +179,85 @@
         }, true);
     }
 
+    /* ------------------------------------------------------------------
+     * OPSI 1: SOFT PRECISION RING CURSOR DI DASHBOARD (DESKTOP MOUSE ONLY)
+     * ------------------------------------------------------------------ */
+    function initDashboardCursor() {
+        if (global.matchMedia) {
+            if (global.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+            if (!global.matchMedia('(hover: hover) and (pointer: fine)').matches) { return; }
+        }
+        if (document.getElementById('vd-dash-cursor')) { return; }
+
+        var ring = document.createElement('div');
+        ring.id = 'vd-dash-cursor';
+        ring.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(ring);
+
+        var tx = -100, ty = -100, rx = -100, ry = -100;
+        var visible = false;
+        var raf = 0;
+
+        function tick() {
+            rx += (tx - rx) * 0.24;
+            ry += (ty - ry) * 0.24;
+            ring.style.transform = 'translate3d(' + rx.toFixed(1) + 'px,' + ry.toFixed(1) + 'px,0)';
+            if (visible) {
+                raf = global.requestAnimationFrame(tick);
+            } else {
+                raf = 0;
+            }
+        }
+
+        function hide() {
+            visible = false;
+            ring.classList.remove('visible', 'on-dark', 'on-action', 'on-table');
+        }
+
+        document.addEventListener('pointermove', function (e) {
+            if (e.pointerType && e.pointerType !== 'mouse') { hide(); return; }
+            if (document.getElementById('vd-overlay') || document.getElementById('vd-logout-overlay')) {
+                hide();
+                return;
+            }
+            tx = e.clientX;
+            ty = e.clientY;
+            if (!visible) {
+                rx = tx;
+                ry = ty;
+                visible = true;
+                ring.classList.add('visible');
+                if (!raf) { raf = global.requestAnimationFrame(tick); }
+            }
+
+            var target = e.target;
+            if (target && target.closest) {
+                var onDark = !!target.closest('aside, [data-vd-cluster], [data-vd-avatar]');
+                var onAction = !!target.closest('a, button, select, summary, [role="button"], input[type="checkbox"], input[type="radio"]');
+                var onTable = !onAction && !onDark && !!target.closest('table, input, textarea');
+                ring.classList.toggle('on-dark', onDark);
+                ring.classList.toggle('on-action', onAction);
+                ring.classList.toggle('on-table', onTable);
+            }
+        }, { passive: true });
+
+        document.addEventListener('pointerleave', hide);
+        global.addEventListener('blur', hide);
+        global.addEventListener('pagehide', function () {
+            hide();
+            if (raf) { global.cancelAnimationFrame(raf); raf = 0; }
+        });
+    }
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', function () {
             initReveal();
             initLogoutTransition();
+            initDashboardCursor();
         });
     } else {
         initReveal();
         initLogoutTransition();
+        initDashboardCursor();
     }
 })(window);
