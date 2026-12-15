@@ -85,7 +85,8 @@ class MobileAuthController extends Controller
 
         $plainSecret = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $plainSecret);
-        $deviceName = trim((string) ($request->input('device_name') ?: $request->userAgent() ?: 'Velo Force Android'));
+        $rawDeviceName = trim((string) ($request->input('device_name') ?: $request->userAgent() ?: 'Velo Force Android'));
+        $deviceName = (string) preg_replace('/wahana\s*pos(?:\s*flutter)?/i', 'Velo Force', $rawDeviceName);
         $deviceId = trim((string) $request->input('device_id', ''));
         $isItDev = DeviceSessionGuard::isItDev($user);
         $hasDeviceIdCol = Schema::hasColumn('mobile_access_tokens', 'device_id');
@@ -112,7 +113,8 @@ class MobileAuthController extends Controller
                         && strcasecmp($deviceId, $existingDeviceId) === 0;
 
                     if (!$isSameDevice) {
-                        $activeDevice = trim((string) ($latest->device_name ?: 'Perangkat lain'));
+                        $rawActive = trim((string) ($latest->device_name ?: 'Perangkat lain'));
+                        $activeDevice = (string) preg_replace('/wahana\s*pos(?:\s*flutter)?/i', 'Velo Force', $rawActive);
                         $since = DeviceSessionGuard::formatSince($latest->created_at ?? $latest->last_used_at);
                         return [
                             'blocked' => true,

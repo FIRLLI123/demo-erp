@@ -59,6 +59,8 @@ class UserDeviceService
         if ($name === null) {
             $combined = trim(($brand ?? '') . ' ' . ($model ?? ''));
             $name = $combined !== '' ? $combined : 'Velo Force Android';
+        } else {
+            $name = (string) preg_replace('/wahana\s*pos(?:\s*flutter)?/i', 'Velo Force', $name);
         }
 
         self::upsertIfChanged($userId, [
