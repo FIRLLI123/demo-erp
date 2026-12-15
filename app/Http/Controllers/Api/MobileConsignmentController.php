@@ -479,17 +479,20 @@ class MobileConsignmentController extends Controller
             $knNumber = DocumentNumberService::generate('KN', 'consignments', $docContext, $todayStr);
             $now = Carbon::now('Asia/Jakarta');
 
-            // Simpan file foto bukti ke public/uploads/consignments/YYYYMM/
+            // Simpan file foto bukti ke storage/app/public/consignments/YYYYMM/ (selalu writable di Linux & Windows)
             $monthDir = $now->format('Ym');
-            $relDir = "uploads/consignments/{$monthDir}";
-            $absDir = public_path($relDir);
-            if (!is_dir($absDir)) {
-                @mkdir($absDir, 0755, true);
-            }
             $safeCode = preg_replace('/[^A-Za-z0-9\-]/', '_', $knNumber);
             $fileName = "{$safeCode}_" . $now->format('His') . '.jpg';
-            $photoPath = "{$relDir}/{$fileName}";
-            file_put_contents($absDir . DIRECTORY_SEPARATOR . $fileName, $photoBytes);
+
+            $storageDir = storage_path("app/public/consignments/{$monthDir}");
+            if (!is_dir($storageDir) && !@mkdir($storageDir, 0775, true) && !is_dir($storageDir)) {
+                throw new \RuntimeException("Direktori penyimpanan foto tidak dapat dibuat: {$storageDir}");
+            }
+            $written = @file_put_contents($storageDir . DIRECTORY_SEPARATOR . $fileName, $photoBytes);
+            if ($written === false) {
+                throw new \RuntimeException('Gagal menulis file foto bukti konsinyasi ke storage.');
+            }
+            $photoPath = "consignment-photos/{$monthDir}/{$fileName}";
 
             $consignmentId = DB::table('consignments')->insertGetId([
                 'doc_number' => $knNumber,

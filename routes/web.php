@@ -23,6 +23,24 @@ use App\Http\Controllers\ProfileController;
 // ============================================================
 // 1. PUBLIC AUTHENTICATION ROUTES (GUEST ONLY)
 // ============================================================
+Route::get('/consignment-photos/{month}/{file}', function (string $month, string $file) {
+    abort_unless(
+        preg_match('/^\d{6}$/', $month) === 1
+        && preg_match('/^[A-Za-z0-9_\-]+\.(jpg|jpeg|png|webp)$/i', $file) === 1,
+        404
+    );
+    $candidates = [
+        storage_path("app/public/consignments/{$month}/{$file}"),
+        public_path("uploads/consignments/{$month}/{$file}"),
+    ];
+    foreach ($candidates as $path) {
+        if (is_file($path)) {
+            return response()->file($path, ['Cache-Control' => 'public, max-age=604800']);
+        }
+    }
+    abort(404);
+})->name('consignments.photo');
+
 Route::middleware(['guest'])->group(function () {
     Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.post');

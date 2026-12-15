@@ -461,7 +461,7 @@
                     </div>
                 </div>
                 @endcanany
-
+                            
                 <!-- Group: PENGADAAN & DISTRIBUSI (Collapsible Dropdown) -->
                 @canany(['po.view', 'gr.view', 'stock_movement.view', 'stock_opname.view', 'stock_opname.create', 'inventory.view'])
                 <div class="space-y-1">
