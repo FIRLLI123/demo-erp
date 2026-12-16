@@ -700,40 +700,39 @@
             </div>
 
             <!-- Alert Banner: Sales Aktif Belum Punya SPV -->
-            <template x-if="unassignedActiveSales.length > 0">
-                <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 shadow-2xs">
-                    <div class="flex items-start justify-between gap-3 flex-wrap mb-2.5">
-                        <div class="flex items-center gap-2">
-                            <span class="p-1.5 rounded-lg bg-amber-200/70 text-amber-800">
-                                <i data-lucide="alert-triangle" class="w-4 h-4"></i>
-                            </span>
-                            <div>
-                                <h3 class="text-xs font-extrabold text-amber-900">
-                                    <span x-text="unassignedActiveSales.length"></span> Sales Aktif Belum Memiliki SPV
-                                </h3>
-                                <p class="text-[11px] text-amber-800/90">
-                                    Sales di bawah ini belum dapat mengajukan Request Stok di aplikasi mobile sebelum dipetakan ke SPV di TAP yang sama.
-                                </p>
-                            </div>
+            <div x-show="unassignedActiveSales.length > 0" class="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 shadow-2xs">
+                <div class="flex items-start justify-between gap-3 flex-wrap mb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="p-1.5 rounded-lg bg-amber-200/70 text-amber-800">
+                            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                        </span>
+                        <div>
+                            <h3 class="text-xs font-extrabold text-amber-900">
+                                <span x-text="unassignedActiveSales.length"></span> Sales Aktif Belum Memiliki SPV
+                            </h3>
+                            <p class="text-[11px] text-amber-800/90">
+                                Sales di bawah ini belum dapat mengajukan Request Stok di aplikasi mobile sebelum dipetakan ke SPV di TAP yang sama. Klik nama sales untuk langsung memetakan SPV.
+                            </p>
                         </div>
                     </div>
-                    <div class="flex flex-wrap gap-1.5">
-                        <template x-for="us in unassignedActiveSales" :key="'unassigned-' + us.id">
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-semibold text-slate-800 shadow-2xs">
-                                <span class="font-mono font-bold text-amber-700" x-text="us.code"></span>
-                                <span x-text="us.name"></span>
-                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold" x-text="us.tap_name"></span>
-                                <template x-if="!hasSpvInTap(us.tap_id)">
-                                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-bold border border-rose-200" title="Belum ada personel berlevel SPV di TAP ini">No SPV</span>
-                                </template>
-                            </span>
-                        </template>
-                    </div>
                 </div>
-            </template>
+                <div class="flex flex-wrap gap-1.5">
+                    <template x-for="us in unassignedActiveSales" :key="'unassigned-' + us.id">
+                        <button type="button"
+                                @click="openEditModalById(us.id)"
+                                title="Klik untuk memilih SPV bagi sales ini"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100/70 border border-amber-200 text-[11px] font-semibold text-slate-800 shadow-2xs transition-colors cursor-pointer">
+                            <span class="font-mono font-bold text-amber-700" x-text="us.code"></span>
+                            <span x-text="us.name"></span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold" x-text="us.tap_name"></span>
+                            <span x-show="!hasSpvInTap(us.tap_id)" class="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-bold border border-rose-200" title="Belum ada personel berlevel SPV di TAP ini">No SPV</span>
+                        </button>
+                    </template>
+                </div>
+            </div>
 
             <!-- Grid Kartu SPV -->
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div x-show="filteredSpvs.length > 0" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 <template x-for="spv in filteredSpvs" :key="'spv-card-' + spv.id">
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:border-indigo-300 transition-all flex flex-col overflow-hidden">
                         <!-- Card Header -->
@@ -768,28 +767,24 @@
                                 Anggota Tim (1 TAP: <span class="text-slate-600" x-text="spv.tap_name"></span>)
                             </div>
 
-                            <template x-if="getSpvMembers(spv).length > 0">
-                                <div class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                                    <template x-for="m in getSpvMembers(spv)" :key="'mem-' + spv.id + '-' + m.id">
-                                        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
-                                            <div class="min-w-0">
-                                                <div class="font-bold text-slate-800 truncate" x-text="m.name"></div>
-                                                <div class="text-[10px] text-slate-500 font-mono" x-text="m.code + ' • ' + (m.sales_type || 'SALES')"></div>
-                                            </div>
-                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
-                                                  :class="m.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-200 text-slate-600'"
-                                                  x-text="m.status"></span>
+                            <div x-show="getSpvMembers(spv).length > 0" class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                <template x-for="m in getSpvMembers(spv)" :key="'mem-' + spv.id + '-' + m.id">
+                                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
+                                        <div class="min-w-0">
+                                            <div class="font-bold text-slate-800 truncate" x-text="m.name"></div>
+                                            <div class="text-[10px] text-slate-500 font-mono" x-text="m.code + ' • ' + (m.sales_type || 'SALES')"></div>
                                         </div>
-                                    </template>
-                                </div>
-                            </template>
+                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
+                                              :class="m.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-200 text-slate-600'"
+                                              x-text="m.status"></span>
+                                    </div>
+                                </template>
+                            </div>
 
-                            <template x-if="getSpvMembers(spv).length === 0">
-                                <div class="py-6 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/40">
-                                    <p class="text-xs text-slate-400 font-medium">Belum ada sales binaan.</p>
-                                    <p class="text-[10px] text-slate-400 mt-0.5">Klik tombol di bawah untuk memilih sales dari TAP ini.</p>
-                                </div>
-                            </template>
+                            <div x-show="getSpvMembers(spv).length === 0" class="py-6 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/40">
+                                <p class="text-xs text-slate-400 font-medium">Belum ada sales binaan.</p>
+                                <p class="text-[10px] text-slate-400 mt-0.5">Klik tombol di bawah untuk memilih sales dari TAP ini.</p>
+                            </div>
                         </div>
 
                         <!-- Card Footer -->
@@ -809,17 +804,23 @@
             </div>
 
             <!-- Empty State Jika Tidak Ada SPV -->
-            <template x-if="filteredSpvs.length === 0">
-                <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
-                    <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                        <i data-lucide="users" class="w-6 h-6"></i>
-                    </div>
-                    <h3 class="text-sm font-extrabold text-slate-700">Tidak Ada Data SPV Ditemukan</h3>
-                    <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                        Pastikan sudah ada personel dengan Level Jabatan <strong>SPV</strong> pada tab <em>1. Data Tim Sales</em>, atau ubah filter TAP/pencarian Anda.
-                    </p>
+            <div x-show="filteredSpvs.length === 0" class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="users" class="w-6 h-6"></i>
                 </div>
-            </template>
+                <h3 class="text-sm font-extrabold text-slate-700">Tidak Ada Data SPV Ditemukan</h3>
+                <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                    Pastikan sudah ada personel dengan Level Jabatan <strong>SPV</strong> pada tab <em>1. Data Tim Sales</em>, atau ubah filter TAP/pencarian Anda.
+                </p>
+                @can('master.create')
+                <button type="button"
+                        @click="activeTab = 'sales'; createOpen = true; createLevel = 'SPV';"
+                        class="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-xs transition-all cursor-pointer">
+                    <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                    <span>Tambah Personel SPV Baru</span>
+                </button>
+                @endcan
+            </div>
         </div>
 
         <!-- ============================================================= -->
@@ -1437,16 +1438,16 @@
 
                 // === TAB MAPPING TIM SPV ===
                 get allSpvs() {
-                    return this.allSales.filter(x => String(x.sales_level).toUpperCase() === 'SPV');
+                    return this.allSales.filter(x => String(x.sales_level || '').trim().toUpperCase() === 'SPV');
                 },
 
                 get allUnassignedActiveSales() {
                     return this.allSales.filter(x => {
-                        if (String(x.sales_level).toUpperCase() !== 'SALES') return false;
-                        if (String(x.status).toUpperCase() !== 'ACTIVE') return false;
+                        if (String(x.sales_level || '').trim().toUpperCase() !== 'SALES') return false;
+                        if (String(x.status || '').trim().toUpperCase() !== 'ACTIVE') return false;
                         if (!x.supervisor_id) return true;
                         // Cek apakah SPV-nya valid & 1 TAP
-                        const spv = this.allSales.find(s => String(s.id) === String(x.supervisor_id) && String(s.sales_level).toUpperCase() === 'SPV');
+                        const spv = this.allSales.find(s => String(s.id) === String(x.supervisor_id) && String(s.sales_level || '').trim().toUpperCase() === 'SPV');
                         return !spv || String(spv.tap_id) !== String(x.tap_id);
                     });
                 },
@@ -1461,7 +1462,7 @@
                 getSpvMembers(spv) {
                     if (!spv) return [];
                     return this.allSales.filter(
-                        x => String(x.sales_level).toUpperCase() === 'SALES' &&
+                        x => String(x.sales_level || '').trim().toUpperCase() === 'SALES' &&
                              String(x.tap_id) === String(spv.tap_id) &&
                              String(x.supervisor_id) === String(spv.id)
                     );
@@ -1469,7 +1470,7 @@
 
                 getSameTapSalesCount(tapId) {
                     return this.allSales.filter(
-                        x => String(x.sales_level).toUpperCase() === 'SALES' &&
+                        x => String(x.sales_level || '').trim().toUpperCase() === 'SALES' &&
                              String(x.tap_id) === String(tapId)
                     ).length;
                 },

@@ -67,7 +67,7 @@ class MasterController extends Controller
         $salesList = TerritoryScope::applyTapScope(
             DB::table('sales')->where('status', 'ACTIVE')->orderBy('name'),
             'sales.tap_id'
-        )->get();
+        )->get()->unique('id')->values();
 
         return view('master.organization', compact('areas', 'clusters', 'taps', 'warehouses', 'salesList'));
     }
@@ -1053,7 +1053,7 @@ class MasterController extends Controller
                 )
                 ->orderBy('sales.id'),
             'sales.tap_id'
-        )->get();
+        )->get()->unique('id')->values();
 
         // Hitung total order yang ditangani masing-masing sales
         $soCounts = DB::table('sales_orders')
@@ -1583,7 +1583,7 @@ class MasterController extends Controller
         $salesList = TerritoryScope::applyTapScope(
             DB::table('sales')->where('status', 'ACTIVE')->select('id', 'code', 'name')->orderBy('name'),
             'sales.tap_id'
-        )->get();
+        )->get()->unique('id')->values();
 
         // Data Master Wilayah Indonesia (Tabel master_provinsi, master_kota_kab, master_kecamatan)
         $masterProvinsi = DB::table('master_provinsi')->select('id', 'name')->orderBy('name')->get();
@@ -2312,7 +2312,7 @@ class MasterController extends Controller
         $salesList = TerritoryScope::applyTapScope(
             DB::table('sales')->where('status', 'ACTIVE')->select('id', 'code', 'name', 'tap_id')->orderBy('name'),
             'sales.tap_id'
-        )->get();
+        )->get()->unique('id')->values();
 
         // Data filter wilayah sesuai hak akses user
         $areas = TerritoryScope::applyAreaScope(
