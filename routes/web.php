@@ -42,6 +42,23 @@ Route::get('/consignment-photos/{month}/{file}', function (string $month, string
     abort(404);
 })->name('consignments.photo');
 
+Route::get('/user-signatures/{file}', function (string $file) {
+    abort_unless(
+        preg_match('/^[A-Za-z0-9_\-]+\.(jpg|jpeg|png|webp)$/i', $file) === 1,
+        404
+    );
+    $candidates = [
+        storage_path("app/public/signatures/{$file}"),
+        public_path("uploads/signatures/{$file}"),
+    ];
+    foreach ($candidates as $path) {
+        if (is_file($path)) {
+            return response()->file($path, ['Cache-Control' => 'public, max-age=604800']);
+        }
+    }
+    abort(404);
+})->name('users.signature.file');
+
 Route::middleware(['guest'])->group(function () {
     Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.post');

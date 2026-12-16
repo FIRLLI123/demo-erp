@@ -2489,46 +2489,76 @@ class MasterController extends Controller
      */
     private function handleSignatureUpload(Request $request, $existingSignature = null)
     {
+        $deleteSignatureFile = function (?string $relPath): void {
+            if (!$relPath) {
+                return;
+            }
+            $candidates = [
+                public_path($relPath),
+                storage_path('app/public/signatures/' . basename($relPath)),
+            ];
+            foreach ($candidates as $path) {
+                if (is_file($path)) {
+                    @unlink($path);
+                }
+            }
+        };
+
         // 1. Opsi Hapus Tanda Tangan
         if ($request->input('signature_remove') == '1') {
-            if ($existingSignature && file_exists(public_path($existingSignature))) {
-                @unlink(public_path($existingSignature));
-            }
+            $deleteSignatureFile($existingSignature);
             return null;
         }
 
-        $directory = public_path('uploads/signatures');
-        if (!file_exists($directory)) {
-            mkdir($directory, 0755, true);
+        $hasFile = $request->hasFile('signature_file');
+        $hasCanvas = $request->filled('signature_canvas') && str_starts_with((string) $request->signature_canvas, 'data:image');
+
+        // Jika tidak ada upload / canvas tanda tangan, langsung kembalikan nilai lama tanpa mkdir()
+        if (!$hasFile && !$hasCanvas) {
+            return $existingSignature;
+        }
+
+        // Pilih direktori yang benar-benar writable: prioritaskan public/uploads/signatures,
+        // fallback ke storage/app/public/signatures (agar aman di server Linux ketika public/ read-only)
+        $publicDir = public_path('uploads/signatures');
+        $usePublic = (is_dir($publicDir) || @mkdir($publicDir, 0755, true)) && is_writable($publicDir);
+
+        if ($usePublic) {
+            $directory = $publicDir;
+            $urlPrefix = 'uploads/signatures/';
+        } else {
+            $storageDir = storage_path('app/public/signatures');
+            if (!is_dir($storageDir)) {
+                @mkdir($storageDir, 0775, true);
+            }
+            $directory = $storageDir;
+            $urlPrefix = 'user-signatures/';
         }
 
         // 2. Opsi Upload Berkas Gambar (PNG, JPG)
-        if ($request->hasFile('signature_file')) {
+        if ($hasFile) {
             $file = $request->file('signature_file');
-            $filename = 'sign_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+            $filename = 'sign_' . time() . '_' . uniqid() . '.' . $ext;
             $file->move($directory, $filename);
 
-            if ($existingSignature && file_exists(public_path($existingSignature))) {
-                @unlink(public_path($existingSignature));
-            }
+            $deleteSignatureFile($existingSignature);
 
-            return 'uploads/signatures/' . $filename;
+            return $urlPrefix . $filename;
         }
 
         // 3. Opsi Goresan Canvas (Base64 PNG)
-        if ($request->filled('signature_canvas') && str_starts_with($request->signature_canvas, 'data:image')) {
-            $dataUri = $request->signature_canvas;
+        if ($hasCanvas) {
+            $dataUri = (string) $request->signature_canvas;
             $encodedData = substr($dataUri, strpos($dataUri, ',') + 1);
             $decodedData = base64_decode($encodedData);
             if ($decodedData) {
                 $filename = 'sign_' . time() . '_' . uniqid() . '.png';
-                file_put_contents($directory . '/' . $filename, $decodedData);
+                file_put_contents($directory . DIRECTORY_SEPARATOR . $filename, $decodedData);
 
-                if ($existingSignature && file_exists(public_path($existingSignature))) {
-                    @unlink(public_path($existingSignature));
-                }
+                $deleteSignatureFile($existingSignature);
 
-                return 'uploads/signatures/' . $filename;
+                return $urlPrefix . $filename;
             }
         }
 
