@@ -1245,8 +1245,21 @@ class MasterController extends Controller
             $supervisorId = (int) $spvRow->id;
         }
 
-        $nextId = DB::table('sales')->count() + 1;
-        $salesCode = 'SLS-' . str_pad($nextId, 3, '0', STR_PAD_LEFT);
+        $existingCodes = DB::table('sales')
+            ->where('code', 'like', 'SLS-%')
+            ->pluck('code');
+        $maxNum = 0;
+        foreach ($existingCodes as $code) {
+            if (preg_match('/^SLS-(\d+)$/i', trim((string) $code), $m)) {
+                $maxNum = max($maxNum, (int) $m[1]);
+            }
+        }
+        $nextNum = $maxNum + 1;
+        $salesCode = 'SLS-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+        while (DB::table('sales')->where('code', $salesCode)->exists()) {
+            $nextNum++;
+            $salesCode = 'SLS-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+        }
         $limit = $request->sales_limit ?? 20000000;
 
         DB::beginTransaction();
@@ -1271,11 +1284,17 @@ class MasterController extends Controller
                 'updated_at' => now(),
             ]);
 
-            // Buat otomatis Gudang Kanvas Sales Motor untuk sales ini
+            // Buat otomatis Gudang Kanvas Sales Motor untuk sales ini (pastikan kode unik)
+            $whNum = $salesId;
+            $whCode = 'WHS-' . str_pad($whNum, 2, '0', STR_PAD_LEFT);
+            while (DB::table('warehouses')->where('code', $whCode)->exists()) {
+                $whNum++;
+                $whCode = 'WHS-' . str_pad($whNum, 2, '0', STR_PAD_LEFT);
+            }
             DB::table('warehouses')->insert([
                 'tap_id' => $request->tap_id,
                 'sales_id' => $salesId,
-                'code' => 'WHS-' . str_pad($salesId, 2, '0', STR_PAD_LEFT),
+                'code' => $whCode,
                 'name' => "Gudang Kanvas Sales - {$request->name}",
                 'type' => 'SALES',
                 'status' => 'ACTIVE',
