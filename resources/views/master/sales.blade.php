@@ -638,9 +638,9 @@
         </div>
 
         <!-- ============================================================= -->
-        <!-- TAB 2: MAPPING TIM SPV (WAJIB 1 TAP)                          -->
+        <!-- TAB 2: MAPPING TIM SPV (DRAG & DROP 2 KOLOM + SIMPAN MANUAL)  -->
         <!-- ============================================================= -->
-        <div x-show="activeTab === 'mapping'" x-cloak class="space-y-5">
+        <div x-show="activeTab === 'mapping'" x-cloak class="space-y-4">
 
             <!-- Filter & Ringkasan Bar -->
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
@@ -653,7 +653,7 @@
                             Mapping Tim SPV &amp; Sales Binaan
                         </h2>
                         <p class="text-xs text-slate-500 mt-1">
-                            Atur sales binaan untuk setiap SPV. <strong>Wajib dalam 1 TAP yang sama</strong> agar alur approval Request Stok di mobile berjalan sesuai wilayah.
+                            <strong>Tarik (drag)</strong> nama sales dari panel kiri ke kartu SPV yang <strong>1 TAP</strong>, pindah antar kartu SPV, atau tarik kembali ke kiri / klik <strong>&times;</strong> untuk melepas SPV. Lalu klik <strong>Simpan Perubahan</strong>.
                         </p>
                     </div>
 
@@ -676,7 +676,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4 pt-4 border-t border-slate-100">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1">Filter Kantor TAP</label>
-                        <select x-model="mappingTapFilter" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                        <select x-model="mappingTapFilter" class="w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                             <option value="">Semua TAP ({{ count($taps) }})</option>
                             @foreach($taps as $tap)
                                 <option value="{{ $tap->id }}">{{ $tap->name }} ({{ $tap->cluster_name ?? '' }})</option>
@@ -689,7 +689,7 @@
                             <input type="text"
                                    x-model="mappingSearch"
                                    placeholder="Ketik nama SPV, kode SLS, nama sales binaan, atau nama TAP..."
-                                   class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-3.5 pr-9 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                                   class="w-full text-xs font-semibold bg-slate-50 border border-slate-300 rounded-xl pl-3.5 pr-9 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                             <button type="button"
                                     x-show="mappingSearch"
                                     @click="mappingSearch = ''"
@@ -699,127 +699,267 @@
                 </div>
             </div>
 
-            <!-- Alert Banner: Sales Aktif Belum Punya SPV -->
-            <div x-show="unassignedActiveSales.length > 0" class="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 shadow-2xs">
-                <div class="flex items-start justify-between gap-3 flex-wrap mb-2.5">
-                    <div class="flex items-center gap-2">
-                        <span class="p-1.5 rounded-lg bg-amber-200/70 text-amber-800">
-                            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
-                        </span>
-                        <div>
-                            <h3 class="text-xs font-extrabold text-amber-900">
-                                <span x-text="unassignedActiveSales.length"></span> Sales Aktif Belum Memiliki SPV
-                            </h3>
-                            <p class="text-[11px] text-amber-800/90">
-                                Sales di bawah ini belum dapat mengajukan Request Stok di aplikasi mobile sebelum dipetakan ke SPV di TAP yang sama. Klik nama sales untuk langsung memetakan SPV.
-                            </p>
+            <!-- Inline Warning Notice (misal drop ke beda TAP) -->
+            <div x-show="mappingNotice"
+                 x-transition
+                 class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold shadow-2xs">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 text-rose-600"></i>
+                    <span x-text="mappingNotice"></span>
+                </div>
+                <button type="button" @click="mappingNotice = ''" class="text-rose-500 hover:text-rose-700 font-bold text-sm cursor-pointer">&times;</button>
+            </div>
+
+            <!-- Sticky Action Bar: Simpan Perubahan Mapping (Opsi B: Simpan Manual) -->
+            @can('master.edit')
+            <div x-show="pendingMappingChanges.length > 0"
+                 x-transition
+                 class="sticky top-16 z-30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 rounded-2xl bg-slate-900 text-white shadow-xl border border-indigo-400/40">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300 font-mono font-extrabold text-xs border border-amber-400/30"
+                          x-text="pendingMappingChanges.length"></span>
+                    <div>
+                        <div class="text-xs font-extrabold">
+                            <span x-text="pendingMappingChanges.length"></span> perubahan mapping belum disimpan
+                        </div>
+                        <div class="text-[11px] text-slate-300">
+                            Periksa kembali susunan tim SPV, lalu klik tombol simpan di samping kanan.
                         </div>
                     </div>
                 </div>
-                <div class="flex flex-wrap gap-1.5">
-                    <template x-for="us in unassignedActiveSales" :key="'unassigned-' + us.id">
-                        <button type="button"
-                                @click="openEditModalById(us.id)"
-                                title="Klik untuk memilih SPV bagi sales ini"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100/70 border border-amber-200 text-[11px] font-semibold text-slate-800 shadow-2xs transition-colors cursor-pointer">
-                            <span class="font-mono font-bold text-amber-700" x-text="us.code"></span>
-                            <span x-text="us.name"></span>
-                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold" x-text="us.tap_name"></span>
-                            <span x-show="!hasSpvInTap(us.tap_id)" class="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-bold border border-rose-200" title="Belum ada personel berlevel SPV di TAP ini">No SPV</span>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button"
+                            @click="resetMappingChanges()"
+                            class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-xs transition-colors cursor-pointer">
+                        Batal / Reset
+                    </button>
+                    <form method="POST" action="{{ route('master.sales-team.bulk-mapping') }}" class="inline">
+                        @csrf
+                        <input type="hidden" name="changes_json" :value="JSON.stringify(pendingMappingChanges)">
+                        <button type="submit"
+                                class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer">
+                            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                            <span>Simpan Perubahan Mapping</span>
                         </button>
-                    </template>
+                    </form>
                 </div>
             </div>
+            @endcan
 
-            <!-- Grid Kartu SPV -->
-            <div x-show="filteredSpvs.length > 0" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                <template x-for="spv in filteredSpvs" :key="'spv-card-' + spv.id">
-                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:border-indigo-300 transition-all flex flex-col overflow-hidden">
-                        <!-- Card Header -->
-                        <div class="p-4 border-b border-slate-100 bg-slate-50/50">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="flex items-center gap-3 min-w-0">
-                                    <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-xs shrink-0 shadow-xs"
-                                         x-text="(spv.name || 'S').substring(0, 2).toUpperCase()"></div>
+            <!-- SPLIT 2 KOLOM (Opsi 2): KIRI = BELUM PUNYA SPV | KANAN = GRID CARD SPV -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+                <!-- KOLOM KIRI: DAFTAR SALES BELUM PUNYA SPV (DRAGGABLE + DROP ZONE LEPAS SPV) -->
+                <div class="lg:col-span-4 lg:sticky lg:top-20">
+                    <div @dragover="onUnassignedDragOver($event)"
+                         @dragleave="onZoneDragLeave('unassigned')"
+                         @drop="onUnassignedDrop($event)"
+                         class="bg-white rounded-2xl border-2 transition-all overflow-hidden shadow-xs"
+                         :class="dragOverZone === 'unassigned'
+                            ? 'border-amber-500 ring-4 ring-amber-400/25 bg-amber-50/40'
+                            : (draggingSales && draggingSales.supervisor_id ? 'border-dashed border-amber-400' : 'border-slate-200/90')">
+
+                        <!-- Header Kolom Kiri -->
+                        <div class="p-4 border-b border-slate-100 bg-amber-50/70">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="p-1.5 rounded-lg bg-amber-200/80 text-amber-800 shrink-0">
+                                        <i data-lucide="user-x" class="w-4 h-4"></i>
+                                    </span>
                                     <div class="min-w-0">
-                                        <div class="flex items-center gap-1.5 flex-wrap">
-                                            <h3 class="text-sm font-extrabold text-slate-900 truncate" x-text="spv.name"></h3>
-                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold"
-                                                  :class="spv.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'"
-                                                  x-text="spv.status"></span>
-                                        </div>
-                                        <div class="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5 flex-wrap">
-                                            <span class="font-mono font-bold text-indigo-700" x-text="spv.code"></span>
-                                            <span>&bull;</span>
-                                            <span class="font-semibold text-slate-700" x-text="spv.tap_name"></span>
-                                        </div>
+                                        <h3 class="text-xs font-extrabold text-amber-950 truncate">Sales Belum Punya SPV</h3>
+                                        <p class="text-[10px] text-amber-800/85">Tarik ke kartu SPV di kanan (1 TAP)</p>
                                     </div>
                                 </div>
-                                <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold font-mono shrink-0"
-                                      :class="getSpvMembers(spv).length > 0 ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-500'"
-                                      x-text="getSpvMembers(spv).length + ' Sales'"></span>
+                                <span class="px-2.5 py-1 rounded-full text-[11px] font-mono font-extrabold shrink-0"
+                                      :class="unassignedActiveSales.length > 0 ? 'bg-amber-200 text-amber-900' : 'bg-emerald-100 text-emerald-700'"
+                                      x-text="unassignedActiveSales.length"></span>
+                            </div>
+
+                            <!-- Drop Hint saat drag sales dari kartu SPV -->
+                            <div x-show="draggingSales && draggingSales.supervisor_id"
+                                 class="mt-2.5 px-3 py-2 rounded-xl bg-amber-100 border border-dashed border-amber-400 text-[11px] font-bold text-amber-900 text-center">
+                                Lepas di sini untuk melepas <span x-text="draggingSales ? draggingSales.name : ''"></span> dari SPV
                             </div>
                         </div>
 
-                        <!-- Card Body: List Sales Binaan -->
-                        <div class="p-4 flex-1">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                                Anggota Tim (1 TAP: <span class="text-slate-600" x-text="spv.tap_name"></span>)
-                            </div>
-
-                            <div x-show="getSpvMembers(spv).length > 0" class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                                <template x-for="m in getSpvMembers(spv)" :key="'mem-' + spv.id + '-' + m.id">
-                                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
+                        <!-- List Draggable Sales Belum Punya SPV -->
+                        <div class="p-3 space-y-2 max-h-[64vh] overflow-y-auto">
+                            <template x-for="us in unassignedActiveSales" :key="'unassigned-' + us.id">
+                                <div draggable="true"
+                                     @dragstart="onSalesDragStart($event, us)"
+                                     @dragend="onSalesDragEnd()"
+                                     class="group flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border transition-all cursor-grab active:cursor-grabbing select-none"
+                                     :class="draggingSales && draggingSales.id === us.id
+                                        ? 'opacity-40 border-indigo-400 scale-98'
+                                        : (isSalesMappingDirty(us) ? 'border-amber-400 bg-amber-50/60' : 'border-slate-200/80 hover:border-indigo-300')">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <span class="text-slate-300 group-hover:text-indigo-500 font-bold text-sm leading-none shrink-0" title="Tarik ke kartu SPV">&#8942;&#8942;</span>
                                         <div class="min-w-0">
-                                            <div class="font-bold text-slate-800 truncate" x-text="m.name"></div>
-                                            <div class="text-[10px] text-slate-500 font-mono" x-text="m.code + ' • ' + (m.sales_type || 'SALES')"></div>
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="text-xs font-extrabold text-slate-800 truncate" x-text="us.name"></span>
+                                                <span x-show="isSalesMappingDirty(us)" class="px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 text-[9px] font-extrabold shrink-0">Dilepas</span>
+                                            </div>
+                                            <div class="text-[10px] text-slate-500 flex items-center gap-1.5 flex-wrap mt-0.5">
+                                                <span class="font-mono font-bold text-amber-700" x-text="us.code"></span>
+                                                <span>&bull;</span>
+                                                <span class="font-semibold text-slate-600" x-text="us.tap_name"></span>
+                                            </div>
                                         </div>
-                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
-                                              :class="m.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-200 text-slate-600'"
-                                              x-text="m.status"></span>
                                     </div>
-                                </template>
-                            </div>
+                                    <div class="flex items-center gap-1 shrink-0">
+                                        <span x-show="!hasSpvInTap(us.tap_id)"
+                                              class="text-[9px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-bold border border-rose-200"
+                                              title="Belum ada personel berlevel SPV di TAP ini">No SPV</span>
+                                    </div>
+                                </div>
+                            </template>
 
-                            <div x-show="getSpvMembers(spv).length === 0" class="py-6 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/40">
-                                <p class="text-xs text-slate-400 font-medium">Belum ada sales binaan.</p>
-                                <p class="text-[10px] text-slate-400 mt-0.5">Klik tombol di bawah untuk memilih sales dari TAP ini.</p>
+                            <!-- Empty state jika semua sales sudah punya SPV -->
+                            <div x-show="unassignedActiveSales.length === 0" class="py-8 px-4 text-center">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-2">
+                                    <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                                </div>
+                                <p class="text-xs font-bold text-slate-700">Semua Sales Sudah Punya SPV</p>
+                                <p class="text-[10px] text-slate-400 mt-0.5">Tarik sales dari kartu SPV di kanan ke area ini jika ingin melepas SPV-nya.</p>
                             </div>
-                        </div>
-
-                        <!-- Card Footer -->
-                        <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/40 flex items-center justify-between gap-2">
-                            <span class="text-[10px] text-slate-500" x-text="getSameTapSalesCount(spv.tap_id) + ' kandidat di TAP ini'"></span>
-                            @can('master.edit')
-                            <button type="button"
-                                    @click="openSpvTeamModal(spv.id)"
-                                    class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer">
-                                <i data-lucide="users" class="w-3.5 h-3.5"></i>
-                                <span>Kelola Anggota Tim</span>
-                            </button>
-                            @endcan
                         </div>
                     </div>
-                </template>
-            </div>
-
-            <!-- Empty State Jika Tidak Ada SPV -->
-            <div x-show="filteredSpvs.length === 0" class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
-                <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                    <i data-lucide="users" class="w-6 h-6"></i>
                 </div>
-                <h3 class="text-sm font-extrabold text-slate-700">Tidak Ada Data SPV Ditemukan</h3>
-                <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                    Pastikan sudah ada personel dengan Level Jabatan <strong>SPV</strong> pada tab <em>1. Data Tim Sales</em>, atau ubah filter TAP/pencarian Anda.
-                </p>
-                @can('master.create')
-                <button type="button"
-                        @click="activeTab = 'sales'; createOpen = true; createLevel = 'SPV';"
-                        class="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-xs transition-all cursor-pointer">
-                    <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
-                    <span>Tambah Personel SPV Baru</span>
-                </button>
-                @endcan
+
+                <!-- KOLOM KANAN: GRID KARTU SPV (DROP ZONES) -->
+                <div class="lg:col-span-8">
+                    <div x-show="filteredSpvs.length > 0" class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                        <template x-for="spv in filteredSpvs" :key="'spv-card-' + spv.id">
+                            <div @dragover="onSpvDragOver($event, spv)"
+                                 @dragleave="onZoneDragLeave('spv-' + spv.id)"
+                                 @drop="onSpvDrop($event, spv)"
+                                 class="bg-white rounded-2xl border-2 shadow-xs transition-all flex flex-col overflow-hidden"
+                                 :class="{
+                                    'border-indigo-500 ring-4 ring-indigo-500/20 scale-[1.01]': dragOverZone === ('spv-' + spv.id),
+                                    'border-dashed border-emerald-400 bg-emerald-50/20': dragOverZone !== ('spv-' + spv.id) && canDropOnSpv(spv),
+                                    'opacity-45 border-slate-200': isWrongTapForSpv(spv),
+                                    'border-slate-200/80 hover:border-indigo-300': !draggingSales || (!canDropOnSpv(spv) && !isWrongTapForSpv(spv))
+                                 }">
+
+                                <!-- Card Header -->
+                                <div class="p-4 border-b border-slate-100 bg-slate-50/50">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-xs shrink-0 shadow-xs"
+                                                 x-text="(spv.name || 'S').substring(0, 2).toUpperCase()"></div>
+                                            <div class="min-w-0">
+                                                <div class="flex items-center gap-1.5 flex-wrap">
+                                                    <h3 class="text-sm font-extrabold text-slate-900 truncate" x-text="spv.name"></h3>
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                                          :class="spv.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'"
+                                                          x-text="spv.status"></span>
+                                                </div>
+                                                <div class="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                                    <span class="font-mono font-bold text-indigo-700" x-text="spv.code"></span>
+                                                    <span>&bull;</span>
+                                                    <span class="font-semibold text-slate-700" x-text="spv.tap_name"></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold font-mono shrink-0"
+                                              :class="getSpvMembers(spv).length > 0 ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-500'"
+                                              x-text="getSpvMembers(spv).length + ' Sales'"></span>
+                                    </div>
+
+                                    <!-- Drop Hint Banner saat drag sales 1-TAP -->
+                                    <div x-show="canDropOnSpv(spv)"
+                                         class="mt-2.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center transition-colors"
+                                         :class="dragOverZone === ('spv-' + spv.id) ? 'bg-indigo-600 text-white' : 'bg-emerald-100/80 text-emerald-800 border border-dashed border-emerald-400'">
+                                        Lepas di sini untuk memindahkan <span x-text="draggingSales ? draggingSales.name : ''"></span> ke tim ini
+                                    </div>
+                                    <div x-show="isWrongTapForSpv(spv)"
+                                         class="mt-2.5 px-3 py-1 rounded-xl bg-slate-100 text-[10px] font-semibold text-slate-500 text-center">
+                                        Beda TAP (khusus <span x-text="spv.tap_name"></span>)
+                                    </div>
+                                </div>
+
+                                <!-- Card Body: List Sales Binaan (Setiap item draggable ke SPV lain / kiri + tombol X lepas) -->
+                                <div class="p-4 flex-1">
+                                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                                        Anggota Tim (1 TAP: <span class="text-slate-600" x-text="spv.tap_name"></span>)
+                                    </div>
+
+                                    <div x-show="getSpvMembers(spv).length > 0" class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                                        <template x-for="m in getSpvMembers(spv)" :key="'mem-' + spv.id + '-' + m.id">
+                                            <div draggable="true"
+                                                 @dragstart="onSalesDragStart($event, m)"
+                                                 @dragend="onSalesDragEnd()"
+                                                 class="group flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-xs transition-all cursor-grab active:cursor-grabbing select-none"
+                                                 :class="draggingSales && draggingSales.id === m.id
+                                                    ? 'opacity-40 border-indigo-400 bg-indigo-50'
+                                                    : (isSalesMappingDirty(m) ? 'bg-emerald-50/70 border-emerald-300' : 'bg-slate-50 hover:bg-indigo-50/60 border-slate-200/70 hover:border-indigo-300')">
+                                                <div class="flex items-center gap-2 min-w-0">
+                                                    <span class="text-slate-300 group-hover:text-indigo-500 font-bold text-sm leading-none shrink-0" title="Tarik untuk pindah SPV atau lepas">&#8942;&#8942;</span>
+                                                    <div class="min-w-0">
+                                                        <div class="flex items-center gap-1.5">
+                                                            <span class="font-bold text-slate-800 truncate" x-text="m.name"></span>
+                                                            <span x-show="isSalesMappingDirty(m)" class="px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-900 text-[9px] font-extrabold shrink-0">Baru</span>
+                                                        </div>
+                                                        <div class="text-[10px] text-slate-500 font-mono" x-text="m.code + ' • ' + (m.sales_type || 'SALES')"></div>
+                                                    </div>
+                                                </div>
+                                                <div class="flex items-center gap-1.5 shrink-0">
+                                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold"
+                                                          :class="m.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-200 text-slate-600'"
+                                                          x-text="m.status"></span>
+                                                    @can('master.edit')
+                                                    <button type="button"
+                                                            @click.stop="unassignSalesFromSpv(m.id)"
+                                                            title="Lepas sales ini dari SPV"
+                                                            class="w-5 h-5 rounded-md bg-white hover:bg-rose-100 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-300 flex items-center justify-center font-bold text-xs transition-colors cursor-pointer">&times;</button>
+                                                    @endcan
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+
+                                    <div x-show="getSpvMembers(spv).length === 0" class="py-7 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/40">
+                                        <p class="text-xs text-slate-400 font-medium">Belum ada sales binaan.</p>
+                                        <p class="text-[10px] text-slate-400 mt-0.5">Tarik sales dari panel kiri ke kartu ini, atau klik tombol Kelola Anggota Tim.</p>
+                                    </div>
+                                </div>
+
+                                <!-- Card Footer -->
+                                <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/40 flex items-center justify-between gap-2">
+                                    <span class="text-[10px] text-slate-500" x-text="getSameTapSalesCount(spv.tap_id) + ' kandidat di TAP ini'"></span>
+                                    @can('master.edit')
+                                    <button type="button"
+                                            @click.stop="openSpvTeamModal(spv.id)"
+                                            class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer">
+                                        <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                                        <span>Kelola Anggota Tim</span>
+                                    </button>
+                                    @endcan
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Empty State Jika Tidak Ada SPV -->
+                    <div x-show="filteredSpvs.length === 0" class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="users" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-sm font-extrabold text-slate-700">Tidak Ada Data SPV Ditemukan</h3>
+                        <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                            Pastikan sudah ada personel dengan Level Jabatan <strong>SPV</strong> pada tab <em>1. Data Tim Sales</em>, atau ubah filter TAP/pencarian Anda.
+                        </p>
+                        @can('master.create')
+                        <button type="button"
+                                @click="activeTab = 'sales'; createOpen = true; createLevel = 'SPV';"
+                                class="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-xs transition-all cursor-pointer">
+                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                            <span>Tambah Personel SPV Baru</span>
+                        </button>
+                        @endcan
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -962,8 +1102,8 @@
         <!-- MODAL KELOLA TIM SPV (BULK ASSIGN SALES KE SPV)               -->
         <!-- ============================================================= -->
         <template x-if="spvTeamModalOpen && spvTeamTarget">
-            <div class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-                <div class="bg-white rounded-2xl border border-slate-200 max-w-xl w-full p-6 shadow-2xl max-h-[88vh] flex flex-col" @click.outside="spvTeamModalOpen = false">
+            <div @click.self="spvTeamModalOpen = false" class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-xl w-full p-6 shadow-2xl max-h-[88vh] flex flex-col">
                     <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 shrink-0">
                         <div>
                             <h3 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
@@ -1152,9 +1292,13 @@
                 editModalOpen: false,
                 editData: null,
 
-                // Tab Mapping Tim SPV
+                // Tab Mapping Tim SPV (Drag & Drop + Simpan Manual)
                 mappingTapFilter: '',
                 mappingSearch: '',
+                draggingSales: null,
+                dragOverZone: null,
+                mappingNotice: '',
+                originalSupervisorMap: {},
 
                 // Modal Kelola Tim SPV
                 spvTeamModalOpen: false,
@@ -1191,6 +1335,13 @@
                 levelForm: { id: null, level_name: '', level_desc: '', status: 'ACTIVE' },
 
                 init() {
+                    // Snapshot awal supervisor_id tiap sales untuk melacak perubahan (Simpan Manual)
+                    const snap = {};
+                    (this.allSales || []).forEach(s => {
+                        snap[String(s.id)] = s.supervisor_id ? Number(s.supervisor_id) : null;
+                    });
+                    this.originalSupervisorMap = snap;
+
                     const params = new URLSearchParams(window.location.search);
                     if (params.has('tab')) {
                         this.activeTab = params.get('tab');
@@ -1453,10 +1604,141 @@
                 },
 
                 get unassignedActiveSales() {
+                    const q = (this.mappingSearch || '').trim().toLowerCase();
                     return this.allUnassignedActiveSales.filter(x => {
                         if (this.mappingTapFilter && String(x.tap_id) !== String(this.mappingTapFilter)) return false;
-                        return true;
+                        if (!q) return true;
+                        return (x.name && x.name.toLowerCase().includes(q)) ||
+                               (x.code && x.code.toLowerCase().includes(q)) ||
+                               (x.tap_name && x.tap_name.toLowerCase().includes(q));
                     });
+                },
+
+                // === DRAG & DROP + SIMPAN MANUAL ===
+                get pendingMappingChanges() {
+                    const list = [];
+                    (this.allSales || []).forEach(s => {
+                        if (String(s.sales_level || '').trim().toUpperCase() !== 'SALES') return;
+                        const orig = this.originalSupervisorMap[String(s.id)] ?? null;
+                        const curr = s.supervisor_id ? Number(s.supervisor_id) : null;
+                        if (orig !== curr) {
+                            list.push({ sales_id: Number(s.id), supervisor_id: curr });
+                        }
+                    });
+                    return list;
+                },
+
+                isSalesMappingDirty(sales) {
+                    if (!sales) return false;
+                    const orig = this.originalSupervisorMap[String(sales.id)] ?? null;
+                    const curr = sales.supervisor_id ? Number(sales.supervisor_id) : null;
+                    return orig !== curr;
+                },
+
+                resetMappingChanges() {
+                    (this.allSales || []).forEach(s => {
+                        const orig = this.originalSupervisorMap[String(s.id)] ?? null;
+                        s.supervisor_id = orig;
+                        if (orig) {
+                            const spv = this.allSales.find(x => Number(x.id) === Number(orig));
+                            s.supervisor_name = spv ? spv.name : null;
+                            s.supervisor_code = spv ? spv.code : null;
+                        } else {
+                            s.supervisor_name = null;
+                            s.supervisor_code = null;
+                        }
+                    });
+                    this.mappingNotice = '';
+                    this.refreshIcons();
+                },
+
+                onSalesDragStart(event, sales) {
+                    this.draggingSales = sales;
+                    this.mappingNotice = '';
+                    if (event && event.dataTransfer) {
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', String(sales.id));
+                    }
+                },
+
+                onSalesDragEnd() {
+                    this.draggingSales = null;
+                    this.dragOverZone = null;
+                },
+
+                canDropOnSpv(spv) {
+                    if (!this.draggingSales || !spv) return false;
+                    return String(this.draggingSales.tap_id) === String(spv.tap_id) &&
+                           String(this.draggingSales.supervisor_id || '') !== String(spv.id);
+                },
+
+                isWrongTapForSpv(spv) {
+                    if (!this.draggingSales || !spv) return false;
+                    return String(this.draggingSales.tap_id) !== String(spv.tap_id);
+                },
+
+                onSpvDragOver(event, spv) {
+                    if (!this.draggingSales || !spv) return;
+                    if (String(this.draggingSales.tap_id) === String(spv.tap_id)) {
+                        event.preventDefault();
+                        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+                        this.dragOverZone = 'spv-' + spv.id;
+                    }
+                },
+
+                onZoneDragLeave(zoneKey) {
+                    if (this.dragOverZone === zoneKey) {
+                        this.dragOverZone = null;
+                    }
+                },
+
+                onSpvDrop(event, spv) {
+                    event.preventDefault();
+                    const dragged = this.draggingSales;
+                    this.dragOverZone = null;
+                    this.draggingSales = null;
+                    if (!dragged || !spv) return;
+
+                    if (String(dragged.tap_id) !== String(spv.tap_id)) {
+                        this.mappingNotice = `Tidak dapat memindahkan ${dragged.name} (${dragged.tap_name}) ke SPV ${spv.name} (${spv.tap_name}) — wajib 1 TAP yang sama.`;
+                        return;
+                    }
+
+                    const target = this.allSales.find(x => Number(x.id) === Number(dragged.id));
+                    if (target) {
+                        target.supervisor_id = Number(spv.id);
+                        target.supervisor_name = spv.name;
+                        target.supervisor_code = spv.code;
+                        this.mappingNotice = '';
+                        this.refreshIcons();
+                    }
+                },
+
+                onUnassignedDragOver(event) {
+                    if (!this.draggingSales || !this.draggingSales.supervisor_id) return;
+                    event.preventDefault();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+                    this.dragOverZone = 'unassigned';
+                },
+
+                onUnassignedDrop(event) {
+                    event.preventDefault();
+                    const dragged = this.draggingSales;
+                    this.dragOverZone = null;
+                    this.draggingSales = null;
+                    if (!dragged) return;
+                    this.unassignSalesFromSpv(dragged.id);
+                },
+
+                unassignSalesFromSpv(salesId) {
+                    const target = this.allSales.find(x => Number(x.id) === Number(salesId));
+                    if (target) {
+                        target.supervisor_id = null;
+                        target.supervisor_name = null;
+                        target.supervisor_code = null;
+                        this.mappingNotice = '';
+                        this.refreshIcons();
+                    }
                 },
 
                 getSpvMembers(spv) {

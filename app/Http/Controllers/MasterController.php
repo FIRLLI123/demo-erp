@@ -1474,6 +1474,88 @@ class MasterController extends Controller
     }
 
     /**
+     * POST /master/sales-team/bulk-mapping
+     * Simpan massal perubahan Drag & Drop Mapping Tim SPV (Simpan Manual).
+     */
+    public function bulkSaveSpvMapping(Request $request)
+    {
+        $rawChanges = $request->input('changes_json');
+        $changes = is_string($rawChanges) ? json_decode($rawChanges, true) : $request->input('changes', []);
+
+        if (!is_array($changes) || empty($changes)) {
+            return redirect()->route('master.sales-team', ['tab' => 'mapping'])
+                ->with('error', 'Tidak ada perubahan mapping SPV yang dikirim.');
+        }
+
+        $salesIds = collect($changes)
+            ->pluck('sales_id')
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $spvIds = collect($changes)
+            ->pluck('supervisor_id')
+            ->filter(fn ($v) => $v !== null && $v !== '')
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $salesMap = DB::table('sales')->whereIn('id', $salesIds)->get()->keyBy('id');
+        $spvMap = !empty($spvIds)
+            ? DB::table('sales')->whereIn('id', $spvIds)->get()->keyBy('id')
+            : collect();
+
+        DB::beginTransaction();
+        try {
+            $updatedCount = 0;
+
+            foreach ($changes as $item) {
+                $sid = (int) ($item['sales_id'] ?? 0);
+                $rawSpvId = $item['supervisor_id'] ?? null;
+                $spvId = ($rawSpvId === null || $rawSpvId === '') ? null : (int) $rawSpvId;
+
+                $salesRow = $salesMap->get($sid);
+                if (!$salesRow || strtoupper(trim((string) $salesRow->sales_level)) !== 'SALES') {
+                    continue;
+                }
+                if (!TerritoryScope::canAccessTap((int) $salesRow->tap_id)) {
+                    throw new \RuntimeException("Akses ditolak untuk wilayah TAP sales [{$salesRow->name}].");
+                }
+
+                if ($spvId !== null) {
+                    $spvRow = $spvMap->get($spvId);
+                    if (!$spvRow || strtoupper(trim((string) $spvRow->sales_level)) !== 'SPV') {
+                        throw new \RuntimeException("Target SPV untuk sales [{$salesRow->name}] tidak valid.");
+                    }
+                    if ((int) $spvRow->tap_id !== (int) $salesRow->tap_id) {
+                        throw new \RuntimeException("Sales [{$salesRow->name}] dan SPV [{$spvRow->name}] harus berada dalam 1 TAP yang sama.");
+                    }
+                }
+
+                DB::table('sales')
+                    ->where('id', $sid)
+                    ->update([
+                        'supervisor_id' => $spvId,
+                        'updated_at' => now(),
+                    ]);
+                $updatedCount++;
+            }
+
+            DB::commit();
+            return redirect()->route('master.sales-team', ['tab' => 'mapping'])
+                ->with('success', "Berhasil menyimpan {$updatedCount} perubahan mapping Tim SPV.");
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return redirect()->route('master.sales-team', ['tab' => 'mapping'])
+                ->with('error', 'Gagal menyimpan mapping SPV: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Master Pelanggan / Toko Outlet (PT Wahana Putra Yudha)
      */
     public function customers(Request $request)
