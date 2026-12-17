@@ -123,7 +123,7 @@
                     <input type="hidden" name="tab" value="{{ $currentTab }}">
                     
                     <!-- Filter Type -->
-                    <select name="type" onchange="this.form.submit()" class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
+                    <select name="type" onchange="this.form.submit()" class="text-xs bg-white border border-slate-400 rounded-xl px-3 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-1 focus:ring-slate-500">
                         <option value="ALL" {{ $currentType === 'ALL' ? 'selected' : '' }}>Semua Jenis</option>
                         <option value="SALES_ORDER" {{ $currentType === 'SALES_ORDER' ? 'selected' : '' }}>Sales Order (SO)</option>
                         <option value="STOCK_MOVEMENT" {{ $currentType === 'STOCK_MOVEMENT' ? 'selected' : '' }}>Penerimaan Mutasi Stok (SM/GR)</option>
@@ -131,15 +131,17 @@
                         <option value="PURCHASE_ORDER" {{ $currentType === 'PURCHASE_ORDER' ? 'selected' : '' }}>Purchase Order (PO)</option>
                     </select>
 
-                    <!-- Search Input -->
-                    <div class="relative">
-                        <input type="text" name="q" value="{{ $search }}" placeholder="Cari dokumen, toko, pengaju..." 
-                               class="text-xs bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400 w-52 sm:w-64">
-                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
+                    <!-- Search Input (Pojok Kanan Atas) -->
+                    <div class="vd-search-wrap relative inline-flex items-center w-full sm:w-72">
+                        <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
+                            <i data-lucide="search" class="w-4 h-4"></i>
+                        </div>
+                        <input type="text" name="q" value="{{ $search }}" placeholder="Cari dokumen, toko, pengaju..."
+                               class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none transition-all">
                     </div>
 
                     @if(!empty($search) || $currentType !== 'ALL')
-                        <a href="{{ route('approvals.index', ['tab' => $currentTab]) }}" class="text-xs text-rose-600 hover:text-rose-700 px-2 py-1 font-medium">Reset</a>
+                        <a href="{{ route('approvals.index', ['tab' => $currentTab]) }}" class="text-xs text-rose-700 bg-white border border-rose-300 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl font-bold">Reset</a>
                     @endif
                 </form>
             </div>

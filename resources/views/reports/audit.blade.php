@@ -82,14 +82,14 @@
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
             
             <!-- Filter Toolbar -->
-            <div class="p-4 border-b border-slate-200 bg-slate-50/50">
+            <div class="p-4 border-b border-slate-300 bg-slate-200/75">
                 <form action="{{ route('reports.audit') }}" method="GET" class="flex flex-wrap items-center justify-between gap-3">
                     
                     <div class="flex flex-wrap items-center gap-2">
                         <!-- Filter Modul -->
                         <div class="flex items-center gap-1.5">
-                            <span class="text-xs text-slate-500 font-semibold">Modul:</span>
-                            <select name="module" onchange="this.form.submit()" class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
+                            <span class="text-xs text-slate-700 font-bold">Modul:</span>
+                            <select name="module" onchange="this.form.submit()" class="text-xs bg-white border border-slate-400 rounded-xl px-2.5 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-1 focus:ring-slate-500">
                                 <option value="ALL" {{ $currentModule === 'ALL' ? 'selected' : '' }}>Semua Modul</option>
                                 <option value="SALES" {{ $currentModule === 'SALES' ? 'selected' : '' }}>Penjualan (Sales)</option>
                                 <option value="FINANCE" {{ $currentModule === 'FINANCE' ? 'selected' : '' }}>Keuangan & Kas (Finance)</option>
@@ -102,8 +102,8 @@
 
                         <!-- Filter Tingkat Kepentingan (Severity) -->
                         <div class="flex items-center gap-1.5">
-                            <span class="text-xs text-slate-500 font-semibold">Tingkat:</span>
-                            <select name="severity" onchange="this.form.submit()" class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
+                            <span class="text-xs text-slate-700 font-bold">Tingkat:</span>
+                            <select name="severity" onchange="this.form.submit()" class="text-xs bg-white border border-slate-400 rounded-xl px-2.5 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-1 focus:ring-slate-500">
                                 <option value="ALL" {{ $currentSeverity === 'ALL' ? 'selected' : '' }}>Semua Tingkat</option>
                                 <option value="INFO" {{ $currentSeverity === 'INFO' ? 'selected' : '' }}>INFO (Standar)</option>
                                 <option value="WARNING" {{ $currentSeverity === 'WARNING' ? 'selected' : '' }}>PERINGATAN (Warning)</option>
@@ -113,26 +113,26 @@
 
                         <!-- Filter Waktu -->
                         <div class="flex items-center gap-1.5">
-                            <span class="text-xs text-slate-500 font-semibold">Periode:</span>
-                            <select name="date" onchange="this.form.submit()" class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400">
+                            <span class="text-xs text-slate-700 font-bold">Periode:</span>
+                            <select name="date" onchange="this.form.submit()" class="text-xs bg-white border border-slate-400 rounded-xl px-2.5 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-1 focus:ring-slate-500">
                                 <option value="ALL" {{ $currentDate === 'ALL' ? 'selected' : '' }}>Semua Riwayat</option>
                                 <option value="TODAY" {{ $currentDate === 'TODAY' ? 'selected' : '' }}>Hari Ini</option>
                                 <option value="WEEK" {{ $currentDate === 'WEEK' ? 'selected' : '' }}>7 Hari Terakhir</option>
                             </select>
                         </div>
-                    </div>
-
-                    <!-- Search Input -->
-                    <div class="flex items-center gap-2">
-                        <div class="relative">
-                            <input type="text" name="q" value="{{ $search }}" placeholder="Cari user, dokumen, aksi, IP..." 
-                                   class="text-xs bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400 w-56 sm:w-64">
-                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
-                        </div>
 
                         @if(!empty($search) || $currentModule !== 'ALL' || $currentSeverity !== 'ALL' || $currentDate !== 'ALL')
-                            <a href="{{ route('reports.audit') }}" class="text-xs text-rose-600 hover:text-rose-700 px-2 py-1 font-medium">Reset</a>
+                            <a href="{{ route('reports.audit') }}" class="text-xs text-rose-700 bg-white border border-rose-300 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl font-bold">Reset</a>
                         @endif
+                    </div>
+
+                    <!-- Search Input (Pojok Kanan Atas) -->
+                    <div class="vd-search-wrap relative inline-flex items-center w-full sm:w-72">
+                        <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
+                            <i data-lucide="search" class="w-4 h-4"></i>
+                        </div>
+                        <input type="text" name="q" value="{{ $search }}" placeholder="Cari user, dokumen, aksi, IP..."
+                               class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none transition-all">
                     </div>
                 </form>
             </div>

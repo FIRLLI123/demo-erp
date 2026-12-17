@@ -77,7 +77,7 @@
         <!-- ============================================== -->
         <!-- FILTER FORM & ACTION BUTTONS                   -->
         <!-- ============================================== -->
-        <div class="mb-6 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs"
+        <div class="mb-6 bg-slate-200/75 p-5 rounded-2xl border border-slate-300 shadow-xs"
              x-data="reportFilterComponent()">
             <form method="GET" action="{{ route('reports.index') }}" class="space-y-4">
                 <input type="hidden" name="type" value="{{ $reportType }}">

@@ -58,13 +58,13 @@
     </div>
 
     <!-- Filter Bar -->
-    <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
+    <div class="bg-slate-200/75 rounded-2xl border border-slate-300 p-4 shadow-2xs">
         <form method="GET" action="{{ route('reports.devices') }}" class="flex flex-wrap items-center gap-3">
             <!-- Platform Tabs -->
-            <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
+            <div class="inline-flex rounded-xl bg-white/90 border border-slate-300 p-1 text-xs font-bold">
                 @foreach(['ALL' => 'Semua', 'MOBILE' => 'Mobile (Velo Force)', 'WEB' => 'Web (Velo Dash)'] as $pKey => $pLabel)
                     <a href="{{ route('reports.devices', array_filter(['platform' => $pKey === 'ALL' ? null : $pKey, 'app_version' => $apkFilter, 'q' => $search])) }}"
-                       class="px-3 py-1.5 rounded-lg transition-all {{ $platformFilter === $pKey ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900' }}">
+                       class="px-3 py-1.5 rounded-lg transition-all {{ $platformFilter === $pKey ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-700 hover:text-slate-900' }}">
                         {{ $pLabel }}
                     </a>
                 @endforeach
@@ -74,7 +74,7 @@
 
             <!-- Filter Versi APK -->
             <select name="app_version" onchange="this.form.submit()"
-                    class="text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer">
+                    class="text-xs font-bold bg-white border border-slate-400 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer">
                 <option value="">-- Semua Versi APK --</option>
                 @foreach($apkVersionOptions as $ver)
                     <option value="{{ $ver }}" {{ $apkFilter === $ver ? 'selected' : '' }}>
@@ -83,24 +83,9 @@
                 @endforeach
             </select>
 
-            <!-- Search -->
-            <div class="relative flex-1 min-w-[210px]">
-                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                <input type="text"
-                       name="q"
-                       value="{{ $search }}"
-                       placeholder="Cari nama, email, HP, browser, versi APK, IP..."
-                       class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 focus:bg-white focus:outline-none focus:border-indigo-500">
-            </div>
-
-            <button type="submit"
-                    class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
-                Terapkan
-            </button>
-
             @if($platformFilter !== 'ALL' || $apkFilter !== '' || $search !== '')
                 <a href="{{ route('reports.devices') }}"
-                   class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">
+                   class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition">
                     Reset
                 </a>
             @endif
@@ -108,12 +93,15 @@
     </div>
 
     <!-- Tabel Informasi Device -->
-    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-            <span class="text-xs font-extrabold text-slate-800">Daftar Perangkat Terakhir Pengguna</span>
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700">
-                {{ $devices->count() }} data
-            </span>
+    <div x-data="{ quickSearch: @js($search ?? '') }" class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
+            <div class="flex items-center gap-2">
+                <span class="text-xs font-extrabold text-slate-800">Daftar Perangkat Terakhir Pengguna</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700">
+                    {{ $devices->count() }} data
+                </span>
+            </div>
+            <x-search-input model="quickSearch" placeholder="Cari nama, email, HP, browser, versi APK, IP..." width="w-full sm:w-80" />
         </div>
 
         <div class="overflow-x-auto">
@@ -131,7 +119,8 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($devices as $d)
-                        <tr class="hover:bg-slate-50/80 transition-colors">
+                        <tr x-show="!quickSearch.trim() || @js(strtolower(($d->user_name ?? '') . ' ' . ($d->user_email ?? '') . ' ' . ($d->role_name ?? '') . ' ' . ($d->device_brand ?? '') . ' ' . ($d->device_model ?? '') . ' ' . ($d->device_name ?? '') . ' ' . ($d->os_version ?? '') . ' ' . ($d->app_version ?? '') . ' ' . ($d->ip_address ?? '') . ' ' . ($d->device_id ?? '') . ' ' . ($d->sales_tap_name ?? '') . ' ' . ($d->user_tap_name ?? ''))).includes(quickSearch.trim().toLowerCase())"
+                            class="hover:bg-slate-50/80 transition-colors">
                             <td class="py-3 px-4">
                                 <div class="font-extrabold text-slate-900">{{ $d->user_name }}</div>
                                 <div class="text-[11px] text-slate-500 font-mono">{{ $d->user_email }}</div>
