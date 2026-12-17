@@ -576,6 +576,113 @@
         .vd-btn:active:not(:disabled) { transform: scale(.985); }
         .vd-btn:disabled { cursor: not-allowed; opacity: .9; }
 
+        /* ============ MODAL KONFIRMASI PERANGKAT AKTIF ============ */
+        .vd-force-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 950;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+        }
+        .vd-force-backdrop.open {
+            display: flex;
+            animation: vdFadeIn .18s ease both;
+        }
+        .vd-force-modal {
+            width: 100%;
+            max-width: 410px;
+            background: #fff;
+            border-radius: 20px;
+            padding: 26px 26px 22px;
+            box-shadow: 0 28px 60px rgba(15, 23, 42, 0.34), 0 0 0 1px rgba(158, 25, 62, 0.14);
+            text-align: left;
+            animation: vdForcePop .22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes vdForcePop {
+            from { opacity: 0; transform: translateY(10px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .vd-force-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .vd-force-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 13px;
+            background: #FFF1F4;
+            color: var(--vd-maroon-1);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            border: 1px solid #FECDD6;
+        }
+        .vd-force-title {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 800;
+            color: #0F172A;
+            line-height: 1.25;
+        }
+        .vd-force-body {
+            margin: 0 0 20px;
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: #475569;
+        }
+        .vd-force-body strong {
+            color: #0F172A;
+            font-weight: 700;
+        }
+        .vd-force-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+        .vd-force-cancel {
+            height: 42px;
+            padding: 0 16px;
+            border-radius: 11px;
+            border: 1.5px solid #E2E8F0;
+            background: #F8FAFC;
+            color: #475569;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background .15s ease, border-color .15s ease;
+        }
+        .vd-force-cancel:hover {
+            background: #F1F5F9;
+            border-color: #CBD5E1;
+            color: #0F172A;
+        }
+        .vd-force-confirm {
+            height: 42px;
+            padding: 0 18px;
+            border-radius: 11px;
+            border: 0;
+            background: linear-gradient(135deg, var(--vd-maroon-1) 0%, var(--vd-maroon-3) 100%);
+            color: #fff;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            box-shadow: 0 8px 18px rgba(158, 25, 62, 0.28);
+            cursor: pointer;
+            transition: filter .15s ease, transform .12s ease;
+        }
+        .vd-force-confirm:hover { filter: brightness(1.08); }
+        .vd-force-confirm:active { transform: scale(0.98); }
+
         /* ============ OPSI B: PRECISION RING CURSOR ============ */
         .vd-cursor-ring {
             position: fixed;
@@ -927,6 +1034,25 @@
 
     <!-- Precision Ring Cursor (Opsi B, desktop mouse only) -->
     <div class="vd-cursor-ring" id="vdCursorRing" aria-hidden="true"></div>
+
+    <!-- Modal Konfirmasi: Akun Aktif di Perangkat Lain -->
+    <div class="vd-force-backdrop" id="vdForceBackdrop" role="dialog" aria-modal="true" aria-labelledby="vdForceTitle" aria-hidden="true">
+        <div class="vd-force-modal">
+            <div class="vd-force-head">
+                <div class="vd-force-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                </div>
+                <h2 class="vd-force-title" id="vdForceTitle">Akun Aktif di Perangkat Lain</h2>
+            </div>
+            <p class="vd-force-body">
+                Akun ini sedang login di <strong id="vdForceDevice">Perangkat lain</strong> <span id="vdForceSinceWrap">(<span id="vdForceSince"></span>)</span>. Keluarkan perangkat lama untuk masuk di perangkat ini?
+            </p>
+            <div class="vd-force-actions">
+                <button type="button" class="vd-force-cancel" id="vdForceCancel">Batal</button>
+                <button type="button" class="vd-force-confirm" id="vdForceConfirm">Keluarkan &amp; Masuk</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Overlay Transisi Opsi C: Split Door -->
     <div class="vd-door-overlay" id="vdDoorOverlay" aria-hidden="true">

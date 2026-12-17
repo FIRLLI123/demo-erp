@@ -40,7 +40,7 @@ class EnsureSingleWebSession
         } elseif (!is_null($row->sales_id)) {
             $invalidReason = 'Akun ini khusus aplikasi Mobile (Velo Force).';
         } elseif (empty($row->active_web_session_id) || $row->active_web_session_id !== $currentSessionId) {
-            $invalidReason = 'Sesi Anda telah direset oleh Admin atau tidak lagi valid. Silakan login kembali.';
+            $invalidReason = 'Sesi berakhir karena akun login di perangkat lain.';
         }
 
         if ($invalidReason !== null) {

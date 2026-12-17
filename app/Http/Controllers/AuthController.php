@@ -69,10 +69,11 @@ class AuthController extends Controller
             return $this->loginFailed($request, 'Akun ini khusus aplikasi Mobile (Velo Force) dan tidak dapat masuk ke Web.');
         }
 
-        // Strict 1-User-1-Device Web Lock (tanpa auto-expire; kecuali IT-DEV)
+        // Strict 1-User-1-Device Web Lock dengan konfirmasi "Keluarkan & Masuk" (kecuali IT-DEV)
+        $forceLogin = $request->boolean('force_login');
         $hasWebSessionCols = Schema::hasColumn('users', 'active_web_session_id');
         if (!$isItDev && $hasWebSessionCols) {
-            $lockedMsg = DB::transaction(function () use ($user) {
+            $lockInfo = DB::transaction(function () use ($user, $forceLogin) {
                 $lockedRow = DB::table('users')
                     ->where('id', $user->id)
                     ->lockForUpdate()
@@ -80,15 +81,40 @@ class AuthController extends Controller
                     ->first();
 
                 if ($lockedRow && !empty($lockedRow->active_web_session_id)) {
+                    if ($forceLogin) {
+                        // Keluarkan sesi lama di tabel sessions agar perangkat lama langsung logout
+                        if (Schema::hasTable('sessions')) {
+                            DB::table('sessions')
+                                ->where('id', $lockedRow->active_web_session_id)
+                                ->delete();
+                        }
+                        return null;
+                    }
+
                     $deviceLabel = trim((string) ($lockedRow->active_web_device ?: 'Browser lain'));
                     $since = DeviceSessionGuard::formatSince($lockedRow->active_web_login_at);
-                    return "Akun sedang aktif di {$deviceLabel} sejak {$since}. Silakan logout terlebih dahulu atau hubungi Admin.";
+                    return [
+                        'device' => $deviceLabel,
+                        'since' => $since,
+                        'message' => "Akun ini sedang login di {$deviceLabel} ({$since}). Keluarkan perangkat lama untuk masuk di perangkat ini?",
+                    ];
                 }
                 return null;
             });
 
-            if ($lockedMsg !== null) {
-                return $this->loginFailed($request, $lockedMsg);
+            if ($lockInfo !== null) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'DEVICE_LOCKED',
+                        'can_force_login' => true,
+                        'active_device' => $lockInfo['device'],
+                        'active_since' => $lockInfo['since'],
+                        'message' => $lockInfo['message'],
+                    ], 423);
+                }
+
+                return $this->loginFailed($request, $lockInfo['message']);
             }
         }
 

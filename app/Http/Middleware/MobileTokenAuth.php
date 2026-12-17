@@ -43,7 +43,7 @@ class MobileTokenAuth
         if (!$tokenRecord) {
             return response()->json([
                 'success' => false,
-                'message' => 'Sesi login telah berakhir atau tidak valid.',
+                'message' => 'Sesi berakhir karena akun login di perangkat lain.',
             ], 401);
         }
 

@@ -20,6 +20,12 @@
     var btn = document.getElementById('vdSubmit');
     var doorOverlay = document.getElementById('vdDoorOverlay');
     var remember = form.querySelector('input[name="remember"]');
+    var forceBackdrop = document.getElementById('vdForceBackdrop');
+    var forceDeviceEl = document.getElementById('vdForceDevice');
+    var forceSinceEl = document.getElementById('vdForceSince');
+    var forceSinceWrap = document.getElementById('vdForceSinceWrap');
+    var forceCancelBtn = document.getElementById('vdForceCancel');
+    var forceConfirmBtn = document.getElementById('vdForceConfirm');
 
     var busy = false;
     var transitioning = false;
@@ -137,9 +143,57 @@
         }
     }, true);
 
+    /* ---------------- Modal Konfirmasi Perangkat Aktif ---------------- */
+    function openForceModal(deviceName, sinceText) {
+        if (!forceBackdrop) { return false; }
+        if (forceDeviceEl) { forceDeviceEl.textContent = deviceName || 'Perangkat lain'; }
+        if (forceSinceEl && forceSinceWrap) {
+            if (sinceText) {
+                forceSinceEl.textContent = sinceText;
+                forceSinceWrap.style.display = '';
+            } else {
+                forceSinceWrap.style.display = 'none';
+            }
+        }
+        forceBackdrop.classList.add('open');
+        forceBackdrop.setAttribute('aria-hidden', 'false');
+        if (forceConfirmBtn) { forceConfirmBtn.focus(); }
+        return true;
+    }
+
+    function closeForceModal() {
+        if (!forceBackdrop) { return; }
+        forceBackdrop.classList.remove('open');
+        forceBackdrop.setAttribute('aria-hidden', 'true');
+    }
+
+    if (forceCancelBtn) {
+        forceCancelBtn.addEventListener('click', function () {
+            closeForceModal();
+            pw.focus();
+        });
+    }
+    if (forceBackdrop) {
+        forceBackdrop.addEventListener('click', function (ev) {
+            if (ev.target === forceBackdrop) {
+                closeForceModal();
+            }
+        });
+    }
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && forceBackdrop && forceBackdrop.classList.contains('open')) {
+            closeForceModal();
+        }
+    });
+    if (forceConfirmBtn) {
+        forceConfirmBtn.addEventListener('click', function () {
+            closeForceModal();
+            submitLogin(true);
+        });
+    }
+
     /* ---------------- Submit ---------------- */
-    form.addEventListener('submit', async function (e) {
-        e.preventDefault();
+    async function submitLogin(forceLogin) {
         if (busy) { return; }
         busy = true;
         clearError();
@@ -152,9 +206,12 @@
         }
 
         var body = new FormData(form);
+        if (forceLogin) {
+            body.set('force_login', '1');
+        }
         setLoading(true);
         var t0 = performance.now();
-        var ok = false, data = null, msg = '', redirect = '';
+        var ok = false, data = null, msg = '', redirect = '', needForceConfirm = false;
 
         try {
             var res = await fetch(form.action, {
@@ -171,6 +228,8 @@
             if (res.ok && data && data.success && data.redirect) {
                 ok = true;
                 redirect = data.redirect;
+            } else if (res.status === 423 && data && data.can_force_login && !forceLogin) {
+                needForceConfirm = true;
             } else if (res.status === 419) {
                 msg = 'Sesi halaman sudah kedaluwarsa. Muat ulang halaman lalu coba lagi.';
             } else {
@@ -188,9 +247,20 @@
             btn.classList.remove('loading');
             btn.setAttribute('aria-busy', 'false');
             playSuccess(redirect);
+        } else if (needForceConfirm) {
+            setLoading(false);
+            busy = false;
+            if (!openForceModal(data.active_device, data.active_since)) {
+                failSequence(firstError(data) || 'Akun sedang aktif di perangkat lain.');
+            }
         } else {
             failSequence(msg);
         }
+    }
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        submitLogin(false);
     });
 
     window.addEventListener('pagehide', function () { runId++; });

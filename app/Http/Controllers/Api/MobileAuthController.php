@@ -88,12 +88,13 @@ class MobileAuthController extends Controller
         $rawDeviceName = trim((string) ($request->input('device_name') ?: $request->userAgent() ?: 'Velo Force Android'));
         $deviceName = (string) preg_replace('/wahana\s*pos(?:\s*flutter)?/i', 'Velo Force', $rawDeviceName);
         $deviceId = trim((string) $request->input('device_id', ''));
+        $forceLogin = $request->boolean('force_login');
         $isItDev = DeviceSessionGuard::isItDev($user);
         $hasDeviceIdCol = Schema::hasColumn('mobile_access_tokens', 'device_id');
 
-        // Strict 1-User-1-Device Mobile Lock (tanpa auto-expire; kecuali IT-DEV)
-        // Login ulang dari HP yang SAMA PERSIS (device_id identik) diizinkan & menimpa token lamanya.
-        $lockResult = DB::transaction(function () use ($user, $isItDev, $hasDeviceIdCol, $deviceId, $deviceName, $tokenHash) {
+        // Strict 1-User-1-Device Mobile Lock dengan konfirmasi "Keluarkan & Masuk" (kecuali IT-DEV)
+        // Login ulang dari HP yang SAMA PERSIS (device_id identik) atau force_login=true menimpa token lama.
+        $lockResult = DB::transaction(function () use ($user, $isItDev, $hasDeviceIdCol, $deviceId, $deviceName, $tokenHash, $forceLogin) {
             DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
 
             if (!$isItDev) {
@@ -112,17 +113,19 @@ class MobileAuthController extends Controller
                     $isSameDevice = $deviceId !== '' && $existingDeviceId !== ''
                         && strcasecmp($deviceId, $existingDeviceId) === 0;
 
-                    if (!$isSameDevice) {
+                    if (!$isSameDevice && !$forceLogin) {
                         $rawActive = trim((string) ($latest->device_name ?: 'Perangkat lain'));
                         $activeDevice = (string) preg_replace('/wahana\s*pos(?:\s*flutter)?/i', 'Velo Force', $rawActive);
                         $since = DeviceSessionGuard::formatSince($latest->created_at ?? $latest->last_used_at);
                         return [
                             'blocked' => true,
-                            'message' => "Akun sedang aktif di {$activeDevice} sejak {$since}. Silakan logout terlebih dahulu atau hubungi Admin.",
+                            'active_device' => $activeDevice,
+                            'active_since' => $since,
+                            'message' => "Akun ini sedang login di {$activeDevice} ({$since}). Keluarkan perangkat lama untuk masuk di perangkat ini?",
                         ];
                     }
 
-                    // HP sama persis (misal habis clear data / install ulang): hapus token lama miliknya sendiri
+                    // HP sama persis atau user memilih "Keluarkan & Masuk": hapus token lama agar HP lama otomatis logout
                     DB::table('mobile_access_tokens')
                         ->where('user_id', $user->id)
                         ->delete();
@@ -155,6 +158,9 @@ class MobileAuthController extends Controller
             return response()->json([
                 'success' => false,
                 'code' => 'DEVICE_LOCKED',
+                'can_force_login' => true,
+                'active_device' => $lockResult['active_device'] ?? 'Perangkat lain',
+                'active_since' => $lockResult['active_since'] ?? '',
                 'field' => 'email',
                 'message' => $lockResult['message'],
             ], 423);
