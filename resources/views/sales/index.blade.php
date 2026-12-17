@@ -524,7 +524,7 @@
         <!-- ============================================================== -->
         <div class="space-y-3 mb-5">
             <!-- Filter Tanggal Client-Side (100% Cepat Tanpa Reload Halaman) -->
-            <div class="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs">
+            <div class="bg-slate-200/75 border border-slate-300 rounded-2xl p-3.5 shadow-2xs">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mr-1">
@@ -589,15 +589,13 @@
                 </div>
             </div>
 
-            <!-- Filter Wilayah & Search (Sinkron Client-Side dengan x-filter-territory) -->
+            <!-- Filter Wilayah (Sinkron Client-Side dengan x-filter-territory) -->
             <x-filter-territory
                 tab="so"
                 :show-area="true"
                 :show-cluster="true"
                 :show-tap="true"
-                :show-search="true"
-                model-search="searchSo"
-                search-placeholder="Cari No. SO, No. GD, Customer, Sales, Gudang, Catatan..."
+                :show-search="false"
                 :areas="$areas"
                 :clusters="$clusters"
                 :taps="$taps" />
@@ -654,6 +652,7 @@
                               x-text="voidCount + ' Void'">
                         </span>
                     </label>
+                    <x-search-input model="searchSo" placeholder="Cari No. SO, Customer, Sales, Gudang..." width="w-full sm:w-72" />
                 </div>
             </div>
 

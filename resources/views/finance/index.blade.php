@@ -696,28 +696,31 @@
                         <span>Faktur Piutang Usaha (AR)</span>
                     </h3>
 
-                    <!-- Filter Kategori AR: Semua | Fisik | Deposit LA | Deposit FINPAY -->
-                    <div class="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl text-xs font-bold flex-wrap">
-                        <button type="button" @click="arFilter = 'ALL'"
-                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="arFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                            Semua
-                        </button>
-                        <button type="button" @click="arFilter = 'FISIK'"
-                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="arFilter === 'FISIK' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                            Fisik (SO)
-                        </button>
-                        <button type="button" @click="arFilter = 'DEPOSIT_LA'"
-                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="arFilter === 'DEPOSIT_LA' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                            Deposit LA
-                        </button>
-                        <button type="button" @click="arFilter = 'DEPOSIT_FINPAY'"
-                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="arFilter === 'DEPOSIT_FINPAY' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                            Deposit FINPAY
-                        </button>
+                    <!-- Filter Kategori AR & Search Pojok Kanan Atas -->
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <div class="flex items-center gap-1 bg-slate-200/75 border border-slate-300 p-1 rounded-xl text-xs font-bold flex-wrap">
+                            <button type="button" @click="arFilter = 'ALL'"
+                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    :class="arFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                Semua
+                            </button>
+                            <button type="button" @click="arFilter = 'FISIK'"
+                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    :class="arFilter === 'FISIK' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                Fisik (SO)
+                            </button>
+                            <button type="button" @click="arFilter = 'DEPOSIT_LA'"
+                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    :class="arFilter === 'DEPOSIT_LA' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                Deposit LA
+                            </button>
+                            <button type="button" @click="arFilter = 'DEPOSIT_FINPAY'"
+                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    :class="arFilter === 'DEPOSIT_FINPAY' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                Deposit FINPAY
+                            </button>
+                        </div>
+                        <x-search-input model="searchAr" placeholder="Cari No. AR, SO/DLA, Customer, Sales..." width="w-full sm:w-72" />
                     </div>
                 </div>
 
@@ -750,7 +753,7 @@
                                     $arSelectedBg = $isFinpayAr ? 'bg-violet-50/80' : ($isLaAr ? 'bg-sky-50/80' : 'bg-amber-50/70');
                                     $arBtnColor = $isFinpayAr ? 'bg-violet-600 hover:bg-violet-700' : ($isLaAr ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700');
                                 @endphp
-                                <tr x-show="matchesCategoryFilter(arFilter, '{{ $ar->ar_category ?? 'FISIK' }}', '{{ $ar->deposit_type ?? '' }}')"
+                                <tr x-show="matchesCategoryFilter(arFilter, '{{ $ar->ar_category ?? 'FISIK' }}', '{{ $ar->deposit_type ?? '' }}') && matchFinSearch(searchAr, @js(($ar->doc_number ?? '') . ' ' . ($ar->so_number ?? '') . ' ' . ($ar->customer_name ?? '') . ' ' . ($ar->sales_name ?? '') . ' ' . ($ar->status ?? '')))"
                                     class="{{ $arRowBorder }} {{ $arHoverBg }} transition-colors cursor-pointer"
                                     :class="selectedAr?.id === {{ $ar->id }} ? '{{ $arSelectedBg }}' : ''"
                                     @click="selectAr({{ json_encode($ar) }})">
@@ -881,28 +884,31 @@
                         <span>Tanda Terima Kasir (TTK)</span>
                     </h3>
 
-                    <!-- Filter Kategori TTK: Semua | TTK Fisik | TTK Deposit LA | TTK Deposit FINPAY -->
-                    <div class="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl text-xs font-bold flex-wrap">
-                        <button type="button" @click="ttkListFilter = 'ALL'"
-                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="ttkListFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                            Semua
-                        </button>
-                        <button type="button" @click="ttkListFilter = 'FISIK'"
-                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="ttkListFilter === 'FISIK' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                            TTK Fisik
-                        </button>
-                        <button type="button" @click="ttkListFilter = 'DEPOSIT_LA'"
-                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="ttkListFilter === 'DEPOSIT_LA' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                            TTK Deposit LA
-                        </button>
-                        <button type="button" @click="ttkListFilter = 'DEPOSIT_FINPAY'"
-                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="ttkListFilter === 'DEPOSIT_FINPAY' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                            TTK Deposit FINPAY
-                        </button>
+                    <!-- Filter Kategori TTK & Search Pojok Kanan Atas -->
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <div class="flex items-center gap-1 bg-slate-200/75 border border-slate-300 p-1 rounded-xl text-xs font-bold flex-wrap">
+                            <button type="button" @click="ttkListFilter = 'ALL'"
+                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    :class="ttkListFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                Semua
+                            </button>
+                            <button type="button" @click="ttkListFilter = 'FISIK'"
+                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    :class="ttkListFilter === 'FISIK' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                TTK Fisik
+                            </button>
+                            <button type="button" @click="ttkListFilter = 'DEPOSIT_LA'"
+                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    :class="ttkListFilter === 'DEPOSIT_LA' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                TTK Deposit LA
+                            </button>
+                            <button type="button" @click="ttkListFilter = 'DEPOSIT_FINPAY'"
+                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    :class="ttkListFilter === 'DEPOSIT_FINPAY' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                TTK Deposit FINPAY
+                            </button>
+                        </div>
+                        <x-search-input model="searchTtk" placeholder="Cari No. TTK, Customer, Sales, Ref BBM..." width="w-full sm:w-72" />
                     </div>
                 </div>
 
@@ -930,7 +936,7 @@
                                     $ttkBorder = $isFinpayTtk ? 'border-l-4 border-violet-500' : ($isLaTtk ? 'border-l-4 border-sky-500' : 'border-l-4 border-emerald-400');
                                     $ttkNoColor = $isFinpayTtk ? 'text-violet-700' : ($isLaTtk ? 'text-sky-700' : 'text-emerald-800');
                                 @endphp
-                                <tr x-show="matchesCategoryFilter(ttkListFilter, '{{ $p->payment_category ?? 'FISIK' }}', '{{ $p->deposit_type ?? '' }}')"
+                                <tr x-show="matchesCategoryFilter(ttkListFilter, '{{ $p->payment_category ?? 'FISIK' }}', '{{ $p->deposit_type ?? '' }}') && matchFinSearch(searchTtk, @js(($p->doc_number ?? '') . ' ' . ($p->customer_name ?? '') . ' ' . ($p->sales_name ?? '') . ' ' . ($p->bbm_number ?? '') . ' ' . ($p->payment_method ?? '')))"
                                     class="{{ $ttkBorder }} hover:bg-emerald-50/40 transition-colors cursor-pointer"
                                     :class="selectedPayment?.id === {{ $p->id }} ? 'bg-emerald-50/70' : ''"
                                     @click="selectPayment({{ json_encode($p) }})">
@@ -1191,6 +1197,7 @@
                                 Non Tunai
                             </button>
                         </div>
+                        <x-search-input model="searchBbm" placeholder="Cari No. BBM, Ref TTK, Customer, Bank..." width="w-full sm:w-72" />
                     </div>
                 </div>
 
@@ -1380,6 +1387,14 @@
                 selectedAr: null,
                 selectedPayment: null,
                 selectedBbm: null,
+                searchAr: '',
+                searchTtk: '',
+                searchBbm: '',
+                matchFinSearch(q, hay) {
+                    const needle = String(q || '').trim().toLowerCase();
+                    if (!needle) return true;
+                    return String(hay || '').toLowerCase().includes(needle);
+                },
 
                 // TTK Multi-AR Form State (Berdasarkan TAP & Sales)
                 selectedTapId: '',
@@ -1440,8 +1455,18 @@
                 },
 
                 get filteredBbmList() {
-                    if (this.bbmFilter === 'ALL') return this.bankReceiptsList;
-                    return this.bankReceiptsList.filter(b => b.receipt_type === this.bbmFilter);
+                    const base = this.bbmFilter === 'ALL'
+                        ? this.bankReceiptsList
+                        : this.bankReceiptsList.filter(b => b.receipt_type === this.bbmFilter);
+                    const q = String(this.searchBbm || '').trim().toLowerCase();
+                    if (!q) return base;
+                    return base.filter(b =>
+                        String(b.doc_number || '').toLowerCase().includes(q) ||
+                        String(b.ttk_number || '').toLowerCase().includes(q) ||
+                        String(b.customer_name || '').toLowerCase().includes(q) ||
+                        String(b.bank_name || '').toLowerCase().includes(q) ||
+                        String(b.account_number || '').toLowerCase().includes(q)
+                    );
                 },
 
                 get selectedCount() {

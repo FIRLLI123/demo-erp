@@ -47,59 +47,61 @@
     </div>
 
     <!-- Filter Bar (Client-Side Instant) -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+    <div class="bg-slate-200/75 rounded-2xl border border-slate-300 p-4 shadow-xs space-y-3">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div class="flex items-center gap-1.5 flex-wrap">
                 <button type="button" @click="statusFilter = 'ALL'"
-                        :class="statusFilter === 'ALL' ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                        :class="statusFilter === 'ALL' ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
                         class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                     Semua (<span x-text="rows.length"></span>)
                 </button>
                 <button type="button" @click="statusFilter = 'OPEN'"
-                        :class="statusFilter === 'OPEN' ? 'bg-teal-700 text-white' : 'bg-teal-50 text-teal-800 hover:bg-teal-100'"
+                        :class="statusFilter === 'OPEN' ? 'bg-teal-700 text-white' : 'bg-white text-teal-800 border border-teal-300 hover:bg-teal-50'"
                         class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                     Aktif (OPEN)
                 </button>
                 <button type="button" @click="statusFilter = 'EXPIRED'"
-                        :class="statusFilter === 'EXPIRED' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'"
+                        :class="statusFilter === 'EXPIRED' ? 'bg-rose-600 text-white' : 'bg-white text-rose-700 border border-rose-300 hover:bg-rose-50'"
                         class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                     Expired
                 </button>
                 <button type="button" @click="statusFilter = 'SOLD'"
-                        :class="statusFilter === 'SOLD' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'"
+                        :class="statusFilter === 'SOLD' ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-700 border border-emerald-300 hover:bg-emerald-50'"
                         class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                     Terjual Habis
                 </button>
                 <button type="button" @click="statusFilter = 'PARTIAL_RETURNED'"
-                        :class="statusFilter === 'PARTIAL_RETURNED' ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-700 hover:bg-sky-100'"
+                        :class="statusFilter === 'PARTIAL_RETURNED' ? 'bg-sky-600 text-white' : 'bg-white text-sky-700 border border-sky-300 hover:bg-sky-50'"
                         class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                     SO + Retur Sisa
                 </button>
                 <button type="button" @click="statusFilter = 'RETURNED'"
-                        :class="statusFilter === 'RETURNED' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-800 hover:bg-amber-100'"
+                        :class="statusFilter === 'RETURNED' ? 'bg-amber-600 text-white' : 'bg-white text-amber-800 border border-amber-300 hover:bg-amber-50'"
                         class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                     Diretur Semua
                 </button>
             </div>
 
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <select x-model="salesFilter" class="text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700">
+                <select x-model="salesFilter" class="text-xs font-bold bg-white border border-slate-400 rounded-xl px-3 py-2 text-slate-800">
                     <option value="ALL">Semua Sales</option>
                     @foreach($salesList as $sl)
                         <option value="{{ $sl['id'] }}">{{ $sl['name'] }}</option>
                     @endforeach
                 </select>
-                <div class="relative w-full sm:w-64">
-                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
-                    <input type="text" x-model="search" placeholder="Cari KN / SO / RK / Outlet..."
-                           class="w-full text-xs font-medium pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20">
-                </div>
             </div>
         </div>
     </div>
 
     <!-- Tabel Data Konsinyasi -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-4 border-b border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <span class="text-xs font-extrabold text-slate-800">Daftar Transaksi Konsinyasi (KN / RK)</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 text-slate-700" x-text="filteredRows.length + ' data'"></span>
+            </div>
+            <x-search-input model="search" placeholder="Cari KN / SO / RK / Outlet / Sales..." width="w-full sm:w-80" />
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
