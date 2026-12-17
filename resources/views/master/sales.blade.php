@@ -264,8 +264,10 @@
                                 <th class="py-3 px-4">Sales Force</th>
                                 <th class="py-3 px-4">Tipe & Level</th>
                                 <th class="py-3 px-4">Wilayah TAP & Gudang</th>
+                                {{-- Disembunyikan sesuai permintaan user: Plafon Limit Stok & Akun Digipos / Bakulku
                                 <th class="py-3 px-4 text-right">Plafon Limit Stok</th>
                                 <th class="py-3 px-4">Akun Digipos / Bakulku</th>
+                                --}}
                                 <th class="py-3 px-4 text-center">Presensi</th>
                                 <th class="py-3 px-4 text-center">Status</th>
                                 <th class="py-3 px-4 text-center w-24">Aksi</th>
@@ -344,6 +346,7 @@
                                         </div>
                                     </td>
 
+                                    {{-- Disembunyikan sesuai permintaan user: Plafon Limit Stok & Akun Digipos / Bakulku
                                     <!-- 4. Plafon Limit Stok & Sisa Limit -->
                                     <td class="py-3.5 px-4 text-right">
                                         <div class="space-y-0.5">
@@ -367,6 +370,7 @@
                                             </span>
                                         </div>
                                     </td>
+                                    --}}
 
                                     <!-- 6. Presensi Kehadiran -->
                                     <td class="py-3.5 px-4 text-center">
