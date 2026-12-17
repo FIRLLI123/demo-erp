@@ -6,11 +6,59 @@ use App\Services\DeviceSessionGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class AppReleaseController extends Controller
 {
+    public const CACHE_KEY = 'mobile_active_app_release';
+
+    public static function clearCache(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+    }
+
+    /**
+     * Ambil rilis APK aktif terbaru (di-cache 60 detik; otomatis di-clear saat IT-DEV ubah rilis).
+     */
+    public static function getCachedActiveRelease(): ?array
+    {
+        return Cache::remember(self::CACHE_KEY, 60, function () {
+            if (!Schema::hasTable('mobile_app_releases')) {
+                return null;
+            }
+
+            $release = DB::table('mobile_app_releases')
+                ->where('is_active', 1)
+                ->orderByDesc('version_code')
+                ->orderByDesc('id')
+                ->first();
+
+            if (!$release) {
+                return null;
+            }
+
+            $fullPath = storage_path('app/public/' . ltrim((string) $release->file_path, '/'));
+            if (!is_file($fullPath)) {
+                return null;
+            }
+
+            return [
+                'id' => (int) $release->id,
+                'version_name' => (string) $release->version_name,
+                'version_code' => (int) $release->version_code,
+                'is_force_update' => (bool) $release->is_force_update,
+                'release_notes' => (string) ($release->release_notes ?? ''),
+                'file_name' => (string) $release->file_name,
+                'file_size' => (int) $release->file_size,
+                'sha256' => (string) ($release->sha256 ?? ''),
+                'download_url' => url('/api/mobile/app-version/download/' . $release->id),
+                'released_at' => (string) ($release->created_at ?? ''),
+            ];
+        });
+    }
+
     private function guardItDev(): void
     {
         abort_unless(DeviceSessionGuard::isItDev(Auth::user()), 403, 'Akses khusus IT-DEV.');
@@ -123,6 +171,8 @@ class AppReleaseController extends Controller
             ]);
         });
 
+        self::clearCache();
+
         return redirect()->route('admin.app-releases.index')
             ->with('success', "Rilis Velo Force v{$versionName} (Build {$versionCode}) berhasil diupload" . ($setActive ? ' dan langsung aktif.' : '.'));
     }
@@ -148,6 +198,8 @@ class AppReleaseController extends Controller
             ]);
         });
 
+        self::clearCache();
+
         return redirect()->route('admin.app-releases.index')
             ->with('success', "Velo Force v{$row->version_name} (Build {$row->version_code}) kini menjadi versi aktif.");
     }
@@ -170,6 +222,8 @@ class AppReleaseController extends Controller
             'is_force_update' => $next,
             'updated_at' => now(),
         ]);
+
+        self::clearCache();
 
         $label = $next ? 'WAJIB UPDATE (Paksa)' : 'Opsional';
         return redirect()->route('admin.app-releases.index')
@@ -195,6 +249,8 @@ class AppReleaseController extends Controller
         }
 
         DB::table('mobile_app_releases')->where('id', (int) $id)->delete();
+
+        self::clearCache();
 
         return redirect()->route('admin.app-releases.index')
             ->with('success', "Rilis v{$row->version_name} (Build {$row->version_code}) berhasil dihapus.");

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\AppReleaseController;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -76,6 +77,26 @@ class MobileTokenAuth
 
         $request->attributes->set('mobile_user', $user);
         $request->attributes->set('mobile_token_id', $tokenRecord->id);
+
+        // Global Force Update Check (HTTP 426) untuk semua endpoint transaksi saat jam kerja
+        if (!$request->is('api/mobile/logout')) {
+            $clientBuild = (int) $request->header('X-App-Build', 0);
+            if ($clientBuild > 0) {
+                $activeRelease = AppReleaseController::getCachedActiveRelease();
+                if (
+                    $activeRelease
+                    && !empty($activeRelease['is_force_update'])
+                    && $clientBuild < (int) $activeRelease['version_code']
+                ) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'FORCE_UPDATE_REQUIRED',
+                        'message' => "Versi aplikasi Anda sudah usang. Wajib perbarui ke Velo Force v{$activeRelease['version_name']} untuk melanjutkan.",
+                        'data' => $activeRelease,
+                    ], 426);
+                }
+            }
+        }
 
         return $next($request);
     }
