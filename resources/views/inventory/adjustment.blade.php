@@ -98,27 +98,27 @@
         <!-- Filter & Table Card -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
             <!-- Filter Bar -->
-            <div class="p-4 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="p-4 border-b border-slate-300 bg-slate-200/75 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <!-- Filter Tipe Penyesuaian -->
-                    <div class="inline-flex rounded-xl p-0.5 bg-slate-200/70 text-xs font-bold">
+                    <div class="inline-flex rounded-xl p-0.5 bg-slate-300/70 text-xs font-bold">
                         <button type="button" @click="typeFilter = 'ALL'" 
-                                :class="typeFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
-                                class="px-3 py-1.5 rounded-lg transition-all">Semua Tipe</button>
+                                :class="typeFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-700 hover:text-slate-900'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer">Semua Tipe</button>
                         <button type="button" @click="typeFilter = 'IN'" 
-                                :class="typeFilter === 'IN' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'"
-                                class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1">
+                                :class="typeFilter === 'IN' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'"
+                                class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer">
                             <span>(+) Tambah</span>
                         </button>
                         <button type="button" @click="typeFilter = 'OUT'" 
-                                :class="typeFilter === 'OUT' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'"
-                                class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1">
+                                :class="typeFilter === 'OUT' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'"
+                                class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer">
                             <span>(-) Kurang</span>
                         </button>
                     </div>
 
                     <!-- Filter Gudang -->
-                    <select x-model="whFilter" class="text-xs font-semibold bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-700 focus:ring-slate-900 focus:border-slate-900">
+                    <select x-model="whFilter" class="text-xs font-semibold bg-white border border-slate-400 rounded-xl px-3 py-1.5 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
                         <option value="ALL">Semua Gudang</option>
                         @foreach ($warehouses as $wh)
                             <option value="{{ $wh->id }}">{{ $wh->name }} ({{ $wh->type }})</option>
@@ -126,11 +126,8 @@
                     </select>
                 </div>
 
-                <!-- Search -->
-                <div class="relative w-full md:w-64">
-                    <input type="text" x-model="searchQuery" placeholder="Cari no. dok, produk, catatan..." class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:ring-slate-900 focus:border-slate-900">
-                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2"></i>
-                </div>
+                <!-- Search (Pojok Kanan Atas) -->
+                <x-search-input model="searchQuery" placeholder="Cari no. dok, produk, catatan..." width="w-full md:w-72" />
             </div>
 
             <!-- Table -->

@@ -98,57 +98,47 @@
             <div x-show="activeTab === 'balances'" class="p-6">
                 
                 <!-- MULTI-LEVEL FILTER BAR -->
-                <div class="mb-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3.5">
+                <div class="mb-5 p-4 rounded-2xl bg-slate-200/75 border border-slate-300 space-y-3.5">
                     
-                    <!-- Baris 1: Filter Tipe Gudang (Pills) & Search -->
+                    <!-- Baris 1: Filter Tipe Gudang (Pills) -->
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <!-- Tipe Gudang Pills -->
                         <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1">
-                                <i data-lucide="warehouse" class="w-3.5 h-3.5 text-slate-400"></i> Tipe Gudang:
+                            <span class="text-xs font-bold text-slate-600 mr-1 flex items-center gap-1">
+                                <i data-lucide="warehouse" class="w-3.5 h-3.5 text-slate-500"></i> Tipe Gudang:
                             </span>
                             <button type="button" 
                                     @click="selectedWhType = 'ALL'" 
-                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all"
-                                    :class="selectedWhType === 'ALL' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'">
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                    :class="selectedWhType === 'ALL' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-300'">
                                 Semua Gudang
                             </button>
                             <button type="button" 
                                     @click="selectedWhType = 'MAIN'" 
-                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
-                                    :class="selectedWhType === 'MAIN' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'">
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                                    :class="selectedWhType === 'MAIN' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'">
                                 <span class="w-2 h-2 rounded-full bg-slate-400"></span>
                                 Gudang Utama (MAIN)
                             </button>
                             <button type="button" 
                                     @click="selectedWhType = 'INVENTORY'" 
-                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
-                                    :class="selectedWhType === 'INVENTORY' ? 'bg-cyan-700 text-white shadow-xs' : 'bg-white text-cyan-800 hover:bg-cyan-50 border border-cyan-200'">
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                                    :class="selectedWhType === 'INVENTORY' ? 'bg-cyan-700 text-white shadow-xs' : 'bg-white text-cyan-800 hover:bg-cyan-50 border border-cyan-300'">
                                 <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
                                 Gudang Persediaan (INV)
                             </button>
                             <button type="button" 
                                     @click="selectedWhType = 'SALES'" 
-                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
-                                    :class="selectedWhType === 'SALES' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white text-rose-800 hover:bg-rose-50 border border-rose-200'">
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                                    :class="selectedWhType === 'SALES' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white text-rose-800 hover:bg-rose-50 border border-rose-300'">
                                 <span class="w-2 h-2 rounded-full bg-rose-400"></span>
                                 Kanvas Sales (SALES)
                             </button>
                         </div>
-
-                        <!-- Live Search Input -->
-                        <div class="relative w-full lg:w-72">
-                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
-                            <input type="text" 
-                                   x-model="searchQuery" 
-                                   placeholder="Cari barang, SKU, atau nama gudang..." 
-                                   class="w-full text-xs font-medium pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20">
-                            <button x-show="searchQuery" @click="searchQuery = ''" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs">&times;</button>
-                        </div>
                     </div>
 
                     <!-- Baris 2: Filter Kategori Produk & Dropdown Gudang Spesifik -->
-                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-200/70">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-300/80">
                         <!-- Tipe Produk Pills (Dinamis dari Master Tipe Produk) -->
                         <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1">
@@ -192,7 +182,15 @@
                 </div>
 
                 <!-- TABEL DATA SALDO STOK -->
-                <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-xs">
+                <div class="rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-extrabold text-slate-800">Daftar Saldo Stok per Gudang</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 text-slate-700" x-text="filteredBalances.length + ' baris'"></span>
+                        </div>
+                        <x-search-input model="searchQuery" placeholder="Cari barang, SKU, TAP, atau nama gudang..." width="w-full sm:w-80" />
+                    </div>
+                    <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                             <tr>
@@ -292,6 +290,7 @@
                             </template>
                         </tbody>
                     </table>
+                    </div>
                 </div>
 
                 <div class="mt-3 flex items-center justify-between text-xs text-slate-500 font-medium">
@@ -306,7 +305,7 @@
             <div x-show="activeTab === 'mutations'" class="p-6">
                 
                 <!-- FILTER KARTU STOK -->
-                <div class="mb-5 p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="mb-5 p-3.5 rounded-xl bg-slate-200/75 border border-slate-300 flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="font-bold text-slate-600">Filter Tipe Mutasi:</span>
                         <button type="button" @click="mutationTypeFilter = 'ALL'" class="px-2.5 py-1 rounded-lg font-bold" :class="mutationTypeFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200'">Semua</button>

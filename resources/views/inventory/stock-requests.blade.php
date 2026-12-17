@@ -55,28 +55,15 @@
             </div>
         </div>
 
-        <!-- Instant Client-Side Search Bar (Zero Reload!) -->
-        <div class="mb-4 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                <div class="relative flex-1">
-                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                    <input type="text"
-                           x-model="searchQuery"
-                           placeholder="Ketik langsung untuk cari No. SRQ, Nama Sales, Nama SPV, Gudang Sales, Produk, atau No. SM..."
-                           class="w-full pl-9 pr-8 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-sky-500">
-                    <button type="button"
-                            x-show="searchQuery.trim() !== ''"
-                            @click="searchQuery = ''"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">
-                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                    </button>
-                </div>
-                <span class="text-xs text-slate-500 font-semibold px-2 shrink-0" x-text="'Menampilkan ' + filteredRequests.length + ' data'"></span>
-            </div>
-        </div>
-
         <!-- Tabel Antrean Request Stok (Client-Side Reactive) -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="p-4 border-b border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-extrabold text-slate-800">Daftar Request Stok Sales (SRQ)</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 text-slate-700" x-text="filteredRequests.length + ' data'"></span>
+                </div>
+                <x-search-input model="searchQuery" placeholder="Cari No. SRQ, Sales, SPV, Gudang, Produk, No. SM..." width="w-full sm:w-80" />
+            </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
                     <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">

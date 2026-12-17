@@ -436,9 +436,12 @@
 
             <!-- TABEL MASTER REPACK OUT (RO) -->
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden mb-6">
-                <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-                    <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">Histori Dokumen Repack Out (RO)</h4>
-                    <span class="text-xs text-slate-400 font-mono">{{ count($roList) }} Transaksi</span>
+                <div class="p-4 border-b border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">Histori Dokumen Repack Out (RO)</h4>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 text-slate-700">{{ count($roList) }} Transaksi</span>
+                    </div>
+                    <x-search-input model="searchRo" placeholder="Cari No. RO, Gudang, Catatan, Status..." width="w-full sm:w-72" />
                 </div>
 
                 <div class="overflow-x-auto">
@@ -457,7 +460,8 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
                             @forelse($roList as $ro)
-                                <tr @click="selectRo({{ json_encode($ro) }})" 
+                                <tr x-show="matchRepackSearch(searchRo, @js(($ro->doc_number ?? '') . ' ' . ($ro->warehouse_name ?? '') . ' ' . ($ro->notes ?? '') . ' ' . ($ro->status ?? '')))"
+                                    @click="selectRo({{ json_encode($ro) }})" 
                                     class="cursor-pointer transition-colors"
                                     :class="selectedRo && selectedRo.id === {{ $ro->id }} ? 'bg-amber-50/80 border-l-4 border-amber-500' : 'hover:bg-slate-50/70'">
                                     
@@ -810,9 +814,12 @@
 
             <!-- TABEL MASTER REPACK IN (RI) -->
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden mb-6">
-                <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-                    <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">Histori Dokumen Repack In (RI)</h4>
-                    <span class="text-xs text-slate-400 font-mono">{{ count($riList) }} Transaksi</span>
+                <div class="p-4 border-b border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">Histori Dokumen Repack In (RI)</h4>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 text-slate-700">{{ count($riList) }} Transaksi</span>
+                    </div>
+                    <x-search-input model="searchRi" placeholder="Cari No. RI, Ref RO, Gudang, Catatan..." width="w-full sm:w-72" />
                 </div>
 
                 <div class="overflow-x-auto">
@@ -832,7 +839,8 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
                             @forelse($riList as $ri)
-                                <tr @click="selectRi({{ json_encode($ri) }})" 
+                                <tr x-show="matchRepackSearch(searchRi, @js(($ri->doc_number ?? '') . ' ' . ($ri->ro_doc_number ?? '') . ' ' . ($ri->warehouse_name ?? '') . ' ' . ($ri->notes ?? '') . ' ' . ($ri->status ?? '')))"
+                                    @click="selectRi({{ json_encode($ri) }})" 
                                     class="cursor-pointer transition-colors"
                                     :class="selectedRi && selectedRi.id === {{ $ri->id }} ? 'bg-indigo-50/80 border-l-4 border-indigo-600' : 'hover:bg-slate-50/70'">
                                     
@@ -1061,6 +1069,13 @@
         function repackApp() {
             return {
                 activeTab: 'RO',
+                searchRo: '',
+                searchRi: '',
+                matchRepackSearch(q, hay) {
+                    const needle = String(q || '').trim().toLowerCase();
+                    if (!needle) return true;
+                    return String(hay || '').toLowerCase().includes(needle);
+                },
                 createRoOpen: false,
                 createRiOpen: false,
                 selectedRo: null,

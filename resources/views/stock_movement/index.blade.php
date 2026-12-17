@@ -51,7 +51,7 @@
         <!-- ============================================================== -->
         <div class="space-y-3 mb-5">
             <!-- Filter Tanggal Client-Side -->
-            <div class="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs">
+            <div class="bg-slate-200/75 border border-slate-300 rounded-2xl p-3.5 shadow-2xs">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mr-1">
@@ -116,15 +116,13 @@
                 </div>
             </div>
 
-            <!-- Filter Wilayah & Search (Sinkron Client-Side dengan x-filter-territory) -->
+            <!-- Filter Wilayah (Sinkron Client-Side dengan x-filter-territory) -->
             <x-filter-territory
                 tab="sm"
                 :show-area="true"
                 :show-cluster="true"
                 :show-tap="true"
-                :show-search="true"
-                model-search="searchQuery"
-                search-placeholder="Cari No. SM, Gudang Asal, Gudang Tujuan, Catatan, Petugas..."
+                :show-search="false"
                 :areas="$areas"
                 :clusters="$clusters"
                 :taps="$taps" />
@@ -554,6 +552,7 @@
                         <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold font-mono" x-text="filteredMovements.length + ' data'"></span>
                     </h3>
                 </div>
+                <x-search-input model="searchQuery" placeholder="Cari No. SM, Gudang Asal/Tujuan, Petugas..." width="w-full sm:w-72" />
             </div>
 
             <div class="overflow-x-auto">
