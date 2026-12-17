@@ -15,6 +15,7 @@ use App\Http\Controllers\UserDeviceController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AiAssistantController;
+use App\Http\Controllers\AppReleaseController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UiShowcaseController;
 use App\Http\Controllers\ClusterCutoffController;
@@ -278,6 +279,15 @@ Route::middleware(['auth', 'single.session'])->group(function () {
         Route::get('/', [ApprovalController::class, 'index'])->name('index');
         Route::get('/pending-count', [ApprovalController::class, 'getPendingCount'])->name('pending-count');
         Route::post('/process', [ApprovalController::class, 'process'])->name('process');
+    });
+
+    // Manajemen Rilis & Force Update APK Velo Force (Khusus IT-DEV)
+    Route::prefix('admin/app-releases')->name('admin.app-releases.')->group(function () {
+        Route::get('/', [AppReleaseController::class, 'index'])->name('index');
+        Route::post('/', [AppReleaseController::class, 'store'])->name('store');
+        Route::post('/{id}/activate', [AppReleaseController::class, 'activate'])->name('activate');
+        Route::post('/{id}/toggle-force', [AppReleaseController::class, 'toggleForce'])->name('toggle-force');
+        Route::post('/{id}/delete', [AppReleaseController::class, 'destroy'])->name('destroy');
     });
 
     // AI Assistant Copilot (Nisa)
