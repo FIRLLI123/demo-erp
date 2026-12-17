@@ -47,7 +47,11 @@
                         <input type="file" name="apk_file" accept=".apk,application/vnd.android.package-archive" required
                                class="w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-800 bg-slate-50 border border-slate-300 rounded-xl p-1.5 cursor-pointer">
                         <p class="text-[10px] text-slate-500 mt-1">
-                            Limit PHP server saat ini: <span class="font-mono font-bold">upload_max_filesize={{ $uploadMaxSize }}</span>, <span class="font-mono font-bold">post_max_size={{ $postMaxSize }}</span>.
+                            Folder simpan aktif: <span class="font-mono font-bold {{ $apkStoragePrimary ? 'text-emerald-700' : 'text-amber-700' }}">{{ $apkStorageDir }}</span>
+                            @if(!$apkStoragePrimary)
+                                <span class="text-amber-700">(fallback karena <span class="font-mono">{{ $apkStorageConfigured }}</span> belum writable)</span>
+                            @endif
+                            &bull; Limit PHP: <span class="font-mono font-bold">{{ $uploadMaxSize }}</span> / <span class="font-mono font-bold">{{ $postMaxSize }}</span>.
                         </p>
                     </div>
 

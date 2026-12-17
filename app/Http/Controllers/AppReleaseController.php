@@ -13,10 +13,68 @@ use Illuminate\Support\Facades\Schema;
 class AppReleaseController extends Controller
 {
     public const CACHE_KEY = 'mobile_active_app_release';
+    public const DEFAULT_SERVER_APK_DIR = '/home/update-apk';
 
     public static function clearCache(): void
     {
         Cache::forget(self::CACHE_KEY);
+    }
+
+    /**
+     * Direktori target penyimpanan file APK.
+     * Prioritas: env APK_STORAGE_PATH (default /home/update-apk di server Linux),
+     * fallback ke storage/app/public/apk jika tidak tersedia/tidak writable (misal di lokal Windows).
+     */
+    public static function resolveApkStorageDir(): array
+    {
+        $configured = rtrim((string) env('APK_STORAGE_PATH', self::DEFAULT_SERVER_APK_DIR), '/\\');
+
+        if ($configured !== '' && (is_dir($configured) || @mkdir($configured, 0775, true)) && is_writable($configured)) {
+            return [
+                'dir' => $configured,
+                'is_primary' => true,
+                'configured' => $configured,
+            ];
+        }
+
+        $fallback = storage_path('app/public/apk');
+        if (!is_dir($fallback)) {
+            @mkdir($fallback, 0775, true);
+        }
+
+        return [
+            'dir' => $fallback,
+            'is_primary' => false,
+            'configured' => $configured,
+        ];
+    }
+
+    /**
+     * Resolusi path absolut file APK (mendukung /home/update-apk/... maupun fallback storage/app/public/apk/...).
+     */
+    public static function resolveApkFilePath(?string $storedPath, ?string $fileName = null): ?string
+    {
+        $candidates = [];
+        $stored = trim((string) $storedPath);
+        if ($stored !== '') {
+            $candidates[] = $stored;
+            $candidates[] = storage_path('app/public/' . ltrim($stored, '/\\'));
+        }
+        $name = trim((string) ($fileName ?: ($stored !== '' ? basename($stored) : '')));
+        if ($name !== '') {
+            $configured = rtrim((string) env('APK_STORAGE_PATH', self::DEFAULT_SERVER_APK_DIR), '/\\');
+            if ($configured !== '') {
+                $candidates[] = $configured . DIRECTORY_SEPARATOR . $name;
+            }
+            $candidates[] = storage_path('app/public/apk/' . $name);
+        }
+
+        foreach ($candidates as $path) {
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+        return null;
     }
 
     /**
@@ -39,8 +97,8 @@ class AppReleaseController extends Controller
                 return null;
             }
 
-            $fullPath = storage_path('app/public/' . ltrim((string) $release->file_path, '/'));
-            if (!is_file($fullPath)) {
+            $fullPath = self::resolveApkFilePath($release->file_path ?? null, $release->file_name ?? null);
+            if (!$fullPath) {
                 return null;
             }
 
@@ -94,12 +152,17 @@ class AppReleaseController extends Controller
                 ->get();
         }
 
+        $storageInfo = self::resolveApkStorageDir();
+
         return view('admin.app-releases', [
             'releases' => $releases,
             'activeRelease' => $activeRelease,
             'deviceVersionCounts' => $deviceVersionCounts,
             'uploadMaxSize' => ini_get('upload_max_filesize') ?: '-',
             'postMaxSize' => ini_get('post_max_size') ?: '-',
+            'apkStorageDir' => $storageInfo['dir'],
+            'apkStoragePrimary' => $storageInfo['is_primary'],
+            'apkStorageConfigured' => $storageInfo['configured'],
         ]);
     }
 
@@ -136,20 +199,21 @@ class AppReleaseController extends Controller
         $isForce = $request->boolean('is_force_update');
         $setActive = $request->boolean('is_active', true);
 
-        $dir = storage_path('app/public/apk');
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
+        $storageInfo = self::resolveApkStorageDir();
+        $dir = $storageInfo['dir'];
 
         $safeVersion = preg_replace('/[^A-Za-z0-9._-]/', '_', $versionName);
         $storedName = "velo-force-v{$safeVersion}-b{$versionCode}-" . date('YmdHis') . '.apk';
         $file->move($dir, $storedName);
 
         $fullPath = $dir . DIRECTORY_SEPARATOR . $storedName;
+        $storedDbPath = $storageInfo['is_primary']
+            ? $fullPath
+            : ('apk/' . $storedName);
         $fileSize = is_file($fullPath) ? (int) filesize($fullPath) : 0;
         $sha256 = is_file($fullPath) ? hash_file('sha256', $fullPath) : null;
 
-        DB::transaction(function () use ($versionName, $versionCode, $isForce, $setActive, $request, $storedName, $fileSize, $sha256) {
+        DB::transaction(function () use ($versionName, $versionCode, $isForce, $setActive, $request, $storedName, $storedDbPath, $fileSize, $sha256) {
             if ($setActive) {
                 DB::table('mobile_app_releases')->update(['is_active' => 0]);
             }
@@ -160,7 +224,7 @@ class AppReleaseController extends Controller
                 'is_force_update' => $isForce ? 1 : 0,
                 'is_active' => $setActive ? 1 : 0,
                 'release_notes' => trim((string) $request->input('release_notes', '')) ?: null,
-                'file_path' => 'apk/' . $storedName,
+                'file_path' => $storedDbPath,
                 'file_name' => $storedName,
                 'file_size' => $fileSize,
                 'sha256' => $sha256,
@@ -243,8 +307,8 @@ class AppReleaseController extends Controller
             return redirect()->back()->with('error', 'Data rilis APK tidak ditemukan.');
         }
 
-        $fullPath = storage_path('app/public/' . ltrim((string) $row->file_path, '/'));
-        if (is_file($fullPath)) {
+        $fullPath = self::resolveApkFilePath($row->file_path ?? null, $row->file_name ?? null);
+        if ($fullPath && is_file($fullPath)) {
             @unlink($fullPath);
         }
 
@@ -262,50 +326,9 @@ class AppReleaseController extends Controller
      */
     public function latestVersion(Request $request): JsonResponse
     {
-        if (!Schema::hasTable('mobile_app_releases')) {
-            return response()->json([
-                'success' => true,
-                'data' => null,
-            ]);
-        }
-
-        $release = DB::table('mobile_app_releases')
-            ->where('is_active', 1)
-            ->orderByDesc('version_code')
-            ->orderByDesc('id')
-            ->first();
-
-        if (!$release) {
-            return response()->json([
-                'success' => true,
-                'data' => null,
-            ]);
-        }
-
-        $fullPath = storage_path('app/public/' . ltrim((string) $release->file_path, '/'));
-        if (!is_file($fullPath)) {
-            return response()->json([
-                'success' => true,
-                'data' => null,
-            ]);
-        }
-
-        $downloadUrl = url('/api/mobile/app-version/download/' . $release->id);
-
         return response()->json([
             'success' => true,
-            'data' => [
-                'id' => (int) $release->id,
-                'version_name' => (string) $release->version_name,
-                'version_code' => (int) $release->version_code,
-                'is_force_update' => (bool) $release->is_force_update,
-                'release_notes' => (string) ($release->release_notes ?? ''),
-                'file_name' => (string) $release->file_name,
-                'file_size' => (int) $release->file_size,
-                'sha256' => (string) ($release->sha256 ?? ''),
-                'download_url' => $downloadUrl,
-                'released_at' => (string) ($release->created_at ?? ''),
-            ],
+            'data' => self::getCachedActiveRelease(),
         ]);
     }
 
@@ -324,8 +347,8 @@ class AppReleaseController extends Controller
             abort(404, 'Rilis APK tidak ditemukan.');
         }
 
-        $fullPath = storage_path('app/public/' . ltrim((string) $release->file_path, '/'));
-        if (!is_file($fullPath)) {
+        $fullPath = self::resolveApkFilePath($release->file_path ?? null, $release->file_name ?? null);
+        if (!$fullPath || !is_file($fullPath)) {
             abort(404, 'File APK tidak ditemukan di server.');
         }
 
