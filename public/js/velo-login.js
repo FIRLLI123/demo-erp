@@ -36,6 +36,40 @@
 
     function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+    /* ---------------- Ingat Saya (Simpan & Isi Ulang Email + Password) ---------------- */
+    var CRED_KEY = 'vd_saved_login_v1';
+    function encodeCred(obj) {
+        try { return btoa(unescape(encodeURIComponent(JSON.stringify(obj)))); } catch (e) { return ''; }
+    }
+    function decodeCred(str) {
+        try { return JSON.parse(decodeURIComponent(escape(atob(str)))); } catch (e) { return null; }
+    }
+    function saveRememberedCreds(emailVal, passVal) {
+        try {
+            var encoded = encodeCred({ e: emailVal, p: passVal });
+            if (encoded) { localStorage.setItem(CRED_KEY, encoded); }
+        } catch (e) {}
+    }
+    function clearRememberedCreds() {
+        try { localStorage.removeItem(CRED_KEY); } catch (e) {}
+    }
+    (function restoreRememberedCreds() {
+        try {
+            var raw = localStorage.getItem(CRED_KEY);
+            if (!raw) { return; }
+            var saved = decodeCred(raw);
+            if (!saved || typeof saved !== 'object') { return; }
+            if (saved.e && !em.value.trim()) { em.value = String(saved.e); }
+            if (saved.p && !pw.value) { pw.value = String(saved.p); }
+            if (remember) { remember.checked = true; }
+        } catch (e) {}
+    })();
+    if (remember) {
+        remember.addEventListener('change', function () {
+            if (!remember.checked) { clearRememberedCreds(); }
+        });
+    }
+
     /* ---------------- Toggle kata sandi ---------------- */
     if (eyeBtn) {
         eyeBtn.addEventListener('click', function () {
@@ -244,6 +278,11 @@
         if (wait > 0) { await sleep(wait); }
 
         if (ok) {
+            if (remember && remember.checked) {
+                saveRememberedCreds(emailVal, pw.value);
+            } else {
+                clearRememberedCreds();
+            }
             btn.classList.remove('loading');
             btn.setAttribute('aria-busy', 'false');
             playSuccess(redirect);

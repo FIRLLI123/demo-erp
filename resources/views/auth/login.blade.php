@@ -1015,7 +1015,7 @@
 
                 <div class="vd-row">
                     <label class="vd-check">
-                        <input type="checkbox" name="remember" value="1">
+                        <input type="checkbox" id="vdRemember" name="remember" value="1" checked>
                         <span>Ingat saya</span>
                     </label>
                 </div>
