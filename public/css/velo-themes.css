@@ -598,6 +598,12 @@ html[data-vd-theme]:not([data-vd-theme="original"]) header [data-vd-cluster] {
 }
 html[data-vd-theme]:not([data-vd-theme="original"]) header [data-vd-cluster] select {
     background-color: var(--vdt-cluster-select) !important;
+    color: #FFFFFF !important;
+    color-scheme: dark;
+}
+html[data-vd-theme]:not([data-vd-theme="original"]) header [data-vd-cluster] select option {
+    background-color: #1E293B !important;
+    color: #FFFFFF !important;
 }
 html[data-vd-theme]:not([data-vd-theme="original"]) header [data-vd-cluster] .text-rose-400,
 html[data-vd-theme]:not([data-vd-theme="original"]) header [data-vd-cluster] .text-rose-500 {
