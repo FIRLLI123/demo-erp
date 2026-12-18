@@ -3464,7 +3464,60 @@ class MasterController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Template PJP');
 
-        // Header Table
+        // Ambil data Master Sales & Outlet aktif sesuai Cluster user yang mendownload
+        $masterSales = TerritoryScope::applyClusterScope(
+            DB::table('sales')
+                ->join('taps', 'sales.tap_id', '=', 'taps.id')
+                ->join('clusters', 'taps.cluster_id', '=', 'clusters.id')
+                ->where('sales.status', 'ACTIVE')
+                ->select(
+                    'sales.code',
+                    'sales.name',
+                    'sales.sales_level',
+                    'sales.sales_type',
+                    'taps.name as tap_name',
+                    'clusters.name as cluster_name'
+                )
+                ->orderBy('clusters.name')
+                ->orderBy('taps.name')
+                ->orderBy('sales.name'),
+            'taps.cluster_id'
+        )->get();
+
+        $masterOutlets = TerritoryScope::applyClusterScope(
+            DB::table('customers')
+                ->join('taps', 'customers.tap_id', '=', 'taps.id')
+                ->join('clusters', 'taps.cluster_id', '=', 'clusters.id')
+                ->where('customers.status', 'ACTIVE')
+                ->select(
+                    'customers.code',
+                    'customers.name',
+                    'taps.name as tap_name',
+                    'clusters.name as cluster_name',
+                    'customers.address'
+                )
+                ->orderBy('clusters.name')
+                ->orderBy('taps.name')
+                ->orderBy('customers.name'),
+            'taps.cluster_id'
+        )->get();
+
+        // Style Header Standar
+        $headerStyle = [
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '0F172A']
+            ],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
+            ]
+        ];
+
+        // ============================================================
+        // SHEET 1: TEMPLATE PJP
+        // ============================================================
         $headers = [
             'KODE_SALES',
             'NAMA_SALES',
@@ -3480,24 +3533,12 @@ class MasterController extends Controller
             $sheet->setCellValue("{$colLetter}1", $h);
             $col++;
         }
-
-        // Style Header
-        $sheet->getStyle('A1:F1')->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
-            'fill' => [
-                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
-                'startColor' => ['rgb' => '0F172A']
-            ],
-            'alignment' => [
-                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
-                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
-            ]
-        ]);
+        $sheet->getStyle('A1:F1')->applyFromArray($headerStyle);
         $sheet->getRowDimension(1)->setRowHeight(25);
 
-        // Contoh Data
-        $sampleSales = DB::table('sales')->where('status', 'ACTIVE')->take(2)->get();
-        $sampleCustomers = DB::table('customers')->where('status', 'ACTIVE')->take(4)->get();
+        // Contoh Data (diambil dari cluster user yang download)
+        $sampleSales = $masterSales->take(2)->values();
+        $sampleCustomers = $masterOutlets->take(4)->values();
         $rowNum = 2;
 
         if ($sampleSales->count() > 0 && $sampleCustomers->count() > 0) {
@@ -3539,6 +3580,70 @@ class MasterController extends Controller
             $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
             $sheet->getColumnDimension($colLetter)->setAutoSize(true);
         }
+
+        // ============================================================
+        // SHEET 2: DAFTAR SALES (SESUAI CLUSTER USER)
+        // ============================================================
+        $salesSheet = $spreadsheet->createSheet();
+        $salesSheet->setTitle('Daftar Sales');
+        $salesHeaders = ['KODE_SALES', 'NAMA_SALES', 'LEVEL', 'TIPE_SALES', 'TAP', 'CLUSTER'];
+        foreach ($salesHeaders as $idx => $h) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $salesSheet->setCellValue("{$colLetter}1", $h);
+        }
+        $salesHeaderStyle = $headerStyle;
+        $salesHeaderStyle['fill']['startColor']['rgb'] = '1E3A8A';
+        $salesSheet->getStyle('A1:F1')->applyFromArray($salesHeaderStyle);
+        $salesSheet->getRowDimension(1)->setRowHeight(24);
+        $salesSheet->freezePane('A2');
+
+        $r = 2;
+        foreach ($masterSales as $ms) {
+            $salesSheet->setCellValueExplicit("A{$r}", (string) $ms->code, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $salesSheet->setCellValue("B{$r}", (string) $ms->name);
+            $salesSheet->setCellValue("C{$r}", (string) ($ms->sales_level ?? 'SALES'));
+            $salesSheet->setCellValue("D{$r}", (string) ($ms->sales_type ?? '-'));
+            $salesSheet->setCellValue("E{$r}", (string) ($ms->tap_name ?? '-'));
+            $salesSheet->setCellValue("F{$r}", (string) ($ms->cluster_name ?? '-'));
+            $r++;
+        }
+        foreach (range(1, 6) as $c) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+            $salesSheet->getColumnDimension($colLetter)->setAutoSize(true);
+        }
+
+        // ============================================================
+        // SHEET 3: DAFTAR OUTLET (SESUAI CLUSTER USER)
+        // ============================================================
+        $outletSheet = $spreadsheet->createSheet();
+        $outletSheet->setTitle('Daftar Outlet');
+        $outletHeaders = ['KODE_OUTLET', 'NAMA_OUTLET', 'TAP', 'CLUSTER', 'ALAMAT'];
+        foreach ($outletHeaders as $idx => $h) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $outletSheet->setCellValue("{$colLetter}1", $h);
+        }
+        $outletHeaderStyle = $headerStyle;
+        $outletHeaderStyle['fill']['startColor']['rgb'] = '065F46';
+        $outletSheet->getStyle('A1:E1')->applyFromArray($outletHeaderStyle);
+        $outletSheet->getRowDimension(1)->setRowHeight(24);
+        $outletSheet->freezePane('A2');
+
+        $r = 2;
+        foreach ($masterOutlets as $mo) {
+            $outletSheet->setCellValueExplicit("A{$r}", (string) $mo->code, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $outletSheet->setCellValue("B{$r}", (string) $mo->name);
+            $outletSheet->setCellValue("C{$r}", (string) ($mo->tap_name ?? '-'));
+            $outletSheet->setCellValue("D{$r}", (string) ($mo->cluster_name ?? '-'));
+            $outletSheet->setCellValue("E{$r}", (string) ($mo->address ?? '-'));
+            $r++;
+        }
+        foreach (range(1, 5) as $c) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+            $outletSheet->getColumnDimension($colLetter)->setAutoSize(true);
+        }
+
+        // Pastikan Sheet 1 (Template PJP) aktif saat file dibuka
+        $spreadsheet->setActiveSheetIndex(0);
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
