@@ -21,6 +21,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        date_default_timezone_set(config('app.timezone', 'Asia/Jakarta'));
+
         Gate::before(function ($user, $ability) {
             // has_full_access = cakupan WILAYAH (bukan hak akses menu), jadi tidak boleh bypass permission.
             // User dengan nama IT-DEV dan role Super User bypass seluruh permission.
