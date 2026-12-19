@@ -193,12 +193,15 @@ class MobileStockMovementController extends Controller
         $incoming = $incomingRaw->map(function ($r) use ($itemsBySm, &$pendingIncomingCount) {
             $id = (int) $r->id;
             $status = strtoupper((string) ($r->status ?? 'PENDING'));
-            if ($status === 'PENDING') {
-                $pendingIncomingCount++;
-            }
             $items = $itemsBySm[$id] ?? [];
             $totalQty = array_sum(array_column($items, 'quantity'));
             $isFromSales = strtoupper((string) ($r->source_warehouse_type ?? '')) === 'SALES';
+            // Transfer antar Sales wajib disetujui Admin di Dashboard Web (Opsi A)
+            $requiresAdminApproval = $isFromSales;
+            $canApprove = ($status === 'PENDING') && !$requiresAdminApproval;
+            if ($canApprove) {
+                $pendingIncomingCount++;
+            }
             $senderLabel = $isFromSales
                 ? ((string) ($r->source_sales_name ?: $r->source_warehouse_name))
                 : ((string) $r->source_warehouse_name . ' (Admin)');
@@ -213,6 +216,8 @@ class MobileStockMovementController extends Controller
                 'sender_label' => $senderLabel,
                 'receiver_label' => (string) ($r->dest_warehouse_name ?? ''),
                 'is_from_admin' => !$isFromSales,
+                'requires_admin_approval' => $requiresAdminApproval,
+                'can_approve' => $canApprove,
                 'notes' => (string) ($r->notes ?? ''),
                 'total_qty' => (int) $totalQty,
                 'items_count' => count($items),
@@ -225,6 +230,7 @@ class MobileStockMovementController extends Controller
             $status = strtoupper((string) ($r->status ?? 'PENDING'));
             $items = $itemsBySm[$id] ?? [];
             $totalQty = array_sum(array_column($items, 'quantity'));
+            $isToSales = strtoupper((string) ($r->dest_warehouse_type ?? '')) === 'SALES';
             $receiverLabel = !empty($r->dest_sales_name)
                 ? (string) $r->dest_sales_name
                 : (string) ($r->dest_warehouse_name ?? '');
@@ -239,6 +245,8 @@ class MobileStockMovementController extends Controller
                 'sender_label' => (string) ($r->source_warehouse_name ?? ''),
                 'receiver_label' => $receiverLabel,
                 'is_from_admin' => false,
+                'requires_admin_approval' => $isToSales,
+                'can_approve' => false,
                 'notes' => (string) ($r->notes ?? ''),
                 'total_qty' => (int) $totalQty,
                 'items_count' => count($items),
@@ -411,7 +419,7 @@ class MobileStockMovementController extends Controller
                 }
             }
 
-            // Sinkronkan juga ke tabel approvals Web (cadangan darurat)
+            // Wajib masuk antrean Pusat Persetujuan Web (Approval Admin di Dashboard)
             if (Schema::hasTable('approvals')) {
                 DB::table('approvals')->insert([
                     'approval_type' => 'STOCK_MOVEMENT',
@@ -422,22 +430,22 @@ class MobileStockMovementController extends Controller
                     'requestor_name' => "{$sales->name} ({$sourceWh->name})",
                     'party_name' => "Tujuan: {$destWh->name}",
                     'requested_amount' => $totalAmount > 0 ? $totalAmount : $totalQty,
-                    'description' => "Transfer antar sales {$totalQty} pcs dari {$sales->name} ke {$targetSales->name}. Menunggu penerimaan sales tujuan.",
+                    'description' => "Transfer antar sales {$totalQty} pcs dari {$sales->name} ke {$targetSales->name}. Wajib approval Admin di Dashboard.",
                     'status' => 'PENDING',
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
             }
 
-            // Notifikasi untuk Sales Penerima (bisa diklik langsung ke Tab Stok Masuk!)
+            // Notifikasi info untuk Sales Penerima (stok masuk setelah di-approve Admin di Dashboard)
             $this->logSalesActivity(
                 salesId: (int) $targetSales->id,
                 userId: (int) ($targetSales->user_id ?: $user->id),
                 tapId: (int) $sales->tap_id,
                 type: 'SM_INCOMING',
                 title: "Stok Masuk dari {$sales->name}",
-                subtitle: "{$docNumber} • {$totalQty} pcs (" . implode(', ', $itemPreviewNames) . ') — Ketuk untuk Terima/Tolak',
-                badgeText: 'PERLU APPROVE',
+                subtitle: "{$docNumber} • {$totalQty} pcs (" . implode(', ', $itemPreviewNames) . ') — Menunggu approval Admin di Dashboard',
+                badgeText: 'TUNGGU ADMIN',
                 badgeTone: 'amber',
                 refId: $smId
             );
@@ -449,8 +457,8 @@ class MobileStockMovementController extends Controller
                 tapId: (int) $sales->tap_id,
                 type: 'SM_SENT',
                 title: "Kirim Stok ke {$targetSales->name}",
-                subtitle: "{$docNumber} • {$totalQty} pcs • Menunggu persetujuan penerima",
-                badgeText: 'PENDING',
+                subtitle: "{$docNumber} • {$totalQty} pcs • Menunggu approval Admin di Dashboard",
+                badgeText: 'TUNGGU ADMIN',
                 badgeTone: 'ink',
                 refId: $smId
             );
@@ -459,7 +467,7 @@ class MobileStockMovementController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => "Transfer {$docNumber} ({$totalQty} pcs) berhasil dikirim ke {$targetSales->name}. Menunggu persetujuan penerima.",
+                'message' => "Transfer {$docNumber} ({$totalQty} pcs) ke {$targetSales->name} berhasil diajukan. Menunggu approval Admin di Dashboard.",
                 'data' => [
                     'id' => $smId,
                     'doc_number' => $docNumber,
@@ -502,6 +510,12 @@ class MobileStockMovementController extends Controller
             }
             if (strtoupper((string) $sm->status) !== 'PENDING') {
                 throw new \Exception("Dokumen {$sm->doc_number} sudah diproses sebelumnya (status: {$sm->status}).");
+            }
+
+            // Guard Opsi A: Transfer antar Sales wajib approval Admin di Dashboard Web
+            $srcWhCheck = DB::table('warehouses')->where('id', (int) $sm->source_warehouse_id)->first();
+            if ($srcWhCheck && strtoupper((string) $srcWhCheck->type) === 'SALES') {
+                throw new \Exception('Stock Movement antar Sales wajib disetujui oleh Admin melalui Dashboard Web.');
             }
 
             $items = DB::table('stock_movement_items')->where('stock_movement_id', $sm->id)->get();
@@ -562,8 +576,9 @@ class MobileStockMovementController extends Controller
                     ->where('status', 'PENDING')
                     ->update([
                         'status' => 'APPROVED',
-                        'approved_by' => (int) $user->id,
-                        'approved_at' => now(),
+                        'approver_name' => (string) ($sales->name ?: $user->name),
+                        'approver_notes' => 'Diterima oleh Sales via Mobile.',
+                        'action_date' => now(),
                         'updated_at' => now(),
                     ]);
             }
@@ -649,6 +664,12 @@ class MobileStockMovementController extends Controller
                 throw new \Exception("Dokumen {$sm->doc_number} sudah diproses sebelumnya (status: {$sm->status}).");
             }
 
+            // Guard Opsi A: Transfer antar Sales wajib ditolak/disetujui Admin di Dashboard Web
+            $srcWhCheck = DB::table('warehouses')->where('id', (int) $sm->source_warehouse_id)->first();
+            if ($srcWhCheck && strtoupper((string) $srcWhCheck->type) === 'SALES') {
+                throw new \Exception('Stock Movement antar Sales wajib diproses (disetujui/ditolak) oleh Admin melalui Dashboard Web.');
+            }
+
             $totalQty = $this->returnStockToSource($sm, $todayStr, 'SM_REJECT', "Ditolak {$sales->name}: {$reason}");
 
             $newNotes = trim(($sm->notes ? $sm->notes . ' | ' : '') . "[DITOLAK {$sales->name}: {$reason}]");
@@ -665,8 +686,9 @@ class MobileStockMovementController extends Controller
                     ->where('status', 'PENDING')
                     ->update([
                         'status' => 'REJECTED',
-                        'approved_by' => (int) $user->id,
-                        'approved_at' => now(),
+                        'approver_name' => (string) ($sales->name ?: $user->name),
+                        'approver_notes' => "Ditolak Sales via Mobile: {$reason}",
+                        'action_date' => now(),
                         'updated_at' => now(),
                     ]);
             }
@@ -760,8 +782,9 @@ class MobileStockMovementController extends Controller
                     ->where('status', 'PENDING')
                     ->update([
                         'status' => 'REJECTED',
-                        'approved_by' => (int) $user->id,
-                        'approved_at' => now(),
+                        'approver_name' => (string) ($sales->name ?: $user->name),
+                        'approver_notes' => 'Dibatalkan oleh Sales pengirim via Mobile.',
+                        'action_date' => now(),
                         'updated_at' => now(),
                     ]);
             }

@@ -623,6 +623,124 @@ class MobileOrderController extends Controller
                 ->count()
             : 0;
 
+        // Data Struk Gabungan Outlet HARI INI (Barang Fisik + Deposit LA/Finpay)
+        $todayStr = Carbon::now('Asia/Jakarta')->toDateString();
+        $todayDateLabel = Carbon::now('Asia/Jakarta')->format('d M Y');
+        $todayPhysicalOrders = DB::table('sales_orders')
+            ->where('customer_id', $customer->id)
+            ->whereDate('order_date', $todayStr)
+            ->whereIn('status', $validStatuses)
+            ->orderBy('id')
+            ->get();
+
+        $todaySoIds = $todayPhysicalOrders->pluck('id')->all();
+        $todaySoDocMap = $todayPhysicalOrders->pluck('doc_number', 'id')->all();
+        $todayPhysicalItems = [];
+        $todayPhysicalTotal = 0;
+
+        if (!empty($todaySoIds)) {
+            $soItemsRows = DB::table('sales_order_items')
+                ->join('products', 'sales_order_items.product_id', '=', 'products.id')
+                ->whereIn('sales_order_items.sales_order_id', $todaySoIds)
+                ->select(
+                    'sales_order_items.sales_order_id',
+                    'sales_order_items.product_id',
+                    'sales_order_items.quantity',
+                    'sales_order_items.unit_price',
+                    'sales_order_items.subtotal',
+                    'products.sku',
+                    'products.name as product_name',
+                    'products.uom'
+                )
+                ->orderBy('sales_order_items.sales_order_id')
+                ->orderBy('sales_order_items.id')
+                ->get();
+
+            foreach ($soItemsRows as $it) {
+                $qty = (int) $it->quantity;
+                $unitPrice = (int) round((float) $it->unit_price);
+                $sub = (int) round((float) ($it->subtotal ?? ($qty * $unitPrice)));
+                $todayPhysicalTotal += $sub;
+                $todayPhysicalItems[] = [
+                    'so_number' => (string) ($todaySoDocMap[$it->sales_order_id] ?? '-'),
+                    'sku' => (string) ($it->sku ?? '-'),
+                    'name' => (string) ($it->product_name ?? '-'),
+                    'uom' => (string) ($it->uom ?: 'PCS'),
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'subtotal' => $sub,
+                ];
+            }
+        }
+
+        $todayDeposits = [];
+        $todayDepositTotal = 0;
+        $recentDeposits = [];
+        if (Schema::hasTable('deposits')) {
+            $todayDepRows = DB::table('deposits')
+                ->where('customer_id', $customer->id)
+                ->whereDate('deposit_date', $todayStr)
+                ->where('status', '!=', 'VOID')
+                ->orderBy('id')
+                ->get();
+
+            foreach ($todayDepRows as $dep) {
+                $amt = (int) round((float) ($dep->amount ?? 0));
+                $todayDepositTotal += $amt;
+                $todayDeposits[] = [
+                    'id' => (int) $dep->id,
+                    'doc_number' => (string) ($dep->doc_number ?? '-'),
+                    'deposit_type' => strtoupper(trim((string) ($dep->deposit_type ?? 'LA'))),
+                    'amount' => $amt,
+                    'nomor_rs' => (string) ($dep->nomor_rs ?? ''),
+                    'digipos_id' => (string) ($dep->digipos_id ?? ''),
+                    'time' => !empty($dep->created_at) ? Carbon::parse($dep->created_at)->timezone('Asia/Jakarta')->format('H:i') : '',
+                ];
+            }
+
+            $recentDeposits = DB::table('deposits')
+                ->where('customer_id', $customer->id)
+                ->where('status', '!=', 'VOID')
+                ->orderByDesc('deposit_date')
+                ->orderByDesc('id')
+                ->limit(5)
+                ->get()
+                ->map(function ($dep) {
+                    return [
+                        'id' => (int) $dep->id,
+                        'doc_number' => (string) ($dep->doc_number ?? '-'),
+                        'deposit_type' => strtoupper(trim((string) ($dep->deposit_type ?? 'LA'))),
+                        'deposit_date' => !empty($dep->deposit_date) ? Carbon::parse($dep->deposit_date)->format('d M Y') : '-',
+                        'deposit_date_raw' => !empty($dep->deposit_date) ? Carbon::parse($dep->deposit_date)->toDateString() : '',
+                        'amount' => (int) round((float) ($dep->amount ?? 0)),
+                        'nomor_rs' => (string) ($dep->nomor_rs ?? ''),
+                        'digipos_id' => (string) ($dep->digipos_id ?? ''),
+                        'status' => (string) ($dep->status ?? 'CONFIRMED'),
+                    ];
+                })
+                ->values()
+                ->all();
+        }
+
+        $salesTapName = (string) (DB::table('taps')->where('id', $sales->tap_id)->value('name') ?? ($customer->tap_name ?? '-'));
+        $todayOutletReceipt = [
+            'date_raw' => $todayStr,
+            'date_label' => $todayDateLabel,
+            'customer_id' => (int) $customer->id,
+            'customer_name' => (string) ($customer->name ?? '-'),
+            'customer_code' => (string) ($customer->code ?? '-'),
+            'customer_address' => $this->composeFullAddress($customer),
+            'sales_name' => (string) ($sales->name ?? '-'),
+            'sales_code' => (string) ($sales->code ?? '-'),
+            'tap_name' => $salesTapName,
+            'physical_total' => $todayPhysicalTotal,
+            'deposit_total' => $todayDepositTotal,
+            'grand_total' => $todayPhysicalTotal + $todayDepositTotal,
+            'has_transactions' => (!empty($todayPhysicalItems) || !empty($todayDeposits)),
+            'physical_items' => $todayPhysicalItems,
+            'deposits' => $todayDeposits,
+        ];
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -662,6 +780,8 @@ class MobileOrderController extends Controller
                     'open_invoices' => $openInvoices,
                 ],
                 'recent_orders' => $recentOrders,
+                'recent_deposits' => $recentDeposits,
+                'today_outlet_receipt' => $todayOutletReceipt,
                 'active_checkin' => $salesLevel === 'SALES' ? $this->getActiveCheckinPayload((int) $sales->id) : null,
                 'can_transact' => $salesLevel === 'SALES',
                 'sales_level' => $salesLevel,
@@ -2310,6 +2430,7 @@ class MobileOrderController extends Controller
 
             $ordersPayload[] = [
                 'id' => (int) $ord->id,
+                'customer_id' => (int) ($ord->customer_id ?? 0),
                 'doc_number' => (string) ($ord->doc_number ?? '-'),
                 'order_date' => $orderDateCarbon->toDateString(),
                 'order_date_label' => $orderDateCarbon->format('d M Y'),
@@ -2331,6 +2452,63 @@ class MobileOrderController extends Controller
             ->sortBy('order')
             ->values()
             ->all();
+
+        // Daftar Deposit (LA/FINPAY) pada periode ini KHUSUS untuk tampil & cetak struk per outlet
+        // (TIDAK dihitung ke dalam summary total penjualan fisik di atas)
+        $outletDepositsPayload = [];
+        if (Schema::hasTable('deposits')) {
+            $depRows = DB::table('deposits')
+                ->join('customers', 'deposits.customer_id', '=', 'customers.id')
+                ->where('deposits.sales_id', $sales->id)
+                ->where('deposits.status', '!=', 'VOID')
+                ->whereDate('deposits.deposit_date', '>=', $startStr)
+                ->whereDate('deposits.deposit_date', '<=', $endStr)
+                ->select(
+                    'deposits.id',
+                    'deposits.customer_id',
+                    'deposits.doc_number',
+                    'deposits.deposit_type',
+                    'deposits.deposit_date',
+                    'deposits.amount',
+                    'deposits.nomor_rs',
+                    'deposits.digipos_id',
+                    'deposits.notes',
+                    'deposits.status',
+                    'deposits.created_at',
+                    'customers.name as customer_name',
+                    'customers.code as customer_code',
+                    'customers.address as customer_address',
+                    'customers.kecamatan_name',
+                    'customers.kota_name'
+                )
+                ->orderByDesc('deposits.deposit_date')
+                ->orderByDesc('deposits.created_at')
+                ->orderByDesc('deposits.id')
+                ->get();
+
+            foreach ($depRows as $d) {
+                $depDate = !empty($d->deposit_date) ? Carbon::parse($d->deposit_date) : $today;
+                $depCreated = !empty($d->created_at) ? Carbon::parse($d->created_at)->timezone('Asia/Jakarta') : $depDate;
+                $addr = $this->composeShortAddress($d);
+                $outletDepositsPayload[] = [
+                    'id' => (int) $d->id,
+                    'customer_id' => (int) $d->customer_id,
+                    'doc_number' => (string) ($d->doc_number ?? '-'),
+                    'deposit_type' => strtoupper(trim((string) ($d->deposit_type ?? 'LA'))),
+                    'deposit_date' => $depDate->toDateString(),
+                    'deposit_date_label' => $depDate->format('d M Y'),
+                    'deposit_time' => $depCreated->format('H:i'),
+                    'amount' => (int) round((float) ($d->amount ?? 0)),
+                    'nomor_rs' => (string) ($d->nomor_rs ?? ''),
+                    'digipos_id' => (string) ($d->digipos_id ?? ''),
+                    'notes' => $d->notes ?? null,
+                    'status' => (string) ($d->status ?? 'CONFIRMED'),
+                    'customer_name' => (string) ($d->customer_name ?? '-'),
+                    'customer_code' => (string) ($d->customer_code ?? '-'),
+                    'customer_address' => $addr !== '' ? $addr : '-',
+                ];
+            }
+        }
 
         return response()->json([
             'success' => true,
@@ -2354,6 +2532,7 @@ class MobileOrderController extends Controller
                 'product_types' => $productTypesPayload,
                 'print_config' => \App\Services\MobileSettingService::getPrintConfig(),
                 'orders' => $ordersPayload,
+                'outlet_deposits' => $outletDepositsPayload,
             ],
         ]);
     }

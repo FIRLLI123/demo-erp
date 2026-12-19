@@ -110,19 +110,32 @@ class MobileDepositController extends Controller
         $user = $ctx['user'];
         $sales = $ctx['sales'];
 
-        $validator = Validator::make($request->all(), [
-            'customer_id' => 'required|integer|min:1',
-            'deposit_type' => 'required|string|in:LA,FINPAY',
-            'amount' => 'required|numeric|min:1000|max:999999999999',
-            'notes' => 'nullable|string|max:255',
-            'external_ref' => 'nullable|string|max:100',
-            'checkin_id' => 'nullable|integer',
-        ], [
-            'deposit_type.required' => 'Tipe Deposit (LA atau FINPAY) wajib dipilih terlebih dahulu.',
-            'deposit_type.in' => 'Tipe Deposit harus LA atau FINPAY.',
-            'amount.required' => 'Nominal deposit wajib diisi.',
-            'amount.min' => 'Nominal deposit minimal Rp 1.000.',
-        ]);
+        $isCombinedInput = $request->has('la_amount') || $request->has('finpay_amount');
+
+        if ($isCombinedInput) {
+            $validator = Validator::make($request->all(), [
+                'customer_id' => 'required|integer|min:1',
+                'la_amount' => 'nullable|numeric|min:0|max:999999999999',
+                'finpay_amount' => 'nullable|numeric|min:0|max:999999999999',
+                'notes' => 'nullable|string|max:255',
+                'external_ref' => 'nullable|string|max:100',
+                'checkin_id' => 'nullable|integer',
+            ]);
+        } else {
+            $validator = Validator::make($request->all(), [
+                'customer_id' => 'required|integer|min:1',
+                'deposit_type' => 'required|string|in:LA,FINPAY',
+                'amount' => 'required|numeric|min:1000|max:999999999999',
+                'notes' => 'nullable|string|max:255',
+                'external_ref' => 'nullable|string|max:100',
+                'checkin_id' => 'nullable|integer',
+            ], [
+                'deposit_type.required' => 'Tipe Deposit (LA atau FINPAY) wajib dipilih terlebih dahulu.',
+                'deposit_type.in' => 'Tipe Deposit harus LA atau FINPAY.',
+                'amount.required' => 'Nominal deposit wajib diisi.',
+                'amount.min' => 'Nominal deposit minimal Rp 1.000.',
+            ]);
+        }
 
         if ($validator->fails()) {
             return response()->json([
@@ -132,10 +145,43 @@ class MobileDepositController extends Controller
         }
 
         $customerId = (int) $request->input('customer_id');
-        $depositType = strtoupper(trim((string) $request->input('deposit_type')));
-        $amount = round((float) $request->input('amount'), 2);
         $rawNotes = trim((string) $request->input('notes', ''));
         $externalRef = trim((string) $request->input('external_ref', ''));
+
+        $jobs = [];
+        if ($isCombinedInput) {
+            $laAmt = round((float) ($request->input('la_amount') ?? 0), 2);
+            $fpAmt = round((float) ($request->input('finpay_amount') ?? 0), 2);
+            if ($laAmt > 0 && $laAmt < 1000) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Nominal Deposit LA minimal Rp 1.000 (atau kosongkan jika tidak order LA).',
+                ], 422);
+            }
+            if ($fpAmt > 0 && $fpAmt < 1000) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Nominal Deposit FINPAY minimal Rp 1.000 (atau kosongkan jika tidak order FINPAY).',
+                ], 422);
+            }
+            if ($laAmt >= 1000) {
+                $jobs[] = ['type' => 'LA', 'amount' => $laAmt];
+            }
+            if ($fpAmt >= 1000) {
+                $jobs[] = ['type' => 'FINPAY', 'amount' => $fpAmt];
+            }
+            if (empty($jobs)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Isi minimal satu nominal Deposit (LA atau FINPAY), minimal Rp 1.000.',
+                ], 422);
+            }
+        } else {
+            $jobs[] = [
+                'type' => strtoupper(trim((string) $request->input('deposit_type'))),
+                'amount' => round((float) $request->input('amount'), 2),
+            ];
+        }
 
         $customer = DB::table('customers')
             ->where('id', $customerId)
@@ -172,108 +218,112 @@ class MobileDepositController extends Controller
         $dueDateStr = Carbon::today()->addDays(7)->toDateString();
         $now = now();
 
-        $docPrefix = $depositType === 'FINPAY' ? 'DFP' : 'DLA';
-        $composedNotes = $rawNotes !== '' ? $rawNotes : "Order Deposit {$depositType} via Velo Force Mobile";
+        $receiptMeta = [
+            'company_name' => 'PT WAHANA PUTRA YUDHA',
+            'company_subtitle' => 'Telkomsel Authorized Partner',
+            'branch_label' => $tapInfo ? (string) $tapInfo->name : 'Kantor Cabang Operasional',
+            'company_address' => ($tapInfo && !empty($tapInfo->address))
+                ? (string) $tapInfo->address
+                : 'Bukti Transaksi Deposit Saldo Resmi',
+            'footer_note' => "Transaksi deposit telah tercatat di sistem.\nSimpan struk ini sebagai bukti transaksi sah.",
+        ];
+        $printConfig = MobileSettingService::getPrintConfig();
+        $shortAddr = $this->composeShortAddress($customer);
 
         DB::beginTransaction();
         try {
             $docContext = ['tap_id' => $tapId];
+            $createdResults = [];
+            $combinedDepositLines = [];
+            $totalCombinedAmount = 0;
 
-            // 1. Terbitkan Dokumen Deposit (DLA atau DFP)
-            $depositNumber = DocumentNumberService::generate(
-                $docPrefix,
-                'deposits',
-                $docContext,
-                $todayStr,
-                ['deposit_type' => $depositType]
-            );
+            foreach ($jobs as $job) {
+                $depositType = $job['type'];
+                $amount = $job['amount'];
+                $docPrefix = $depositType === 'FINPAY' ? 'DFP' : 'DLA';
+                $composedNotes = $rawNotes !== '' ? $rawNotes : "Order Deposit {$depositType} via Velo Force Mobile";
 
-            $depositId = DB::table('deposits')->insertGetId([
-                'doc_type' => $docPrefix,
-                'doc_number' => $depositNumber,
-                'deposit_type' => $depositType,
-                'tap_id' => $tapId ?: null,
-                'sales_id' => $sales->id,
-                'customer_id' => $customer->id,
-                'digipos_id' => $customer->digipos_id,
-                'nomor_rs' => $customer->nomor_rs,
-                'deposit_date' => $todayStr,
-                'amount' => $amount,
-                'channel' => 'MOBILE_SALES',
-                'status' => 'CONFIRMED',
-                'external_ref' => $externalRef !== '' ? $externalRef : null,
-                'notes' => mb_substr($composedNotes, 0, 255),
-                'created_by' => $user->id ?? null,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
+                // 1. Terbitkan Dokumen Deposit terpisah (DLA atau DFP)
+                $depositNumber = DocumentNumberService::generate(
+                    $docPrefix,
+                    'deposits',
+                    $docContext,
+                    $todayStr,
+                    ['deposit_type' => $depositType]
+                );
 
-            // 2. Terbitkan Faktur Piutang AR Deposit (DEPLA/... untuk LA, DEPFP/... untuk FINPAY)
-            $arPrefix = $depositType === 'FINPAY' ? 'DEPFP' : 'DEPLA';
-            $arNumber = DocumentNumberService::generate($arPrefix, 'accounts_receivable', $docContext, $todayStr);
-
-            $arId = DB::table('accounts_receivable')->insertGetId([
-                'doc_type' => $arPrefix,
-                'ar_category' => 'DEPOSIT',
-                'deposit_type' => $depositType,
-                'doc_number' => $arNumber,
-                'ref_doc_type' => 'DEPOSIT',
-                'ref_doc_number' => $depositNumber,
-                'sales_order_id' => null,
-                'deposit_id' => $depositId,
-                'customer_id' => $customer->id,
-                'tap_id' => $tapId ?: null,
-                'sales_id' => $sales->id,
-                'invoice_date' => $todayStr,
-                'due_date' => $dueDateStr,
-                'total_amount' => $amount,
-                'paid_amount' => 0,
-                'balance_amount' => $amount,
-                'status' => 'UNPAID',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-
-            // 3. Catat ke Log Aktivitas Sales
-            MobileOrderController::logSalesActivity([
-                'user_id' => (int) ($user->id ?? 0),
-                'sales_id' => (int) $sales->id,
-                'tap_id' => $tapId ?: null,
-                'customer_id' => (int) $customer->id,
-                'activity_type' => 'DEPOSIT_ORDER',
-                'title' => "Deposit {$depositType} • {$customer->name}",
-                'subtitle' => "{$depositNumber} • Rp " . number_format($amount, 0, ',', '.'),
-                'badge_text' => "DEP {$depositType}",
-                'badge_tone' => $depositType === 'FINPAY' ? 'violet' : 'sky',
-                'reference_type' => 'DEPOSIT',
-                'reference_id' => (int) $depositId,
-                'meta' => [
-                    'deposit_number' => $depositNumber,
-                    'ar_number' => $arNumber,
+                $depositId = DB::table('deposits')->insertGetId([
+                    'doc_type' => $docPrefix,
+                    'doc_number' => $depositNumber,
                     'deposit_type' => $depositType,
-                    'amount' => (int) round($amount),
-                ],
-                'occurred_at' => $now,
-            ]);
+                    'tap_id' => $tapId ?: null,
+                    'sales_id' => $sales->id,
+                    'customer_id' => $customer->id,
+                    'digipos_id' => $customer->digipos_id,
+                    'nomor_rs' => $customer->nomor_rs,
+                    'deposit_date' => $todayStr,
+                    'amount' => $amount,
+                    'channel' => 'MOBILE_SALES',
+                    'status' => 'CONFIRMED',
+                    'external_ref' => $externalRef !== '' ? $externalRef : null,
+                    'notes' => mb_substr($composedNotes, 0, 255),
+                    'created_by' => $user->id ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
 
-            DB::commit();
+                // 2. Terbitkan Faktur Piutang AR Deposit terpisah (DEPLA/... untuk LA, DEPFP/... untuk FINPAY)
+                $arPrefix = $depositType === 'FINPAY' ? 'DEPFP' : 'DEPLA';
+                $arNumber = DocumentNumberService::generate($arPrefix, 'accounts_receivable', $docContext, $todayStr);
 
-            $receiptMeta = [
-                'company_name' => 'PT WAHANA PUTRA YUDHA',
-                'company_subtitle' => 'Telkomsel Authorized Partner',
-                'branch_label' => $tapInfo ? (string) $tapInfo->name : 'Kantor Cabang Operasional',
-                'company_address' => ($tapInfo && !empty($tapInfo->address))
-                    ? (string) $tapInfo->address
-                    : 'Bukti Transaksi Deposit Saldo Resmi',
-                'footer_note' => "Transaksi deposit telah tercatat di sistem.\nSimpan struk ini sebagai bukti transaksi sah.",
-            ];
+                $arId = DB::table('accounts_receivable')->insertGetId([
+                    'doc_type' => $arPrefix,
+                    'ar_category' => 'DEPOSIT',
+                    'deposit_type' => $depositType,
+                    'doc_number' => $arNumber,
+                    'ref_doc_type' => 'DEPOSIT',
+                    'ref_doc_number' => $depositNumber,
+                    'sales_order_id' => null,
+                    'deposit_id' => $depositId,
+                    'customer_id' => $customer->id,
+                    'tap_id' => $tapId ?: null,
+                    'sales_id' => $sales->id,
+                    'invoice_date' => $todayStr,
+                    'due_date' => $dueDateStr,
+                    'total_amount' => $amount,
+                    'paid_amount' => 0,
+                    'balance_amount' => $amount,
+                    'status' => 'UNPAID',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
 
-            $printConfig = MobileSettingService::getPrintConfig();
+                // 3. Catat ke Log Aktivitas Sales
+                MobileOrderController::logSalesActivity([
+                    'user_id' => (int) ($user->id ?? 0),
+                    'sales_id' => (int) $sales->id,
+                    'tap_id' => $tapId ?: null,
+                    'customer_id' => (int) $customer->id,
+                    'activity_type' => 'DEPOSIT_ORDER',
+                    'title' => "Deposit {$depositType} • {$customer->name}",
+                    'subtitle' => "{$depositNumber} • Rp " . number_format($amount, 0, ',', '.'),
+                    'badge_text' => "DEP {$depositType}",
+                    'badge_tone' => $depositType === 'FINPAY' ? 'violet' : 'sky',
+                    'reference_type' => 'DEPOSIT',
+                    'reference_id' => (int) $depositId,
+                    'meta' => [
+                        'deposit_number' => $depositNumber,
+                        'ar_number' => $arNumber,
+                        'deposit_type' => $depositType,
+                        'amount' => (int) round($amount),
+                    ],
+                    'occurred_at' => $now,
+                ]);
 
-            return response()->json([
-                'success' => true,
-                'message' => "Transaksi Deposit {$depositType} berhasil! {$depositNumber} & {$arNumber} telah diterbitkan.",
-                'data' => [
+                $intAmount = (int) round($amount);
+                $totalCombinedAmount += $intAmount;
+
+                $createdResults[] = [
                     'deposit_id' => (int) $depositId,
                     'ar_id' => (int) $arId,
                     'deposit_number' => $depositNumber,
@@ -290,14 +340,57 @@ class MobileDepositController extends Controller
                     'customer_code' => (string) $customer->code,
                     'customer_nomor_rs' => $customer->nomor_rs ? (string) $customer->nomor_rs : null,
                     'customer_digipos_id' => $customer->digipos_id ? (string) $customer->digipos_id : null,
-                    'customer_address' => $this->composeShortAddress($customer),
-                    'amount' => (int) round($amount),
+                    'customer_address' => $shortAddr,
+                    'amount' => $intAmount,
                     'ar_status' => 'UNPAID',
                     'notes' => $rawNotes !== '' ? $rawNotes : null,
                     'external_ref' => $externalRef !== '' ? $externalRef : null,
                     'receipt_meta' => $receiptMeta,
                     'print_config' => $printConfig,
-                ],
+                ];
+
+                $combinedDepositLines[] = [
+                    'id' => (int) $depositId,
+                    'doc_number' => $depositNumber,
+                    'deposit_type' => $depositType,
+                    'amount' => $intAmount,
+                    'nomor_rs' => (string) ($customer->nomor_rs ?? ''),
+                    'digipos_id' => (string) ($customer->digipos_id ?? ''),
+                    'time' => $now->format('H:i'),
+                ];
+            }
+
+            DB::commit();
+
+            $first = $createdResults[0];
+            $first['deposits'] = $createdResults;
+            $first['combined_receipt'] = [
+                'date_raw' => $todayStr,
+                'date_label' => Carbon::parse($todayStr)->format('d M Y'),
+                'customer_id' => (int) $customer->id,
+                'customer_name' => (string) $customer->name,
+                'customer_code' => (string) $customer->code,
+                'customer_address' => $shortAddr,
+                'sales_name' => (string) ($sales->name ?? '-'),
+                'sales_code' => (string) ($sales->code ?? '-'),
+                'tap_name' => $tapInfo ? (string) $tapInfo->name : '-',
+                'physical_total' => 0,
+                'deposit_total' => $totalCombinedAmount,
+                'grand_total' => $totalCombinedAmount,
+                'has_transactions' => true,
+                'physical_items' => [],
+                'deposits' => $combinedDepositLines,
+            ];
+
+            $summaryDocs = implode(' & ', array_column($createdResults, 'deposit_number'));
+            $msg = count($createdResults) > 1
+                ? "2 Transaksi Deposit (LA & FINPAY) berhasil diterbitkan: {$summaryDocs}."
+                : "Transaksi Deposit {$first['deposit_type']} berhasil! {$first['deposit_number']} & {$first['ar_number']} telah diterbitkan.";
+
+            return response()->json([
+                'success' => true,
+                'message' => $msg,
+                'data' => $first,
             ]);
         } catch (\Throwable $e) {
             DB::rollBack();

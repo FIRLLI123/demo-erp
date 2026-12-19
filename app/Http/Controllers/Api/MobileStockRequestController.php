@@ -239,20 +239,8 @@ class MobileStockRequestController extends Controller
             ], 422);
         }
 
-        // Validasi prasyarat SPV & Gudang Sales
-        if (empty($sales->supervisor_id)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Akun Anda belum memiliki SPV Sales. Hubungi Admin untuk mapping SPV terlebih dahulu.',
-            ], 422);
-        }
-        $supervisor = DB::table('sales')->where('id', $sales->supervisor_id)->first();
-        if (!$supervisor) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data SPV Sales tidak ditemukan. Hubungi Admin.',
-            ], 422);
-        }
+        // Request Stok Sales kini langsung masuk ke Admin Gudang (tanpa wajib SPV)
+        $supervisorId = !empty($sales->supervisor_id) ? (int) $sales->supervisor_id : null;
 
         $salesWh = $this->resolveSalesWarehouse((int) $sales->id);
         if (!$salesWh) {
@@ -298,10 +286,10 @@ class MobileStockRequestController extends Controller
                 'doc_number' => $docNumber,
                 'tap_id' => $tapId ?: null,
                 'sales_id' => $sales->id,
-                'supervisor_id' => $supervisor->id,
+                'supervisor_id' => $supervisorId,
                 'destination_warehouse_id' => $salesWh->id,
                 'request_date' => $todayStr,
-                'status' => 'PENDING_SPV',
+                'status' => 'APPROVED_SPV',
                 'resubmit_count' => 0,
                 'notes' => $notes !== '' ? $notes : null,
                 'created_by' => $user->id ?? null,
@@ -320,41 +308,20 @@ class MobileStockRequestController extends Controller
             }
 
             $itemSummary = $this->buildItemSummaryText($preparedItems);
-            $spvUserId = $this->resolveUserIdBySalesId((int) $supervisor->id);
 
-            // Notif ke Sales (info saja, tidak bisa diklik)
+            // Notif ke Sales (langsung antre ke Admin Gudang tanpa SPV)
             MobileOrderController::logSalesActivity([
                 'user_id' => (int) ($user->id ?? 0),
                 'sales_id' => (int) $sales->id,
                 'tap_id' => $tapId ?: null,
                 'activity_type' => 'STOCK_REQUEST_CREATED',
                 'title' => "Request Stok Diajukan • {$docNumber}",
-                'subtitle' => "Menunggu ACC SPV ({$supervisor->name}) • {$itemSummary}",
-                'badge_text' => 'PENDING SPV',
-                'badge_tone' => 'amber',
+                'subtitle' => "Menunggu proses Admin Gudang • {$itemSummary}",
+                'badge_text' => 'MENUNGGU ADMIN',
+                'badge_tone' => 'sky',
                 'reference_type' => 'STOCK_REQUEST',
                 'reference_id' => (int) $reqId,
                 'meta' => ['clickable' => false],
-                'occurred_at' => $now,
-            ]);
-
-            // Notif ke SPV (bisa diklik -> langsung ke menu Approval Stok)
-            MobileOrderController::logSalesActivity([
-                'user_id' => $spvUserId,
-                'sales_id' => (int) $supervisor->id,
-                'tap_id' => $tapId ?: null,
-                'activity_type' => 'STOCK_REQUEST_INCOMING',
-                'title' => "Request Stok Baru • {$sales->name}",
-                'subtitle' => "{$docNumber} • {$itemSummary}",
-                'badge_text' => 'PERLU ACC',
-                'badge_tone' => 'rose',
-                'reference_type' => 'STOCK_REQUEST',
-                'reference_id' => (int) $reqId,
-                'meta' => [
-                    'clickable' => true,
-                    'target' => 'stock_request_approval',
-                    'sales_name' => $sales->name,
-                ],
                 'occurred_at' => $now,
             ]);
 
@@ -364,7 +331,7 @@ class MobileStockRequestController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => "Request Stok [{$docNumber}] berhasil diajukan ke SPV ({$supervisor->name}).",
+                'message' => "Request Stok [{$docNumber}] berhasil dikirim langsung ke Admin Gudang.",
                 'data' => $createdRow ? $this->formatRequestRow($createdRow) : null,
             ]);
         } catch (\Throwable $e) {
@@ -427,14 +394,9 @@ class MobileStockRequestController extends Controller
             ], 422);
         }
 
-        $supervisorId = (int) ($sales->supervisor_id ?: $row->supervisor_id);
-        $supervisor = $supervisorId ? DB::table('sales')->where('id', $supervisorId)->first() : null;
-        if (!$supervisor) {
-            return response()->json([
-                'success' => false,
-                'message' => 'SPV Sales tidak ditemukan. Hubungi Admin.',
-            ], 422);
-        }
+        $supervisorId = !empty($sales->supervisor_id)
+            ? (int) $sales->supervisor_id
+            : (!empty($row->supervisor_id) ? (int) $row->supervisor_id : null);
 
         $now = now();
         $notes = trim((string) $request->input('notes', ''));
@@ -443,9 +405,9 @@ class MobileStockRequestController extends Controller
         DB::beginTransaction();
         try {
             DB::table('stock_requests')->where('id', $row->id)->update([
-                'supervisor_id' => $supervisor->id,
+                'supervisor_id' => $supervisorId,
                 'request_date' => Carbon::today()->toDateString(),
-                'status' => 'RESUBMITTED',
+                'status' => 'APPROVED_SPV',
                 'resubmit_count' => $newResubmitCount,
                 'notes' => $notes !== '' ? $notes : null,
                 'updated_at' => $now,
@@ -463,41 +425,20 @@ class MobileStockRequestController extends Controller
             }
 
             $itemSummary = $this->buildItemSummaryText($preparedItems);
-            $spvUserId = $this->resolveUserIdBySalesId((int) $supervisor->id);
 
-            // Notif ke Sales (info)
+            // Notif ke Sales (pengajuan ulang langsung masuk Admin Gudang)
             MobileOrderController::logSalesActivity([
                 'user_id' => (int) ($user->id ?? 0),
                 'sales_id' => (int) $sales->id,
                 'tap_id' => $row->tap_id,
                 'activity_type' => 'STOCK_REQUEST_RESUBMITTED',
                 'title' => "Pengajuan Ulang Stok • {$row->doc_number}",
-                'subtitle' => "Revisi ke-{$newResubmitCount} dikirim ke SPV ({$supervisor->name}) • {$itemSummary}",
+                'subtitle' => "Revisi ke-{$newResubmitCount} dikirim ke Admin Gudang • {$itemSummary}",
                 'badge_text' => 'AJUAN ULANG',
-                'badge_tone' => 'amber',
+                'badge_tone' => 'sky',
                 'reference_type' => 'STOCK_REQUEST',
                 'reference_id' => (int) $row->id,
                 'meta' => ['clickable' => false],
-                'occurred_at' => $now,
-            ]);
-
-            // Notif ke SPV (clickable -> langsung ke Approval Stok)
-            MobileOrderController::logSalesActivity([
-                'user_id' => $spvUserId,
-                'sales_id' => (int) $supervisor->id,
-                'tap_id' => $row->tap_id,
-                'activity_type' => 'STOCK_REQUEST_RESUBMITTED_INCOMING',
-                'title' => "Pengajuan Ulang Stok • {$sales->name}",
-                'subtitle' => "{$row->doc_number} (Revisi ke-{$newResubmitCount}) • {$itemSummary}",
-                'badge_text' => 'AJUAN ULANG',
-                'badge_tone' => 'rose',
-                'reference_type' => 'STOCK_REQUEST',
-                'reference_id' => (int) $row->id,
-                'meta' => [
-                    'clickable' => true,
-                    'target' => 'stock_request_approval',
-                    'sales_name' => $sales->name,
-                ],
                 'occurred_at' => $now,
             ]);
 
@@ -507,7 +448,7 @@ class MobileStockRequestController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => "Pengajuan ulang Request Stok [{$row->doc_number}] berhasil dikirim ke SPV ({$supervisor->name}).",
+                'message' => "Pengajuan ulang Request Stok [{$row->doc_number}] berhasil dikirim ke Admin Gudang.",
                 'data' => $updatedRow ? $this->formatRequestRow($updatedRow) : null,
             ]);
         } catch (\Throwable $e) {
@@ -541,10 +482,10 @@ class MobileStockRequestController extends Controller
             ], 404);
         }
 
-        if (!in_array($row->status, ['PENDING_SPV', 'RESUBMITTED', 'REJECTED_SPV', 'REJECTED_ADMIN'], true)) {
+        if (!in_array($row->status, ['PENDING_SPV', 'RESUBMITTED', 'APPROVED_SPV', 'REJECTED_SPV', 'REJECTED_ADMIN'], true)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Request Stok yang sudah disetujui SPV atau sudah dikirim tidak dapat dibatalkan.',
+                'message' => 'Request Stok yang sudah dikirim atau dibatalkan tidak dapat dibatalkan lagi.',
             ], 422);
         }
 
@@ -994,7 +935,7 @@ class MobileStockRequestController extends Controller
             'rejection_reason' => $rejectionReason ? (string) $rejectionReason : null,
             'rejected_by' => $rejectedBy ? trim((string) $rejectedBy) : null,
             'can_edit' => in_array($row->status, ['REJECTED_SPV', 'REJECTED_ADMIN'], true),
-            'can_cancel' => in_array($row->status, ['PENDING_SPV', 'RESUBMITTED', 'REJECTED_SPV', 'REJECTED_ADMIN'], true),
+            'can_cancel' => in_array($row->status, ['PENDING_SPV', 'RESUBMITTED', 'APPROVED_SPV', 'REJECTED_SPV', 'REJECTED_ADMIN'], true),
             'total_items' => count($items),
             'total_qty' => $totalQty,
             'items' => $items,
@@ -1012,9 +953,6 @@ class MobileStockRequestController extends Controller
 
     private function resolveBlockReason(?array $activePayload, ?object $supervisor, ?object $salesWh): ?string
     {
-        if (!$supervisor) {
-            return 'Akun Anda belum terhubung ke SPV Sales. Hubungi Admin.';
-        }
         if (!$salesWh) {
             return 'Gudang Sales aktif Anda belum terdaftar. Hubungi Admin.';
         }
@@ -1027,9 +965,9 @@ class MobileStockRequestController extends Controller
     private function statusLabel(string $status): string
     {
         return match ($status) {
-            'PENDING_SPV' => 'Menunggu ACC SPV',
+            'PENDING_SPV' => 'Menunggu Admin Gudang',
             'RESUBMITTED' => 'Pengajuan Ulang',
-            'APPROVED_SPV' => 'Disetujui SPV (Menunggu Kirim)',
+            'APPROVED_SPV' => 'Menunggu Admin Gudang',
             'REJECTED_SPV' => 'Ditolak SPV',
             'REJECTED_ADMIN' => 'Ditolak Admin',
             'SENT' => 'Sudah Dikirim (SM)',

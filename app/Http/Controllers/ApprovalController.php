@@ -6,6 +6,7 @@ use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ApprovalController extends Controller
 {
@@ -224,14 +225,18 @@ class ApprovalController extends Controller
                     }
                 }
             } elseif ($approval->approval_type === 'STOCK_MOVEMENT' && $approval->reference_id) {
-                $sm = DB::table('stock_movements')->where('id', $approval->reference_id)->first();
+                $sm = DB::table('stock_movements')->where('id', $approval->reference_id)->lockForUpdate()->first();
                 if (!$sm) {
                     throw new \Exception("Dokumen Mutasi Stok (SM) tidak ditemukan!");
+                }
+                if (strtoupper((string) $sm->status) !== 'PENDING') {
+                    throw new \Exception("Dokumen SM {$sm->doc_number} sudah berstatus {$sm->status} dan tidak dapat diproses ulang.");
                 }
 
                 $sourceWh = DB::table('warehouses')->where('id', $sm->source_warehouse_id)->first();
                 $destWh = DB::table('warehouses')->where('id', $sm->destination_warehouse_id)->first();
                 $smItems = DB::table('stock_movement_items')->where('stock_movement_id', $sm->id)->get();
+                $totalSmQty = (int) $smItems->sum('quantity');
 
                 if ($action === 'APPROVE') {
                     // Update status SM menjadi COMPLETED
@@ -335,10 +340,15 @@ class ApprovalController extends Controller
                             ]);
                         }
                     }
+
+                    // Kirim notifikasi ke Mobile Sales Pengirim & Penerima (jika gudang SALES)
+                    $this->notifySalesMovementDecision($sm, $sourceWh, $destWh, $totalSmQty, true, $approverName, $notes);
                 } else {
                     // JIKA REJECT SM: Kembalikan stok ke gudang asal (Rollback)
+                    $rejectNote = trim(($sm->notes ? $sm->notes . ' | ' : '') . "[DITOLAK Admin {$approverName}: {$notes}]");
                     DB::table('stock_movements')->where('id', $sm->id)->update([
                         'status' => 'REJECTED',
+                        'notes' => $rejectNote,
                         'updated_at' => now(),
                     ]);
 
@@ -353,10 +363,20 @@ class ApprovalController extends Controller
                             ->first();
 
                         $restoreSourceBal = ($sourceBalRow ? (int)$sourceBalRow->quantity : 0) + (int)$it->quantity;
-                        DB::table('stock_balances')
-                            ->where('warehouse_id', $sm->source_warehouse_id)
-                            ->where('product_id', $it->product_id)
-                            ->update(['quantity' => $restoreSourceBal, 'updated_at' => now()]);
+                        if ($sourceBalRow) {
+                            DB::table('stock_balances')
+                                ->where('id', $sourceBalRow->id)
+                                ->update(['quantity' => $restoreSourceBal, 'updated_at' => now()]);
+                        } else {
+                            DB::table('stock_balances')->insert([
+                                'warehouse_id' => $sm->source_warehouse_id,
+                                'product_id' => $it->product_id,
+                                'quantity' => $restoreSourceBal,
+                                'reserved_quantity' => 0,
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        }
 
                         // Catat pembatalan / rollback mutasi masuk kembali ke asal
                         DB::table('stock_mutations')->insert([
@@ -368,7 +388,7 @@ class ApprovalController extends Controller
                             'mutation_type' => 'IN',
                             'quantity' => (int)$it->quantity,
                             'balance_after' => $restoreSourceBal,
-                            'notes' => "Pengembalian SM (Ditolak Penerima {$destWh->name}: {$notes})",
+                            'notes' => "Pengembalian SM (Ditolak Admin {$approverName}: {$notes})",
                             'created_at' => now(),
                             'updated_at' => now(),
                         ]);
@@ -388,6 +408,9 @@ class ApprovalController extends Controller
                                 ]);
                         }
                     }
+
+                    // Kirim notifikasi ke Mobile Sales Pengirim & Penerima (jika gudang SALES)
+                    $this->notifySalesMovementDecision($sm, $sourceWh, $destWh, $totalSmQty, false, $approverName, $notes);
                 }
             } elseif ($approval->approval_type === 'CREDIT_LIMIT' && $approval->reference_id) {
                 if ($action === 'APPROVE') {
@@ -558,4 +581,90 @@ class ApprovalController extends Controller
 
     //     DB::table('approvals')->insert($records);
     // }
+
+    /**
+     * Kirim notifikasi ke aplikasi Mobile Sales Pengirim & Penerima saat Admin
+     * menyetujui / menolak dokumen Stock Movement dari Dashboard Web.
+     */
+    private function notifySalesMovementDecision(
+        object $sm,
+        ?object $sourceWh,
+        ?object $destWh,
+        int $totalQty,
+        bool $approved,
+        string $approverName,
+        string $notes
+    ): void {
+        if (!Schema::hasTable('sales_activities')) {
+            return;
+        }
+
+        $now = now();
+        $actType = $approved ? 'SM_APPROVED' : 'SM_REJECTED';
+        $badgeText = $approved ? 'DISETUJUI' : 'DITOLAK';
+        $badgeTone = $approved ? 'success' : 'maroon';
+
+        // 1. Notifikasi untuk Sales Penerima (jika gudang tujuan adalah gudang SALES)
+        if ($destWh && strtoupper((string) ($destWh->type ?? '')) === 'SALES' && !empty($destWh->sales_id)) {
+            $dstSales = DB::table('sales')->where('id', (int) $destWh->sales_id)->first();
+            if ($dstSales) {
+                $dstUserId = (int) (DB::table('users')->where('sales_id', (int) $dstSales->id)->value('id') ?: (Auth::id() ?? 0));
+                $title = $approved
+                    ? "Stok Masuk Disetujui Admin ({$sm->doc_number})"
+                    : "Stok Masuk Ditolak Admin ({$sm->doc_number})";
+                $subtitle = $approved
+                    ? "{$totalQty} pcs resmi masuk ke {$destWh->name} • Disetujui {$approverName}"
+                    : "{$totalQty} pcs dibatalkan oleh {$approverName}" . ($notes !== '' ? " ({$notes})" : '');
+
+                DB::table('sales_activities')->insert([
+                    'user_id' => $dstUserId,
+                    'sales_id' => (int) $dstSales->id,
+                    'tap_id' => $dstSales->tap_id ?: null,
+                    'customer_id' => null,
+                    'activity_type' => $actType,
+                    'title' => mb_substr($title, 0, 180),
+                    'subtitle' => mb_substr($subtitle, 0, 255),
+                    'badge_text' => $badgeText,
+                    'badge_tone' => $badgeTone,
+                    'reference_type' => 'STOCK_MOVEMENT',
+                    'reference_id' => (int) $sm->id,
+                    'occurred_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+        }
+
+        // 2. Notifikasi untuk Sales Pengirim (jika gudang asal adalah gudang SALES)
+        if ($sourceWh && strtoupper((string) ($sourceWh->type ?? '')) === 'SALES' && !empty($sourceWh->sales_id)) {
+            $srcSales = DB::table('sales')->where('id', (int) $sourceWh->sales_id)->first();
+            if ($srcSales) {
+                $srcUserId = (int) (DB::table('users')->where('sales_id', (int) $srcSales->id)->value('id') ?: (Auth::id() ?? 0));
+                $dstName = $destWh ? $destWh->name : 'Tujuan';
+                $title = $approved
+                    ? "Kiriman Stok Disetujui Admin ({$sm->doc_number})"
+                    : "Kiriman Stok Ditolak Admin ({$sm->doc_number})";
+                $subtitle = $approved
+                    ? "{$totalQty} pcs telah masuk ke {$dstName} • Disetujui {$approverName}"
+                    : "{$totalQty} pcs dikembalikan ke gudang Anda • {$approverName}" . ($notes !== '' ? ": {$notes}" : '');
+
+                DB::table('sales_activities')->insert([
+                    'user_id' => $srcUserId,
+                    'sales_id' => (int) $srcSales->id,
+                    'tap_id' => $srcSales->tap_id ?: null,
+                    'customer_id' => null,
+                    'activity_type' => $actType,
+                    'title' => mb_substr($title, 0, 180),
+                    'subtitle' => mb_substr($subtitle, 0, 255),
+                    'badge_text' => $badgeText,
+                    'badge_tone' => $badgeTone,
+                    'reference_type' => 'STOCK_MOVEMENT',
+                    'reference_id' => (int) $sm->id,
+                    'occurred_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+        }
+    }
 }

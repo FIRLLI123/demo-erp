@@ -8,10 +8,10 @@
         <div class="mb-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
                 <h2 class="text-lg font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-                    <span>Antrean Request Stok Sales (ACC SPV)</span>
-                    <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-200">QUICK SM COMPLETED</span>
+                    <span>Antrean Request Stok Sales</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-200">LANGSUNG KE ADMIN</span>
                 </h2>
-                <p class="text-xs text-slate-500">Daftar permintaan stok dari sales yang sudah disetujui SPV. Pilih Gudang Sumber (MAIN / INVENTORY) untuk langsung kirim SM ke Gudang Sales.</p>
+                <p class="text-xs text-slate-500">Daftar permintaan stok langsung dari sales. Pilih Gudang Sumber (MAIN / INVENTORY) untuk langsung kirim SM ke Gudang Sales.</p>
             </div>
 
             <!-- Instant Client-Side Tabs (Zero Reload!) -->
@@ -20,7 +20,7 @@
                         @click="setTab('READY')"
                         class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer"
                         :class="activeTab === 'READY' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
-                    <span>Siap Kirim (ACC SPV)</span>
+                    <span>Siap Kirim</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px]"
                           :class="activeTab === 'READY' ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-900'"
                           x-text="readyCount"></span>
@@ -70,7 +70,7 @@
                         <tr>
                             <th class="py-3 px-4">No. Request (SRQ)</th>
                             <th class="py-3 px-4">Sales &amp; Gudang Tujuan</th>
-                            <th class="py-3 px-4">Disetujui Oleh SPV</th>
+                            <th class="py-3 px-4">Jalur Pengajuan</th>
                             <th class="py-3 px-4">Item &amp; Qty Diminta</th>
                             <th class="py-3 px-4 text-center">Status / Ref SM</th>
                             <th class="py-3 px-4 text-center w-44">Aksi</th>
@@ -98,12 +98,21 @@
                                 </td>
 
                                 <td class="py-3.5 px-4 align-top">
-                                    <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-[11px]">
-                                        <span x-text="'✓ ' + req.spv_action_by_name"></span>
-                                    </div>
-                                    <div class="text-[11px] text-slate-500 mt-1 font-mono" x-text="req.spv_action_at"></div>
-                                    <template x-if="req.spv_notes">
-                                        <div class="text-[10px] italic text-slate-500 mt-0.5" x-text="'&quot;' + req.spv_notes + '&quot;'"></div>
+                                    <template x-if="req.spv_action_by_name && req.spv_action_by_name !== '-'">
+                                        <div>
+                                            <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-[11px]">
+                                                <span x-text="'✓ ' + req.spv_action_by_name"></span>
+                                            </div>
+                                            <div class="text-[11px] text-slate-500 mt-1 font-mono" x-text="req.spv_action_at"></div>
+                                            <template x-if="req.spv_notes">
+                                                <div class="text-[10px] italic text-slate-500 mt-0.5" x-text="'&quot;' + req.spv_notes + '&quot;'"></div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                    <template x-if="!req.spv_action_by_name || req.spv_action_by_name === '-'">
+                                        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px]">
+                                            <span>Langsung ke Admin</span>
+                                        </div>
                                     </template>
                                 </td>
 
