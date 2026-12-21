@@ -13,12 +13,40 @@ class RolePermissionController extends Controller
      */
     public function index()
     {
+        // Pastikan seluruh permission granular Pusat Approval tersedia otomatis di matriks tanpa perlu seed manual
+        $requiredApprovalPerms = [
+            'approvals.manage',
+            'approvals.stock_request',
+            'approvals.stock_movement',
+            'approvals.sales_order',
+            'approvals.credit_limit',
+            'approvals.purchase_order',
+            'so.approve',
+            'stock_movement.approve',
+        ];
+        $createdAny = false;
+        foreach ($requiredApprovalPerms as $permName) {
+            $perm = Permission::firstOrCreate(['name' => $permName, 'guard_name' => 'web']);
+            if ($perm->wasRecentlyCreated) {
+                $createdAny = true;
+            }
+        }
+        if ($createdAny) {
+            app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        }
+
         $roles = Role::where('guard_name', 'web')->orderBy('id')->get();
         
         // Kelompokkan permissions berdasarkan modul
         $permissions = Permission::where('guard_name', 'web')->orderBy('name')->get();
 
         $modules = [
+            'Pusat Approval (Per Jenis)' => [
+                'prefix' => ['approvals.'],
+                'description' => 'Atur izin approval secara spesifik per jenis (Request Stok, Mutasi Stok SM, Sales Order, Limit Kredit, PO). Daftar di /approvals & badge notif otomatis mengikuti izin yang dicentang.',
+                'icon' => 'shield-check',
+                'color' => 'indigo'
+            ],
             'Pengadaan (PO & GR)' => [
                 'prefix' => ['po.', 'gr.'],
                 'description' => 'Akses pemesanan ke vendor, approval PO, penerimaan fisik barang (GR), dan hak VOID.',
@@ -43,16 +71,16 @@ class RolePermissionController extends Controller
                 'icon' => 'receipt',
                 'color' => 'rose'
             ],
-            'Pusat Laporan & Approval' => [
-                'prefix' => ['reports.', 'audit.', 'approvals.'],
-                'description' => 'Akses unduh laporan eksekutif (Excel/PDF), log aktivitas, dan approval transaksi.',
+            'Pusat Laporan & Audit' => [
+                'prefix' => ['reports.', 'audit.'],
+                'description' => 'Akses unduh laporan eksekutif (Excel/PDF) dan log aktivitas audit trail.',
                 'icon' => 'file-spreadsheet',
                 'color' => 'indigo'
             ],
             'Master Data & Sistem' => [
                 'prefix' => ['master.', 'roles.', 'users.'],
                 'description' => 'Akses konfigurasi master produk, customer, harga, pengelolaan role & akses, serta reset sesi pengguna.',
-                'icon' => 'shield-check',
+                'icon' => 'settings',
                 'color' => 'slate'
             ],
         ];

@@ -27,83 +27,134 @@
             </div>
         </div>
 
-        <!-- KPI Summary Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
-            <!-- Pending Action Card -->
-            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Menunggu Persetujuan</p>
-                    <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['pending_count'] }} <span class="text-xs font-normal text-slate-400">dokumen</span></h3>
-                    <p class="text-[10px] text-amber-600 font-semibold mt-0.5">Total antrean aktif</p>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
-                    <i data-lucide="clock" class="w-5 h-5"></i>
-                </div>
-            </div>
+        @php
+            $allowedTypes = $allowedTypes ?? ['STOCK_REQUEST', 'STOCK_MOVEMENT', 'SALES_ORDER', 'CREDIT_LIMIT', 'PURCHASE_ORDER'];
+            $typeMetaMap = [
+                'STOCK_REQUEST' => [
+                    'title' => 'Request Stok (SRQ)',
+                    'short' => 'REQUEST STOK SALES (SRQ)',
+                    'unit' => 'request',
+                    'sub' => 'Pilih gudang sumber & kirim SM',
+                    'icon' => 'package-plus',
+                    'count' => $kpi['srq_pending'] ?? 0,
+                    'activeCard' => 'border-sky-500 ring-2 ring-sky-500/30 bg-sky-50/70',
+                    'iconBox' => 'bg-sky-100 text-sky-700 border-sky-200',
+                    'countColor' => 'text-sky-800',
+                    'bannerBg' => 'bg-sky-50 border-sky-200 text-sky-900',
+                ],
+                'STOCK_MOVEMENT' => [
+                    'title' => 'Mutasi Stok (SM)',
+                    'short' => 'MUTASI STOK (SM)',
+                    'unit' => 'mutasi',
+                    'sub' => 'SM antar Sales & antar Gudang',
+                    'icon' => 'arrow-left-right',
+                    'count' => $kpi['sm_pending'] ?? 0,
+                    'activeCard' => 'border-cyan-500 ring-2 ring-cyan-500/30 bg-cyan-50/70',
+                    'iconBox' => 'bg-cyan-100 text-cyan-700 border-cyan-200',
+                    'countColor' => 'text-cyan-800',
+                    'bannerBg' => 'bg-cyan-50 border-cyan-200 text-cyan-900',
+                ],
+                'SALES_ORDER' => [
+                    'title' => 'Sales Order (SO)',
+                    'short' => 'SALES ORDER (SO)',
+                    'unit' => 'order',
+                    'sub' => 'Otorisasi order penjualan',
+                    'icon' => 'shopping-cart',
+                    'count' => $kpi['so_pending'] ?? 0,
+                    'activeCard' => 'border-blue-500 ring-2 ring-blue-500/30 bg-blue-50/70',
+                    'iconBox' => 'bg-blue-100 text-blue-700 border-blue-200',
+                    'countColor' => 'text-blue-800',
+                    'bannerBg' => 'bg-blue-50 border-blue-200 text-blue-900',
+                ],
+                'CREDIT_LIMIT' => [
+                    'title' => 'Plafon Kredit Toko',
+                    'short' => 'PLAFON KREDIT TOKO',
+                    'unit' => 'toko',
+                    'sub' => 'Permintaan naik limit outlet',
+                    'icon' => 'credit-card',
+                    'count' => $kpi['credit_pending'] ?? 0,
+                    'activeCard' => 'border-purple-500 ring-2 ring-purple-500/30 bg-purple-50/70',
+                    'iconBox' => 'bg-purple-100 text-purple-700 border-purple-200',
+                    'countColor' => 'text-purple-800',
+                    'bannerBg' => 'bg-purple-50 border-purple-200 text-purple-900',
+                ],
+                'PURCHASE_ORDER' => [
+                    'title' => 'PO Principal',
+                    'short' => 'PURCHASE ORDER (PO)',
+                    'unit' => 'pengadaan',
+                    'sub' => 'Otorisasi pengadaan stok',
+                    'icon' => 'file-text',
+                    'count' => $kpi['po_pending'] ?? 0,
+                    'activeCard' => 'border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-50/70',
+                    'iconBox' => 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                    'countColor' => 'text-emerald-800',
+                    'bannerBg' => 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                ],
+            ];
+            $activeMeta = $typeMetaMap[$currentType] ?? null;
+        @endphp
 
-            <!-- Request Stok Sales (SRQ) Pending -->
-            <div class="bg-white p-4 rounded-xl border border-sky-200/90 shadow-xs flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-sky-700 uppercase tracking-wider">Request Stok (SRQ)</p>
-                    <h3 class="text-xl font-extrabold text-sky-800 mt-1">{{ $kpi['srq_pending'] ?? 0 }} <span class="text-xs font-normal text-slate-400">request</span></h3>
-                    <p class="text-[10px] text-slate-400 mt-0.5">Siap pilih gudang &amp; kirim</p>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 border border-sky-100">
-                    <i data-lucide="package-plus" class="w-5 h-5"></i>
-                </div>
-            </div>
+        <!-- Category Tab Cards (Klik kartu untuk berpindah jenis approval — anti salah klik!) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-{{ min(6, count($allowedTypes) + (count($allowedTypes) > 1 ? 1 : 0)) }} gap-3">
+            @foreach($allowedTypes as $aType)
+                @php
+                    $meta = $typeMetaMap[$aType] ?? null;
+                    if (!$meta) continue;
+                    $isActiveType = $currentType === $aType;
+                @endphp
+                <a href="{{ route('approvals.index', ['tab' => $currentTab, 'type' => $aType, 'q' => $search]) }}"
+                   class="p-4 rounded-xl border shadow-xs flex items-center justify-between transition-all cursor-pointer {{ $isActiveType ? $meta['activeCard'] : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70' }}">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $isActiveType ? $meta['countColor'] : 'text-slate-500' }} truncate">{{ $meta['title'] }}</p>
+                        </div>
+                        <h3 class="text-xl font-extrabold mt-1 {{ $meta['countColor'] }}">
+                            {{ $meta['count'] }} <span class="text-xs font-normal text-slate-400">{{ $meta['unit'] }}</span>
+                        </h3>
+                        <p class="text-[10px] text-slate-500 mt-0.5 truncate">{{ $meta['sub'] }}</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border {{ $meta['iconBox'] }}">
+                        <i data-lucide="{{ $meta['icon'] }}" class="w-5 h-5"></i>
+                    </div>
+                </a>
+            @endforeach
 
-            <!-- Sales Order Pending -->
-            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Pending Sales Order</p>
-                    <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['so_pending'] }} <span class="text-xs font-normal text-slate-400">order</span></h3>
-                    <p class="text-[10px] text-slate-400 mt-0.5">Menunggu otorisasi Finance</p>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-                    <i data-lucide="shopping-cart" class="w-5 h-5"></i>
-                </div>
-            </div>
-
-            <!-- Stock Movement (SM) Pending -->
-            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Penerimaan SM (GR)</p>
-                    <h3 class="text-xl font-extrabold text-cyan-800 mt-1">{{ $kpi['sm_pending'] ?? 0 }} <span class="text-xs font-normal text-slate-400">mutasi</span></h3>
-                    <p class="text-[10px] text-slate-400 mt-0.5">Barang masuk menunggu konfirmasi</p>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0 border border-cyan-100">
-                    <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
-                </div>
-            </div>
-
-            <!-- Credit Limit Request Pending -->
-            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Plafon Kredit Toko</p>
-                    <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['credit_pending'] }} <span class="text-xs font-normal text-slate-400">toko</span></h3>
-                    <p class="text-[10px] text-slate-400 mt-0.5">Permintaan naik limit outlet</p>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
-                    <i data-lucide="credit-card" class="w-5 h-5"></i>
-                </div>
-            </div>
-
-            <!-- PO Principal Pending -->
-            <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">PO Principal</p>
-                    <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['po_pending'] }} <span class="text-xs font-normal text-slate-400">pengadaan</span></h3>
-                    <p class="text-[10px] text-slate-400 mt-0.5">Buffer stok bernilai besar</p>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-                    <i data-lucide="file-text" class="w-5 h-5"></i>
-                </div>
-            </div>
+            @if(count($allowedTypes) > 1)
+                <a href="{{ route('approvals.index', ['tab' => $currentTab, 'type' => 'ALL', 'q' => $search]) }}"
+                   class="p-4 rounded-xl border shadow-xs flex items-center justify-between transition-all cursor-pointer {{ $currentType === 'ALL' ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-50/70' : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70' }}">
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $currentType === 'ALL' ? 'text-amber-800' : 'text-slate-500' }}">Semua Jenis</p>
+                        <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['pending_count'] }} <span class="text-xs font-normal text-slate-400">total</span></h3>
+                        <p class="text-[10px] text-amber-700 font-semibold mt-0.5">Gabungan semua izin</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
+                        <i data-lucide="layers" class="w-5 h-5"></i>
+                    </div>
+                </a>
+            @endif
         </div>
 
         <!-- Main Content Box -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+
+            <!-- Banner Penanda Kategori Aktif (Mencegah salah approve antar jenis) -->
+            @if($activeMeta)
+                <div class="px-5 py-2.5 border-b flex items-center justify-between gap-2 text-xs font-bold {{ $activeMeta['bannerBg'] }}">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="{{ $activeMeta['icon'] }}" class="w-4 h-4 shrink-0"></i>
+                        <span>Kategori Aktif: <strong>{{ $activeMeta['short'] }}</strong> — Seluruh baris di bawah ini khusus jenis tersebut.</span>
+                    </div>
+                    <span class="text-[11px] font-mono opacity-80">{{ count($approvals) }} dokumen</span>
+                </div>
+            @elseif($currentType === 'ALL')
+                <div class="px-5 py-2.5 border-b bg-amber-50 border-amber-200 text-amber-900 flex items-center justify-between gap-2 text-xs font-bold">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 text-amber-600"></i>
+                        <span>Mode Gabungan (Semua Jenis) — Perhatikan badge jenis di tiap baris sebelum klik Setujui, atau klik kartu kategori di atas agar terpisah.</span>
+                    </div>
+                    <span class="text-[11px] font-mono opacity-80">{{ count($approvals) }} dokumen</span>
+                </div>
+            @endif
             
             <!-- Filter Toolbar -->
             <div class="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -134,15 +185,19 @@
                 <form action="{{ route('approvals.index') }}" method="GET" class="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="tab" value="{{ $currentTab }}">
                     
-                    <!-- Filter Type -->
-                    <select name="type" onchange="this.form.submit()" class="text-xs bg-white border border-slate-400 rounded-xl px-3 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-1 focus:ring-slate-500">
-                        <option value="ALL" {{ $currentType === 'ALL' ? 'selected' : '' }}>Semua Jenis</option>
-                        <option value="STOCK_REQUEST" {{ $currentType === 'STOCK_REQUEST' ? 'selected' : '' }}>Request Stok Sales (SRQ)</option>
-                        <option value="STOCK_MOVEMENT" {{ $currentType === 'STOCK_MOVEMENT' ? 'selected' : '' }}>Mutasi Stok (SM)</option>
-                        <option value="SALES_ORDER" {{ $currentType === 'SALES_ORDER' ? 'selected' : '' }}>Sales Order (SO)</option>
-                        <option value="CREDIT_LIMIT" {{ $currentType === 'CREDIT_LIMIT' ? 'selected' : '' }}>Plafon Kredit Toko</option>
-                        <option value="PURCHASE_ORDER" {{ $currentType === 'PURCHASE_ORDER' ? 'selected' : '' }}>Purchase Order (PO)</option>
-                    </select>
+                    <!-- Filter Type (hanya menampilkan jenis sesuai permission user) -->
+                    @if(count($allowedTypes) > 1)
+                        <select name="type" onchange="this.form.submit()" class="text-xs bg-white border border-slate-400 rounded-xl px-3 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-1 focus:ring-slate-500">
+                            @foreach($allowedTypes as $aType)
+                                @if(isset($typeMetaMap[$aType]))
+                                    <option value="{{ $aType }}" {{ $currentType === $aType ? 'selected' : '' }}>{{ $typeMetaMap[$aType]['title'] }}</option>
+                                @endif
+                            @endforeach
+                            <option value="ALL" {{ $currentType === 'ALL' ? 'selected' : '' }}>Semua Jenis (Gabungan)</option>
+                        </select>
+                    @else
+                        <input type="hidden" name="type" value="{{ $currentType }}">
+                    @endif
 
                     <!-- Search Input (Pojok Kanan Atas) -->
                     <div class="vd-search-wrap relative inline-flex items-center w-full sm:w-72">
@@ -175,7 +230,17 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse($approvals as $item)
-                            <tr class="hover:bg-slate-50/80 transition-colors">
+                            @php
+                                $rowAccent = match($item->approval_type) {
+                                    'STOCK_REQUEST' => 'border-l-4 border-l-sky-500',
+                                    'STOCK_MOVEMENT' => 'border-l-4 border-l-cyan-500',
+                                    'SALES_ORDER' => 'border-l-4 border-l-blue-500',
+                                    'CREDIT_LIMIT' => 'border-l-4 border-l-purple-500',
+                                    'PURCHASE_ORDER' => 'border-l-4 border-l-emerald-500',
+                                    default => 'border-l-4 border-l-slate-300',
+                                };
+                            @endphp
+                            <tr class="hover:bg-slate-50/80 transition-colors {{ $rowAccent }}">
                                 
                                 <!-- Nomor Dokumen & Tanggal -->
                                 <td class="py-3.5 px-4">
@@ -305,7 +370,7 @@
                                             <div class="flex items-center justify-end gap-1.5">
                                                 <!-- Tombol Setujui -->
                                                 <button type="button" 
-                                                        @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ $item->party_name }}', 'APPROVE', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}')"
+                                                        @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ addslashes($item->party_name) }}', 'APPROVE', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}', {{ (int) ($item->reference_id ?? 0) }})"
                                                         class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs flex items-center gap-1 cursor-pointer">
                                                     <i data-lucide="check" class="w-3.5 h-3.5"></i>
                                                     <span>Setujui</span>
@@ -313,7 +378,7 @@
 
                                                 <!-- Tombol Tolak -->
                                                 <button type="button" 
-                                                        @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ $item->party_name }}', 'REJECT', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}')"
+                                                        @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ addslashes($item->party_name) }}', 'REJECT', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}', {{ (int) ($item->reference_id ?? 0) }})"
                                                         class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition shadow-xs flex items-center gap-1 cursor-pointer">
                                                     <i data-lucide="x" class="w-3.5 h-3.5"></i>
                                                     <span>Tolak</span>
@@ -352,7 +417,7 @@
              x-transition:leave-start="opacity-100"
              x-transition:leave-end="opacity-0">
             
-            <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 text-left"
+            <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full p-6 text-left"
                  @click.away="modalOpen = false"
                  x-transition:enter="transition ease-out duration-200"
                  x-transition:enter-start="opacity-0 scale-95"
@@ -363,7 +428,7 @@
                     <input type="hidden" name="approval_id" :value="selectedId">
                     <input type="hidden" name="action" :value="selectedAction">
 
-                    <!-- Modal Header -->
+                    <!-- Modal Header (Tegas per Jenis Approval) -->
                     <div class="flex items-start gap-3 mb-4">
                         <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                              :class="selectedAction === 'APPROVE' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-rose-50 text-rose-600 border border-rose-100'">
@@ -375,29 +440,76 @@
                             </template>
                         </div>
                         <div>
-                            <h4 class="text-base font-bold text-slate-900" 
-                                x-text="selectedAction === 'APPROVE' ? 'Konfirmasi Persetujuan Dokumen' : 'Konfirmasi Penolakan Dokumen'"></h4>
+                            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider mb-1"
+                                  :class="selectedType === 'STOCK_MOVEMENT' ? 'bg-cyan-100 text-cyan-800' : (selectedType === 'SALES_ORDER' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700')"
+                                  x-text="selectedTypeLabel"></span>
+                            <h4 class="text-base font-extrabold text-slate-900" 
+                                x-text="(selectedAction === 'APPROVE' ? 'Setujui ' : 'Tolak ') + selectedTypeLabel"></h4>
                             <p class="text-xs text-slate-500 mt-0.5">
-                                Otorisasi keputusan operasional untuk dokumen berikut:
+                                Pastikan jenis dokumen dan detail di bawah ini sudah sesuai sebelum memproses:
                             </p>
                         </div>
                     </div>
 
                     <!-- Document Brief -->
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-4 text-xs space-y-1.5">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-3 text-xs space-y-1.5">
                         <div class="flex justify-between">
                             <span class="text-slate-500">Nomor Dokumen:</span>
                             <span class="font-mono font-bold text-slate-900" x-text="selectedDoc"></span>
                         </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-500">Pihak / Outlet:</span>
-                            <span class="font-semibold text-slate-900" x-text="selectedParty"></span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-500">Nilai Transaksi:</span>
-                            <span class="font-mono font-bold text-slate-900" x-text="'Rp ' + selectedAmount"></span>
-                        </div>
+                        <template x-if="selectedType === 'STOCK_MOVEMENT' && activeSm">
+                            <div class="space-y-1.5 pt-1 border-t border-slate-200">
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-500">Dari Gudang:</span>
+                                    <span class="font-bold text-slate-900 text-right" x-text="activeSm.source_warehouse_name"></span>
+                                </div>
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-500">Ke Gudang:</span>
+                                    <span class="font-bold text-cyan-800 text-right" x-text="activeSm.dest_warehouse_name"></span>
+                                </div>
+                                <template x-if="activeSm.is_sales_to_sales">
+                                    <div class="pt-0.5">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                                            TRANSFER ANTAR SALES (MOBILE)
+                                        </span>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                        <template x-if="!(selectedType === 'STOCK_MOVEMENT' && activeSm)">
+                            <div class="space-y-1.5">
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Pihak / Outlet:</span>
+                                    <span class="font-semibold text-slate-900" x-text="selectedParty"></span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Nilai Transaksi:</span>
+                                    <span class="font-mono font-bold text-slate-900" x-text="'Rp ' + selectedAmount"></span>
+                                </div>
+                            </div>
+                        </template>
                     </div>
+
+                    <!-- Detail Item Mutasi Stok (SM) -->
+                    <template x-if="selectedType === 'STOCK_MOVEMENT' && activeSm && activeSm.items && activeSm.items.length > 0">
+                        <div class="mb-4 border border-cyan-200 rounded-xl overflow-hidden">
+                            <div class="px-3 py-1.5 bg-cyan-50 border-b border-cyan-200 flex items-center justify-between text-[11px] font-bold text-cyan-900">
+                                <span>Rincian Barang Dipindahkan</span>
+                                <span class="font-mono" x-text="'Total ' + activeSm.total_qty + ' pcs'"></span>
+                            </div>
+                            <div class="max-h-36 overflow-y-auto divide-y divide-slate-100 text-xs">
+                                <template x-for="(it, idx) in activeSm.items" :key="'sm-cf-it-' + idx">
+                                    <div class="px-3 py-1.5 flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <span class="font-bold text-slate-800 block truncate" x-text="it.product_name"></span>
+                                            <span class="text-[10px] font-mono text-slate-400" x-text="it.sku"></span>
+                                        </div>
+                                        <span class="font-mono font-extrabold text-slate-900 shrink-0" x-text="Number(it.quantity).toLocaleString('id-ID') + ' ' + it.uom"></span>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
 
                     <!-- Notes Input -->
                     <div class="mb-5">
@@ -600,14 +712,27 @@
                 selectedAmount: '',
                 selectedType: '',
 
-                // State Modal Request Stok (SRQ)
+                // State Modal Request Stok (SRQ) & Detail Mutasi Stok (SM)
                 srqDetailsMap: @json($srqDetailsMap ?? (object) []),
+                smDetailsMap: @json($smDetailsMap ?? (object) []),
                 allSourceWarehouses: @json($sourceWarehouses ?? []),
                 stockBalancesMap: @json($stockBalancesMap ?? (object) []),
                 srqSendModalOpen: false,
                 srqRejectModalOpen: false,
                 activeSrq: null,
+                activeSm: null,
                 selectedSourceWhId: '',
+
+                get selectedTypeLabel() {
+                    const map = {
+                        'STOCK_MOVEMENT': 'Mutasi Stok (SM)',
+                        'SALES_ORDER': 'Sales Order (SO)',
+                        'CREDIT_LIMIT': 'Plafon Kredit Toko',
+                        'PURCHASE_ORDER': 'Purchase Order (PO)',
+                        'STOCK_REQUEST': 'Request Stok (SRQ)',
+                    };
+                    return map[this.selectedType] || this.selectedType || 'Dokumen';
+                },
 
                 get eligibleSourceWarehouses() {
                     if (!this.activeSrq || !this.activeSrq.tap_id) return [];
@@ -652,13 +777,16 @@
                     });
                 },
 
-                openConfirmModal(id, doc, party, action, amount, type) {
+                openConfirmModal(id, doc, party, action, amount, type, refId = 0) {
                     this.selectedId = id;
                     this.selectedDoc = doc;
                     this.selectedParty = party;
                     this.selectedAction = action;
                     this.selectedAmount = amount;
                     this.selectedType = type;
+                    this.activeSm = (type === 'STOCK_MOVEMENT' && refId)
+                        ? (this.smDetailsMap[refId] || this.smDetailsMap[String(refId)] || null)
+                        : null;
                     this.modalOpen = true;
 
                     this.$nextTick(() => {

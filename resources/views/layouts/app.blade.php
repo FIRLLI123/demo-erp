@@ -342,7 +342,7 @@
                 </div>
 
                 <!-- Group: APPROVAL CENTER -->
-                @canany(['approvals.manage', 'so.approve', 'stock_movement.approve'])
+                @canany(['approvals.manage', 'approvals.stock_request', 'approvals.stock_movement', 'approvals.sales_order', 'approvals.credit_limit', 'approvals.purchase_order', 'so.approve', 'stock_movement.approve'])
                 <div x-data="approvalBadgeApp()" x-init="initBadge()">
                     <a href="{{ route('approvals.index') }}" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold transition-all {{ request()->routeIs('approvals*') ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-lg shadow-red-600/30 ring-1 ring-white/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
                         <div class="flex items-center gap-3">

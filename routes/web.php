@@ -218,8 +218,8 @@ Route::middleware(['auth', 'single.session'])->group(function () {
         Route::get('/', [InventoryController::class, 'index'])->middleware('perm:inventory.view')->name('index');
         Route::get('/export-balances', [InventoryController::class, 'exportBalances'])->middleware('perm:inventory.view')->name('export-balances');
         Route::get('/stock-requests', [\App\Http\Controllers\StockRequestController::class, 'index'])->middleware('perm:stock_movement.view|inventory.view')->name('stock-requests');
-        Route::post('/stock-requests/{id}/send', [\App\Http\Controllers\StockRequestController::class, 'send'])->middleware('perm:stock_movement.create')->name('stock-requests.send');
-        Route::post('/stock-requests/{id}/reject', [\App\Http\Controllers\StockRequestController::class, 'reject'])->middleware('perm:stock_movement.create')->name('stock-requests.reject');
+        Route::post('/stock-requests/{id}/send', [\App\Http\Controllers\StockRequestController::class, 'send'])->middleware('perm:stock_movement.create|approvals.stock_request|approvals.manage')->name('stock-requests.send');
+        Route::post('/stock-requests/{id}/reject', [\App\Http\Controllers\StockRequestController::class, 'reject'])->middleware('perm:stock_movement.create|approvals.stock_request|approvals.manage')->name('stock-requests.reject');
         Route::get('/iccids', [InventoryController::class, 'iccids'])->middleware('perm:inventory.view')->name('iccids');
         Route::get('/adjustment', [InventoryController::class, 'adjustment'])->middleware('perm:stock_opname.view|inventory.view')->name('adjustment');
         Route::post('/adjustment', [InventoryController::class, 'storeAdjustment'])->middleware('perm:stock_opname.create')->name('adjustment.store');
@@ -276,7 +276,7 @@ Route::middleware(['auth', 'single.session'])->group(function () {
     });
 
     // Approval Center (Pusat Persetujuan Terpadu)
-    Route::prefix('approvals')->name('approvals.')->middleware('perm:approvals.manage|so.approve|stock_movement.approve')->group(function () {
+    Route::prefix('approvals')->name('approvals.')->middleware('perm:approvals.manage|approvals.stock_request|approvals.stock_movement|approvals.sales_order|approvals.credit_limit|approvals.purchase_order|so.approve|stock_movement.approve')->group(function () {
         Route::get('/', [ApprovalController::class, 'index'])->name('index');
         Route::get('/pending-count', [ApprovalController::class, 'getPendingCount'])->name('pending-count');
         Route::post('/process', [ApprovalController::class, 'process'])->name('process');

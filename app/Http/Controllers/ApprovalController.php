@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\DeviceSessionGuard;
 use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,6 +12,41 @@ use Illuminate\Support\Facades\Schema;
 class ApprovalController extends Controller
 {
     /**
+     * Daftar jenis approval yang diizinkan untuk user saat ini berdasarkan permission per jenis.
+     */
+    protected function allowedApprovalTypes($user = null): array
+    {
+        $user = $user ?: Auth::user();
+        if (!$user) {
+            return [];
+        }
+
+        $allTypes = ['STOCK_REQUEST', 'STOCK_MOVEMENT', 'SALES_ORDER', 'CREDIT_LIMIT', 'PURCHASE_ORDER'];
+        if (DeviceSessionGuard::isItDev($user) || $user->hasRole('Super User') || $user->can('approvals.manage')) {
+            return $allTypes;
+        }
+
+        $allowed = [];
+        if ($user->can('approvals.stock_request')) {
+            $allowed[] = 'STOCK_REQUEST';
+        }
+        if ($user->can('approvals.stock_movement') || $user->can('stock_movement.approve')) {
+            $allowed[] = 'STOCK_MOVEMENT';
+        }
+        if ($user->can('approvals.sales_order') || $user->can('so.approve')) {
+            $allowed[] = 'SALES_ORDER';
+        }
+        if ($user->can('approvals.credit_limit')) {
+            $allowed[] = 'CREDIT_LIMIT';
+        }
+        if ($user->can('approvals.purchase_order')) {
+            $allowed[] = 'PURCHASE_ORDER';
+        }
+
+        return $allowed;
+    }
+
+    /**
      * Tampilkan Pusat Persetujuan Terpadu (Approval Center).
      */
     public function index(Request $request)
@@ -18,11 +54,57 @@ class ApprovalController extends Controller
         // Sinkronisasi otomatis SRQ pending yang mungkin sudah ada sebelum fitur integrasi ini
         $this->syncPendingStockRequests();
 
+        $allowedTypes = $this->allowedApprovalTypes();
         $tab = $request->get('tab', 'pending'); // 'pending' | 'history' | 'all'
-        $type = $request->get('type', 'ALL');   // 'ALL' | 'SALES_ORDER' | 'STOCK_MOVEMENT' | 'STOCK_REQUEST' | 'CREDIT_LIMIT' | 'PURCHASE_ORDER'
+        $requestedType = $request->get('type');
         $search = $request->get('q');
 
-        // Query dasar terfilter wilayah wewenang pengguna (TerritoryScope)
+        // Hitung Metrik KPI terlebih dahulu (terfilter wilayah + permission jenis approval user)
+        $baseKpiQuery = DB::table('approvals');
+        $this->applyScope($baseKpiQuery);
+
+        $pendingBase = (clone $baseKpiQuery)->where('approvals.status', 'PENDING');
+        $approvedBase = (clone $baseKpiQuery)->where('approvals.status', 'APPROVED');
+        $rejectedBase = (clone $baseKpiQuery)->where('approvals.status', 'REJECTED');
+
+        $kpi = [
+            'pending_count' => (clone $pendingBase)->count(),
+            'pending_amount' => (clone $pendingBase)->sum('requested_amount'),
+            'approved_count' => (clone $approvedBase)->count(),
+            'approved_amount' => (clone $approvedBase)->sum('requested_amount'),
+            'rejected_count' => (clone $rejectedBase)->count(),
+            'so_pending' => (clone $pendingBase)->where('approval_type', 'SALES_ORDER')->count(),
+            'sm_pending' => (clone $pendingBase)->where('approval_type', 'STOCK_MOVEMENT')->count(),
+            'srq_pending' => (clone $pendingBase)->where('approval_type', 'STOCK_REQUEST')->count(),
+            'credit_pending' => (clone $pendingBase)->where('approval_type', 'CREDIT_LIMIT')->count(),
+            'po_pending' => (clone $pendingBase)->where('approval_type', 'PURCHASE_ORDER')->count(),
+        ];
+
+        // Anti-Salah-Approve: default TIDAK mencampur semua jenis (otomatis pilih kategori pertama yg punya pending, atau kategori izin pertama)
+        $pendingByType = [
+            'STOCK_REQUEST' => $kpi['srq_pending'],
+            'STOCK_MOVEMENT' => $kpi['sm_pending'],
+            'SALES_ORDER' => $kpi['so_pending'],
+            'CREDIT_LIMIT' => $kpi['credit_pending'],
+            'PURCHASE_ORDER' => $kpi['po_pending'],
+        ];
+
+        if ($requestedType === 'ALL' && count($allowedTypes) > 1) {
+            $type = 'ALL';
+        } elseif (!empty($requestedType) && in_array($requestedType, $allowedTypes, true)) {
+            $type = $requestedType;
+        } else {
+            // Pilih kategori pertama yang sedang ada antrean pending
+            $type = $allowedTypes[0] ?? 'ALL';
+            foreach ($allowedTypes as $t) {
+                if (($pendingByType[$t] ?? 0) > 0) {
+                    $type = $t;
+                    break;
+                }
+            }
+        }
+
+        // Query daftar terfilter wilayah wewenang pengguna + permission + kategori aktif
         $query = DB::table('approvals');
         $this->applyScope($query);
 
@@ -46,27 +128,6 @@ class ApprovalController extends Controller
         }
 
         $approvals = $query->orderByDesc('approvals.created_at')->get();
-
-        // Metrik KPI terfilter sesuai wilayah
-        $baseKpiQuery = DB::table('approvals');
-        $this->applyScope($baseKpiQuery);
-
-        $pendingBase = (clone $baseKpiQuery)->where('approvals.status', 'PENDING');
-        $approvedBase = (clone $baseKpiQuery)->where('approvals.status', 'APPROVED');
-        $rejectedBase = (clone $baseKpiQuery)->where('approvals.status', 'REJECTED');
-
-        $kpi = [
-            'pending_count' => (clone $pendingBase)->count(),
-            'pending_amount' => (clone $pendingBase)->sum('requested_amount'),
-            'approved_count' => (clone $approvedBase)->count(),
-            'approved_amount' => (clone $approvedBase)->sum('requested_amount'),
-            'rejected_count' => (clone $rejectedBase)->count(),
-            'so_pending' => (clone $pendingBase)->where('approval_type', 'SALES_ORDER')->count(),
-            'sm_pending' => (clone $pendingBase)->where('approval_type', 'STOCK_MOVEMENT')->count(),
-            'srq_pending' => (clone $pendingBase)->where('approval_type', 'STOCK_REQUEST')->count(),
-            'credit_pending' => (clone $pendingBase)->where('approval_type', 'CREDIT_LIMIT')->count(),
-            'po_pending' => (clone $pendingBase)->where('approval_type', 'PURCHASE_ORDER')->count(),
-        ];
 
         // Muat detail SRQ + daftar Gudang Sumber (MAIN/INVENTORY) + stok tersedia agar modal Kirim Cepat bisa langsung jalan di /approvals
         $srqIds = $approvals->where('approval_type', 'STOCK_REQUEST')->pluck('reference_id')->filter()->unique()->values()->all();
@@ -166,15 +227,76 @@ class ApprovalController extends Controller
             }
         }
 
+        // Muat detail item Mutasi Stok (SM) agar modal konfirmasi SM menampilkan Gudang Asal -> Tujuan & daftar barang
+        $smIds = $approvals->where('approval_type', 'STOCK_MOVEMENT')->pluck('reference_id')->filter()->unique()->values()->all();
+        $smDetailsMap = [];
+        if (!empty($smIds) && Schema::hasTable('stock_movements')) {
+            $smRows = DB::table('stock_movements as sm')
+                ->join('warehouses as src', 'sm.source_warehouse_id', '=', 'src.id')
+                ->join('warehouses as dst', 'sm.destination_warehouse_id', '=', 'dst.id')
+                ->whereIn('sm.id', $smIds)
+                ->select(
+                    'sm.id',
+                    'sm.doc_number',
+                    'sm.notes',
+                    'src.name as source_warehouse_name',
+                    'src.type as source_warehouse_type',
+                    'dst.name as dest_warehouse_name',
+                    'dst.type as dest_warehouse_type'
+                )
+                ->get();
+
+            $smItemRows = DB::table('stock_movement_items as smi')
+                ->join('products', 'smi.product_id', '=', 'products.id')
+                ->whereIn('smi.stock_movement_id', $smIds)
+                ->select(
+                    'smi.stock_movement_id',
+                    'smi.quantity',
+                    'products.sku',
+                    'products.name as product_name',
+                    'products.uom'
+                )
+                ->get();
+
+            $itemsBySm = [];
+            foreach ($smItemRows as $it) {
+                $itemsBySm[(int) $it->stock_movement_id][] = [
+                    'sku' => (string) ($it->sku ?? '-'),
+                    'product_name' => (string) ($it->product_name ?? '-'),
+                    'uom' => (string) ($it->uom ?: 'pcs'),
+                    'quantity' => (int) $it->quantity,
+                ];
+            }
+
+            foreach ($smRows as $sm) {
+                $items = $itemsBySm[(int) $sm->id] ?? [];
+                $smDetailsMap[(int) $sm->id] = [
+                    'id' => (int) $sm->id,
+                    'doc_number' => (string) $sm->doc_number,
+                    'source_warehouse_name' => (string) $sm->source_warehouse_name,
+                    'source_warehouse_type' => strtoupper((string) $sm->source_warehouse_type),
+                    'dest_warehouse_name' => (string) $sm->dest_warehouse_name,
+                    'dest_warehouse_type' => strtoupper((string) $sm->dest_warehouse_type),
+                    'is_sales_to_sales' => strtoupper((string) $sm->source_warehouse_type) === 'SALES'
+                        && strtoupper((string) $sm->dest_warehouse_type) === 'SALES',
+                    'notes' => (string) ($sm->notes ?? ''),
+                    'total_qty' => (int) collect($items)->sum('quantity'),
+                    'items' => $items,
+                ];
+            }
+        }
+
         return view('approvals.index', [
             'headerTitle' => 'Pusat Persetujuan Terpadu',
             'badge' => 'Otorisasi & Kontrol',
             'approvals' => $approvals,
             'kpi' => $kpi,
+            'allowedTypes' => $allowedTypes,
             'currentTab' => $tab,
             'currentType' => $type,
             'search' => $search,
             'srqDetailsMap' => $srqDetailsMap,
+            'smDetailsMap' => $smDetailsMap,
             'sourceWarehouses' => $sourceWarehouses,
             'stockBalancesMap' => $stockBalancesMap,
         ]);
@@ -279,6 +401,15 @@ class ApprovalController extends Controller
             return;
         }
 
+        // 1. Batasi jenis approval sesuai permission granular milik user
+        $allowedTypes = $this->allowedApprovalTypes($user);
+        if (empty($allowedTypes)) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+        $query->whereIn('approvals.approval_type', $allowedTypes);
+
+        // 2. Batasi wilayah (Area / Cluster / TAP / Warehouse)
         $scope = TerritoryScope::for($user);
         if ($scope['is_full_access']) {
             return;
@@ -344,15 +475,10 @@ class ApprovalController extends Controller
 
         $user = Auth::user();
 
-        // Validasi hak akses permission
-        if ($approval->approval_type === 'SALES_ORDER') {
-            if (!$user->can('so.approve') && !$user->can('approvals.manage')) {
-                return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki wewenang untuk menyetujui Sales Order!');
-            }
-        } elseif ($approval->approval_type === 'STOCK_MOVEMENT') {
-            if (!$user->can('stock_movement.approve') && !$user->can('approvals.manage')) {
-                return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki wewenang untuk menyetujui Penerimaan Mutasi Stok (GR)!');
-            }
+        // Validasi hak akses permission per jenis approval
+        $allowedTypes = $this->allowedApprovalTypes($user);
+        if (!in_array($approval->approval_type, $allowedTypes, true)) {
+            return redirect()->back()->with('error', "Akses ditolak: Anda tidak memiliki izin untuk memproses persetujuan jenis [{$approval->approval_type}]!");
         }
 
         $action = $request->action;
