@@ -160,17 +160,63 @@
                             @endforeach
                         </div>
 
-                        <!-- Dropdown Spesifik Gudang & Toggle Sembunyikan Stok 0 -->
-                        <div class="flex items-center gap-3">
-                            <select x-model="selectedSpecificWh" 
-                                    class="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/20">
-                                <option value="ALL">-- Semua Gudang Spesifik --</option>
-                                @foreach($warehouses as $wh)
-                                    <option value="{{ $wh->id }}">
-                                        [{{ $wh->type }}] {{ $wh->name }}
-                                    </option>
-                                @endforeach
-                            </select>
+                        <!-- Dropdown Spesifik Gudang (Searchable) & Toggle Sembunyikan Stok 0 -->
+                        <div class="flex flex-wrap items-center gap-3">
+                            <div class="relative w-64 sm:w-72" @click.outside="whDropdownOpen = false">
+                                <div class="relative flex items-center">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                    <input type="text"
+                                           x-model="whSearchText"
+                                           @focus="whDropdownOpen = true"
+                                           @click="whDropdownOpen = true"
+                                           @input="whDropdownOpen = true; if (!whSearchText.trim()) { selectedSpecificWh = 'ALL'; }"
+                                           placeholder="-- Semua Gudang Spesifik --"
+                                           autocomplete="off"
+                                           class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-400 rounded-xl pl-8 pr-8 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-slate-900">
+                                    <button type="button"
+                                            x-show="selectedSpecificWh !== 'ALL' || whSearchText"
+                                            x-cloak
+                                            @click="clearSpecificWarehouse()"
+                                            class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                            title="Reset pilihan gudang">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                    <button type="button"
+                                            x-show="selectedSpecificWh === 'ALL' && !whSearchText"
+                                            @click="whDropdownOpen = !whDropdownOpen"
+                                            class="absolute right-2.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+
+                                <div x-show="whDropdownOpen"
+                                     x-cloak
+                                     class="absolute left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                    <button type="button"
+                                            @click="selectSpecificWarehouse(null)"
+                                            :class="selectedSpecificWh === 'ALL' ? 'bg-rose-50 text-rose-700' : 'hover:bg-slate-50 text-slate-700'"
+                                            class="w-full text-left px-3 py-2 text-xs font-bold transition-colors cursor-pointer">
+                                        -- Semua Gudang Spesifik --
+                                    </button>
+                                    <template x-for="wh in filteredWarehouseOptions" :key="'inv-wh-' + wh.id">
+                                        <button type="button"
+                                                @click="selectSpecificWarehouse(wh)"
+                                                :class="String(selectedSpecificWh) === String(wh.id) ? 'bg-rose-50' : 'hover:bg-slate-50'"
+                                                class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                            <div class="min-w-0">
+                                                <div class="text-xs font-bold text-slate-900 truncate" x-text="wh.name"></div>
+                                                <div class="text-[10px] text-slate-400 truncate" x-text="wh.tap_name || ''"></div>
+                                            </div>
+                                            <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-600" x-text="wh.type"></span>
+                                        </button>
+                                    </template>
+                                    <template x-if="filteredWarehouseOptions.length === 0">
+                                        <div class="px-3 py-4 text-center text-xs text-slate-400 italic">
+                                            Gudang tidak ditemukan.
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
 
                             <label class="flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer select-none shrink-0">
                                 <input type="checkbox" x-model="hideZeroStock" class="rounded text-rose-600 focus:ring-rose-500 w-3.5 h-3.5">
@@ -188,7 +234,14 @@
                             <span class="text-xs font-extrabold text-slate-800">Daftar Saldo Stok per Gudang</span>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 text-slate-700" x-text="filteredBalances.length + ' baris'"></span>
                         </div>
-                        <x-search-input model="searchQuery" placeholder="Cari barang, SKU, TAP, atau nama gudang..." width="w-full sm:w-80" />
+                        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                            <a :href="exportBalancesUrl"
+                               class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1.5 shadow-2xs transition-all shrink-0 cursor-pointer">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                <span>Export Excel</span>
+                            </a>
+                            <x-search-input model="searchQuery" placeholder="Cari barang, SKU, TAP, atau nama gudang..." width="w-full sm:w-80" />
+                        </div>
                     </div>
                     <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
@@ -491,11 +544,14 @@
                 allBalances: @json($stockBalances),
                 allMutations: @json($mutations),
                 allIccids: @json($iccids),
+                allWarehouses: @json($warehouses),
                 categoryMap: @json($productCategories->keyBy('id')),
 
                 // Filters for Tab 1 (Balances)
                 selectedWhType: 'ALL',       // 'ALL', 'MAIN', 'INVENTORY', 'SALES'
                 selectedSpecificWh: 'ALL',   // 'ALL' or warehouse_id
+                whSearchText: '',
+                whDropdownOpen: false,
                 selectedProductType: 'ALL',  // 'ALL', 'SA', 'VOUCHER', 'MODEM', 'RAW_BULK'
                 searchQuery: '',
                 hideZeroStock: true,
@@ -556,9 +612,53 @@
                     });
                 },
 
+                get filteredWarehouseOptions() {
+                    const list = Array.isArray(this.allWarehouses) ? this.allWarehouses : Object.values(this.allWarehouses || {});
+                    const q = String(this.whSearchText || '').trim().toLowerCase();
+                    return list.filter(w => {
+                        if (this.selectedWhType !== 'ALL' && w.type !== this.selectedWhType) {
+                            return false;
+                        }
+                        if (!q) return true;
+                        return String(w.name || '').toLowerCase().includes(q)
+                            || String(w.type || '').toLowerCase().includes(q)
+                            || String(w.tap_name || '').toLowerCase().includes(q);
+                    }).slice(0, 80);
+                },
+
+                selectSpecificWarehouse(wh) {
+                    if (!wh) {
+                        this.selectedSpecificWh = 'ALL';
+                        this.whSearchText = '';
+                    } else {
+                        this.selectedSpecificWh = String(wh.id);
+                        this.whSearchText = '[' + wh.type + '] ' + wh.name;
+                    }
+                    this.whDropdownOpen = false;
+                },
+
+                clearSpecificWarehouse() {
+                    this.selectedSpecificWh = 'ALL';
+                    this.whSearchText = '';
+                    this.whDropdownOpen = true;
+                },
+
+                get exportBalancesUrl() {
+                    const params = new URLSearchParams({
+                        wh_type: this.selectedWhType || 'ALL',
+                        warehouse_id: this.selectedSpecificWh || 'ALL',
+                        product_type: this.selectedProductType || 'ALL',
+                        hide_zero: this.hideZeroStock ? '1' : '0',
+                        q: (this.searchQuery || '').trim(),
+                    });
+                    return '{{ route("inventory.export-balances") }}?' + params.toString();
+                },
+
                 resetFilters() {
                     this.selectedWhType = 'ALL';
                     this.selectedSpecificWh = 'ALL';
+                    this.whSearchText = '';
+                    this.whDropdownOpen = false;
                     this.selectedProductType = 'ALL';
                     this.searchQuery = '';
                     this.hideZeroStock = false;

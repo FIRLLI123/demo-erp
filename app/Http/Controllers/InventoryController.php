@@ -104,6 +104,223 @@ class InventoryController extends Controller
         ));
     }
 
+    /**
+     * Export Excel (.xlsx) Saldo Stok per Gudang sesuai filter aktif di halaman /inventory
+     */
+    public function exportBalances(Request $request)
+    {
+        $whType = strtoupper(trim((string) $request->input('wh_type', 'ALL')));
+        $warehouseId = trim((string) $request->input('warehouse_id', 'ALL'));
+        $productType = trim((string) $request->input('product_type', 'ALL'));
+        $hideZero = (string) $request->input('hide_zero', '1') === '1';
+        $search = trim((string) $request->input('q', ''));
+
+        $query = TerritoryScope::applyWarehouseScope(DB::table('stock_balances'), 'stock_balances.warehouse_id')
+            ->join('warehouses', 'stock_balances.warehouse_id', '=', 'warehouses.id')
+            ->join('taps', 'warehouses.tap_id', '=', 'taps.id')
+            ->join('products', 'stock_balances.product_id', '=', 'products.id')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->select(
+                'stock_balances.quantity',
+                'warehouses.name as warehouse_name',
+                'warehouses.code as warehouse_code',
+                'warehouses.type as warehouse_type',
+                'taps.name as tap_name',
+                'products.name as product_name',
+                'products.sku',
+                'products.type as product_type',
+                'products.category_id',
+                'product_categories.name as category_name',
+                'product_categories.code as category_code',
+                'products.cost_price'
+            );
+
+        if ($whType !== '' && $whType !== 'ALL') {
+            $query->where('warehouses.type', $whType);
+        }
+
+        if ($warehouseId !== '' && $warehouseId !== 'ALL' && is_numeric($warehouseId)) {
+            $query->where('stock_balances.warehouse_id', (int) $warehouseId);
+        }
+
+        if ($hideZero) {
+            $query->where('stock_balances.quantity', '>', 0);
+        }
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function ($q) use ($like) {
+                $q->where('warehouses.name', 'like', $like)
+                    ->orWhere('warehouses.code', 'like', $like)
+                    ->orWhere('products.name', 'like', $like)
+                    ->orWhere('products.sku', 'like', $like)
+                    ->orWhere('taps.name', 'like', $like);
+            });
+        }
+
+        $rows = $query
+            ->orderBy('warehouses.type')
+            ->orderBy('warehouses.name')
+            ->orderBy('products.name')
+            ->get();
+
+        // Filter kategori produk (sama persis dengan logic frontend termasuk fallback produk lama)
+        if ($productType !== '' && $productType !== 'ALL') {
+            if (str_starts_with($productType, 'CAT_')) {
+                $catId = (int) str_replace('CAT_', '', $productType);
+                $catMeta = DB::table('product_categories')->where('id', $catId)->first();
+                $rows = $rows->filter(function ($item) use ($catId, $catMeta) {
+                    if ($item->category_id !== null && $item->category_id !== '') {
+                        return (int) $item->category_id === $catId;
+                    }
+                    if (!$catMeta) return false;
+                    $pType = strtoupper(trim((string) ($item->product_type ?? '')));
+                    $cCode = strtoupper(trim((string) ($catMeta->code ?? '')));
+                    $cName = strtoupper(trim((string) ($catMeta->name ?? '')));
+                    return ($cCode !== '' && $pType === $cCode)
+                        || ($cCode !== '' && $pType !== '' && str_ends_with($cCode, '-' . $pType))
+                        || ($cName !== '' && $pType !== '' && str_contains($cName, $pType));
+                })->values();
+            } else {
+                $rows = $rows->filter(fn ($item) => (string) $item->product_type === $productType)->values();
+            }
+        }
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Saldo Stok Gudang');
+
+        // Judul & Info Filter
+        $sheet->setCellValue('A1', 'LAPORAN SALDO STOK PER GUDANG — PT WAHANA PUTRA YUDHA');
+        $sheet->mergeCells('A1:K1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setRGB('0F172A');
+
+        $filterNotes = [];
+        if ($whType !== 'ALL') $filterNotes[] = "Tipe: {$whType}";
+        if ($warehouseId !== 'ALL' && is_numeric($warehouseId)) {
+            $whLabel = DB::table('warehouses')->where('id', (int) $warehouseId)->value('name');
+            if ($whLabel) $filterNotes[] = "Gudang: {$whLabel}";
+        }
+        if ($search !== '') $filterNotes[] = "Cari: \"{$search}\"";
+        $filterSummary = !empty($filterNotes) ? implode(' | ', $filterNotes) : 'Semua Gudang & Produk';
+
+        $sheet->setCellValue('A2', 'Dicetak: ' . now()->format('d/m/Y H:i') . ' WIB   •   Filter: ' . $filterSummary);
+        $sheet->mergeCells('A2:K2');
+        $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setRGB('475569');
+
+        // Header Kolom
+        $headers = [
+            'No',
+            'Area TAP',
+            'Kode Gudang',
+            'Nama Gudang',
+            'Tipe Gudang',
+            'Kategori',
+            'SKU Produk',
+            'Nama Produk',
+            'Stok Fisik (Pcs)',
+            'Harga Modal (Rp)',
+            'Nilai Persediaan (Rp)',
+        ];
+        $sheet->fromArray($headers, null, 'A4');
+
+        $headerStyle = [
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '1E293B'],
+            ],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+            ],
+            'borders' => [
+                'allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']],
+            ],
+        ];
+        $sheet->getStyle('A4:K4')->applyFromArray($headerStyle);
+        $sheet->getRowDimension(4)->setRowHeight(24);
+
+        $rowNum = 5;
+        $totalQty = 0;
+        $totalVal = 0.0;
+
+        foreach ($rows as $idx => $r) {
+            $qty = (int) ($r->quantity ?? 0);
+            $cost = (float) ($r->cost_price ?? 0);
+            $val = $qty * $cost;
+            $totalQty += $qty;
+            $totalVal += $val;
+
+            $sheet->fromArray([
+                $idx + 1,
+                (string) ($r->tap_name ?? '-'),
+                (string) ($r->warehouse_code ?? '-'),
+                (string) ($r->warehouse_name ?? '-'),
+                (string) ($r->warehouse_type ?? '-'),
+                (string) ($r->category_name ?: ($r->product_type ?: '-')),
+                (string) ($r->sku ?? '-'),
+                (string) ($r->product_name ?? '-'),
+                $qty,
+                $cost,
+                $val,
+            ], null, "A{$rowNum}");
+
+            if ($idx % 2 === 1) {
+                $sheet->getStyle("A{$rowNum}:K{$rowNum}")->getFill()
+                    ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                    ->getStartColor()->setRGB('F8FAFC');
+            }
+            $rowNum++;
+        }
+
+        // Baris Total
+        $sheet->setCellValue("A{$rowNum}", 'TOTAL KESELURUHAN (' . count($rows) . ' BARIS)');
+        $sheet->mergeCells("A{$rowNum}:H{$rowNum}");
+        $sheet->setCellValue("I{$rowNum}", $totalQty);
+        $sheet->setCellValue("J{$rowNum}", '');
+        $sheet->setCellValue("K{$rowNum}", $totalVal);
+
+        $sheet->getStyle("A{$rowNum}:K{$rowNum}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '0F172A']],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => 'E2E8F0'],
+            ],
+            'borders' => [
+                'allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => '94A3B8']],
+            ],
+        ]);
+
+        // Border & Format Angka
+        if ($rowNum > 5) {
+            $lastDataRow = $rowNum - 1;
+            $sheet->getStyle("A5:K{$lastDataRow}")->getBorders()->getAllBorders()
+                ->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN)
+                ->getColor()->setRGB('E2E8F0');
+            $sheet->getStyle("A5:A{$lastDataRow}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("E5:E{$lastDataRow}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+        }
+
+        $sheet->getStyle("I5:I{$rowNum}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("J5:K{$rowNum}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("I5:K{$rowNum}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
+
+        foreach (range('A', 'K') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+        $sheet->freezePane('A5');
+
+        $filename = 'Saldo_Stok_Gudang_' . now()->format('Ymd_Hi') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
     public function repack()
     {
         return redirect()->route('inventory.repack');
