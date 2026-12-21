@@ -182,18 +182,62 @@
 
         <!-- Filter Bar -->
         <div class="mb-4 bg-slate-200/75 rounded-2xl border border-slate-300 p-3.5 shadow-xs">
-            <form method="GET" action="{{ route('master.pjp') }}" class="flex flex-wrap items-end gap-3">
+            <form x-ref="pjpFilterForm" method="GET" action="{{ route('master.pjp') }}" class="flex flex-wrap items-end gap-3">
                 @if(request()->filled('search'))
                     <input type="hidden" name="search" value="{{ request('search') }}">
                 @endif
-                <div class="min-w-[180px] flex-1 sm:flex-initial">
+                <input type="hidden" name="sales_id" :value="filterSalesId">
+
+                <div class="min-w-[230px] flex-1 sm:flex-initial relative" @click.away="filterSalesOpen = false">
                     <label class="block text-[11px] font-bold text-slate-700 mb-1">Filter Sales</label>
-                    <select name="sales_id" onchange="this.form.submit()" class="w-full text-xs font-bold bg-white border border-slate-300 rounded-xl px-3 py-2 focus:outline-none">
-                        <option value="ALL">Semua Sales</option>
-                        @foreach($salesList as $s)
-                            <option value="{{ $s->id }}" {{ request('sales_id') == $s->id ? 'selected' : '' }}>[{{ $s->code }}] {{ $s->name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="relative flex items-center">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                        <input type="text"
+                               x-model="filterSalesSearch"
+                               @focus="filterSalesOpen = true"
+                               @click="filterSalesOpen = true"
+                               @input="filterSalesOpen = true"
+                               @keydown.escape="filterSalesOpen = false"
+                               placeholder="-- Semua Sales --"
+                               autocomplete="off"
+                               class="w-full text-xs font-bold bg-white border border-slate-400 rounded-xl pl-8 pr-8 py-2 text-slate-800 focus:outline-none focus:border-slate-900">
+                        <button type="button"
+                                x-show="filterSalesId !== 'ALL' || filterSalesSearch"
+                                x-cloak
+                                @click.stop="clearFilterSales()"
+                                class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                title="Reset filter sales">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button type="button"
+                                x-show="filterSalesId === 'ALL' && !filterSalesSearch"
+                                @click.stop="filterSalesOpen = !filterSalesOpen"
+                                class="absolute right-2.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                    <div x-show="filterSalesOpen"
+                         x-cloak
+                         class="absolute left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                        <button type="button"
+                                @click="selectFilterSales(null)"
+                                :class="filterSalesId === 'ALL' ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-slate-50 text-slate-700'"
+                                class="w-full text-left px-3 py-2 text-xs font-bold transition cursor-pointer">
+                            -- Semua Sales --
+                        </button>
+                        <template x-for="s in filteredFilterSales" :key="'fsales-' + s.id">
+                            <button type="button"
+                                    @click="selectFilterSales(s)"
+                                    :class="String(filterSalesId) === String(s.id) ? 'bg-emerald-50' : 'hover:bg-slate-50'"
+                                    class="w-full text-left px-3 py-2 transition cursor-pointer">
+                                <span class="font-mono text-[10px] font-bold text-slate-500 block" x-text="s.code"></span>
+                                <span class="text-xs font-bold text-slate-800 block truncate" x-text="s.name"></span>
+                            </button>
+                        </template>
+                        <template x-if="filteredFilterSales.length === 0">
+                            <div class="px-3 py-3 text-center text-xs text-slate-400 italic">Sales tidak ditemukan.</div>
+                        </template>
+                    </div>
                 </div>
 
                 <div class="min-w-[150px] flex-1 sm:flex-initial">
@@ -603,6 +647,15 @@
                 allSales: @json($salesList->map(fn($s) => ['id' => $s->id, 'code' => $s->code, 'name' => $s->name])->values()),
                 allCustomers: @json($customersList->map(fn($c) => ['id' => $c->id, 'code' => $c->code, 'name' => $c->name])->values()),
 
+                // Searchable Combobox: Filter Sales di Filter Bar
+                filterSalesId: @json((string) request('sales_id', 'ALL')),
+                filterSalesSearch: @json(
+                    ($selSales = $salesList->firstWhere('id', (int) request('sales_id')))
+                        ? '[' . $selSales->code . '] ' . $selSales->name
+                        : ''
+                ),
+                filterSalesOpen: false,
+
                 // Searchable Combobox: Tambah Jadwal
                 createSalesId: '',
                 createSalesSearch: '',
@@ -618,6 +671,35 @@
                 editCustomerSearch: '',
                 editCustomerOpen: false,
                 editError: '',
+
+                get filteredFilterSales() {
+                    const q = String(this.filterSalesSearch || '').trim().toLowerCase();
+                    if (!q) return this.allSales.slice(0, 80);
+                    return this.allSales.filter(s => (`[${s.code || ''}] ${s.name || ''}`).toLowerCase().includes(q)).slice(0, 80);
+                },
+
+                selectFilterSales(s) {
+                    if (!s) {
+                        this.filterSalesId = 'ALL';
+                        this.filterSalesSearch = '';
+                    } else {
+                        this.filterSalesId = String(s.id);
+                        this.filterSalesSearch = `[${s.code}] ${s.name}`;
+                    }
+                    this.filterSalesOpen = false;
+                    this.$nextTick(() => {
+                        if (this.$refs.pjpFilterForm) this.$refs.pjpFilterForm.submit();
+                    });
+                },
+
+                clearFilterSales() {
+                    this.filterSalesId = 'ALL';
+                    this.filterSalesSearch = '';
+                    this.filterSalesOpen = false;
+                    this.$nextTick(() => {
+                        if (this.$refs.pjpFilterForm) this.$refs.pjpFilterForm.submit();
+                    });
+                },
 
                 get filteredCreateSales() {
                     const q = String(this.createSalesSearch || '').trim().toLowerCase();
