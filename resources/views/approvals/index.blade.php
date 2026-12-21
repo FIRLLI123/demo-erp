@@ -72,311 +72,302 @@
             $activeMeta = $typeMetaMap[$currentType] ?? null;
         @endphp
 
-        <!-- Category Tab Cards -->
+        <!-- Category Tab Cards (100% Client-Side, 0 Reload + Badge Notif Merah) -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-{{ min(6, count($allowedTypes) + (count($allowedTypes) > 1 ? 1 : 0)) }} gap-3">
             @foreach($allowedTypes as $aType)
                 @php
                     $meta = $typeMetaMap[$aType] ?? null;
                     if (!$meta) continue;
-                    $isActiveType = $currentType === $aType;
                 @endphp
-                <a href="{{ route('approvals.index', ['tab' => $currentTab, 'type' => $aType, 'q' => $search]) }}"
-                   class="px-4 py-3 rounded-xl border shadow-xs flex items-center justify-between gap-2 transition-all cursor-pointer {{ $isActiveType ? $meta['activeCard'] : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70' }}">
+                <button type="button"
+                        @click="setType('{{ $aType }}')"
+                        :class="currentType === '{{ $aType }}' ? '{{ $meta['activeCard'] }}' : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70'"
+                        class="relative text-left px-4 py-3 rounded-xl border shadow-xs flex items-center justify-between gap-2 transition-all cursor-pointer">
+                    <span x-show="countPendingByType('{{ $aType }}') > 0"
+                          x-cloak
+                          class="absolute -top-2 -right-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-sm ring-2 ring-white"
+                          x-text="countPendingByType('{{ $aType }}')"></span>
                     <div class="min-w-0">
-                        <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $isActiveType ? $meta['countColor'] : 'text-slate-500' }} truncate">{{ $meta['title'] }}</p>
+                        <p class="text-[11px] font-extrabold uppercase tracking-wider truncate"
+                           :class="currentType === '{{ $aType }}' ? '{{ $meta['countColor'] }}' : 'text-slate-500'">{{ $meta['title'] }}</p>
                         <h3 class="text-xl font-extrabold mt-0.5 {{ $meta['countColor'] }}">
-                            {{ $meta['count'] }} <span class="text-[11px] font-normal text-slate-400">{{ $meta['unit'] }}</span>
+                            <span x-text="countPendingByType('{{ $aType }}')"></span>
+                            <span class="text-[11px] font-normal text-slate-400">{{ $meta['unit'] }}</span>
                         </h3>
                     </div>
                     <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border {{ $meta['iconBox'] }}">
                         <i data-lucide="{{ $meta['icon'] }}" class="w-4 h-4"></i>
                     </div>
-                </a>
+                </button>
             @endforeach
 
             @if(count($allowedTypes) > 1)
-                <a href="{{ route('approvals.index', ['tab' => $currentTab, 'type' => 'ALL', 'q' => $search]) }}"
-                   class="px-4 py-3 rounded-xl border shadow-xs flex items-center justify-between gap-2 transition-all cursor-pointer {{ $currentType === 'ALL' ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-50/70' : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70' }}">
+                <button type="button"
+                        @click="setType('ALL')"
+                        :class="currentType === 'ALL' ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-50/70' : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70'"
+                        class="relative text-left px-4 py-3 rounded-xl border shadow-xs flex items-center justify-between gap-2 transition-all cursor-pointer">
+                    <span x-show="totalPendingCount > 0"
+                          x-cloak
+                          class="absolute -top-2 -right-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-sm ring-2 ring-white"
+                          x-text="totalPendingCount"></span>
                     <div class="min-w-0">
-                        <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $currentType === 'ALL' ? 'text-amber-800' : 'text-slate-500' }}">Semua</p>
-                        <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">{{ $kpi['pending_count'] }} <span class="text-[11px] font-normal text-slate-400">total</span></h3>
+                        <p class="text-[11px] font-extrabold uppercase tracking-wider"
+                           :class="currentType === 'ALL' ? 'text-amber-800' : 'text-slate-500'">Semua</p>
+                        <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">
+                            <span x-text="totalPendingCount"></span>
+                            <span class="text-[11px] font-normal text-slate-400">total</span>
+                        </h3>
                     </div>
                     <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
                         <i data-lucide="layers" class="w-4 h-4"></i>
                     </div>
-                </a>
+                </button>
             @endif
         </div>
 
         <!-- Main Content Box -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
 
-            <!-- Penanda Kategori Aktif (Ringkas) -->
-            @if($activeMeta)
-                <div class="px-4 py-2 border-b flex items-center justify-between gap-2 text-xs font-extrabold {{ $activeMeta['bannerBg'] }}">
-                    <div class="flex items-center gap-2">
-                        <i data-lucide="{{ $activeMeta['icon'] }}" class="w-4 h-4 shrink-0"></i>
-                        <span>{{ $activeMeta['short'] }}</span>
-                    </div>
-                    <span class="text-[11px] font-mono opacity-80">{{ count($approvals) }} dokumen</span>
+            <!-- Penanda Kategori Aktif (Reaktif Client-Side) -->
+            <div class="px-4 py-2 border-b flex items-center justify-between gap-2 text-xs font-extrabold"
+                 :class="activeBannerClass">
+                <div class="flex items-center gap-2">
+                    <span x-text="activeCategoryTitle"></span>
                 </div>
-            @elseif($currentType === 'ALL')
-                <div class="px-4 py-2 border-b bg-amber-50 border-amber-200 text-amber-900 flex items-center justify-between gap-2 text-xs font-extrabold">
-                    <div class="flex items-center gap-2">
-                        <i data-lucide="layers" class="w-4 h-4 shrink-0 text-amber-600"></i>
-                        <span>SEMUA JENIS</span>
-                    </div>
-                    <span class="text-[11px] font-mono opacity-80">{{ count($approvals) }} dokumen</span>
-                </div>
-            @endif
+                <span class="text-[11px] font-mono opacity-80" x-text="filteredApprovals.length + ' dokumen'"></span>
+            </div>
             
-            <!-- Filter Toolbar -->
+            <!-- Filter Toolbar (100% Client-Side) -->
             <div class="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                 
                 <!-- Tabs Status -->
                 <div class="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl">
-                    <a href="{{ route('approvals.index', ['tab' => 'pending', 'type' => $currentType, 'q' => $search]) }}"
-                       class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all {{ $currentTab === 'pending' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
-                        Menunggu Tindakan
-                        @if($kpi['pending_count'] > 0)
-                            <span class="ml-1.5 px-1.5 py-0.2 bg-amber-500 text-white text-[10px] rounded-full font-bold">
-                                {{ $kpi['pending_count'] }}
-                            </span>
-                        @endif
-                    </a>
-                    <a href="{{ route('approvals.index', ['tab' => 'history', 'type' => $currentType, 'q' => $search]) }}"
-                       class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all {{ $currentTab === 'history' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
-                        Riwayat Selesai
-                        <span class="ml-1 text-[10px] text-slate-400 font-mono">({{ $kpi['approved_count'] + $kpi['rejected_count'] }})</span>
-                    </a>
-                    <a href="{{ route('approvals.index', ['tab' => 'all', 'type' => $currentType, 'q' => $search]) }}"
-                       class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all {{ $currentTab === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                    <button type="button"
+                            @click="setTab('pending')"
+                            :class="currentTab === 'pending' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer">
+                        <span>Menunggu Tindakan</span>
+                        <span x-show="currentTypePendingCount > 0"
+                              x-cloak
+                              class="ml-1.5 px-1.5 py-0.2 bg-amber-500 text-white text-[10px] rounded-full font-bold"
+                              x-text="currentTypePendingCount"></span>
+                    </button>
+                    <button type="button"
+                            @click="setTab('history')"
+                            :class="currentTab === 'history' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer">
+                        <span>Riwayat Selesai</span>
+                        <span class="ml-1 text-[10px] text-slate-400 font-mono" x-text="'(' + currentTypeHistoryCount + ')'"></span>
+                    </button>
+                    <button type="button"
+                            @click="setTab('all')"
+                            :class="currentTab === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer">
                         Semua
-                    </a>
+                    </button>
                 </div>
 
-                <!-- Type Filter & Search -->
-                <form action="{{ route('approvals.index') }}" method="GET" class="flex flex-wrap items-center gap-2">
-                    <input type="hidden" name="tab" value="{{ $currentTab }}">
-                    
-                    <!-- Filter Type (hanya menampilkan jenis sesuai permission user) -->
-                    @if(count($allowedTypes) > 1)
-                        <select name="type" onchange="this.form.submit()" class="text-xs bg-white border border-slate-400 rounded-xl px-3 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-1 focus:ring-slate-500">
-                            @foreach($allowedTypes as $aType)
-                                @if(isset($typeMetaMap[$aType]))
-                                    <option value="{{ $aType }}" {{ $currentType === $aType ? 'selected' : '' }}>{{ $typeMetaMap[$aType]['title'] }}</option>
-                                @endif
-                            @endforeach
-                            <option value="ALL" {{ $currentType === 'ALL' ? 'selected' : '' }}>Semua Jenis (Gabungan)</option>
-                        </select>
-                    @else
-                        <input type="hidden" name="type" value="{{ $currentType }}">
-                    @endif
-
-                    <!-- Search Input (Pojok Kanan Atas) -->
+                <!-- Search Input (Live Client-Side) -->
+                <div class="flex flex-wrap items-center gap-2">
                     <div class="vd-search-wrap relative inline-flex items-center w-full sm:w-72">
                         <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
                             <i data-lucide="search" class="w-4 h-4"></i>
                         </div>
-                        <input type="text" name="q" value="{{ $search }}" placeholder="Cari dokumen, toko, pengaju..."
-                               class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none transition-all">
+                        <input type="text" x-model="searchQuery" placeholder="Cari dokumen, toko, pengaju..."
+                               class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-8 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none transition-all">
+                        <button type="button" x-show="searchQuery" x-cloak @click="searchQuery = ''"
+                                class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
                     </div>
-
-                    @if(!empty($search) || $currentType !== 'ALL')
-                        <a href="{{ route('approvals.index', ['tab' => $currentTab]) }}" class="text-xs text-rose-700 bg-white border border-rose-300 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl font-bold">Reset</a>
-                    @endif
-                </form>
+                </div>
             </div>
 
-            <!-- Table Listing -->
+            <!-- Table Listing (100% Client-Side + Pagination) -->
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[10px]">
                             <th class="py-3 px-4">Dokumen</th>
                             <th class="py-3 px-4">Jenis Pengajuan</th>
-                            <th class="py-3 px-4">Pihak Terkait & Pemohon</th>
-                            <th class="py-3 px-4 text-right">Nilai Nominal</th>
-                            <th class="py-3 px-4">Alasan & Keterangan</th>
+                            <th class="py-3 px-4">Pihak Terkait &amp; Pemohon</th>
+                            <th class="py-3 px-4 text-right">Nilai / Qty</th>
+                            <th class="py-3 px-4">Alasan &amp; Keterangan</th>
                             <th class="py-3 px-4 text-center">Status</th>
                             <th class="py-3 px-4 text-right">Aksi Tindakan</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @forelse($approvals as $item)
-                            @php
-                                $rowAccent = match($item->approval_type) {
-                                    'STOCK_REQUEST' => 'border-l-4 border-l-sky-500',
-                                    'STOCK_MOVEMENT' => 'border-l-4 border-l-cyan-500',
-                                    'SALES_ORDER' => 'border-l-4 border-l-blue-500',
-                                    'CREDIT_LIMIT' => 'border-l-4 border-l-purple-500',
-                                    'PURCHASE_ORDER' => 'border-l-4 border-l-emerald-500',
-                                    default => 'border-l-4 border-l-slate-300',
-                                };
-                            @endphp
-                            <tr class="hover:bg-slate-50/80 transition-colors {{ $rowAccent }}">
-                                
+                        <template x-for="item in paginatedApprovals" :key="'app-row-' + item.id">
+                            <tr class="hover:bg-slate-50/80 transition-colors border-l-4" :class="rowAccentClass(item.approval_type)">
                                 <!-- Nomor Dokumen & Tanggal -->
-                                <td class="py-3.5 px-4">
-                                    <span class="font-mono font-bold text-slate-900 block">{{ $item->doc_number }}</span>
-                                    <span class="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
-                                        <i data-lucide="calendar" class="w-3 h-3"></i>
-                                        {{ \Carbon\Carbon::parse($item->created_at)->format('d M Y, H:i') }}
-                                    </span>
+                                <td class="py-3.5 px-4 whitespace-nowrap">
+                                    <span class="font-mono font-bold text-slate-900 block" x-text="item.doc_number"></span>
+                                    <span class="text-[10px] text-slate-400 block mt-0.5" x-text="item.created_at_label"></span>
                                 </td>
 
                                 <!-- Jenis Pengajuan -->
-                                <td class="py-3.5 px-4">
-                                    @if($item->approval_type === 'SALES_ORDER')
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                                            <i data-lucide="shopping-bag" class="w-3 h-3"></i> Sales Order
-                                        </span>
-                                    @elseif($item->approval_type === 'STOCK_REQUEST')
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
-                                            <i data-lucide="package-plus" class="w-3 h-3 text-sky-600"></i> Request Stok (SRQ)
-                                        </span>
-                                    @elseif($item->approval_type === 'STOCK_MOVEMENT')
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200">
-                                            <i data-lucide="arrow-left-right" class="w-3 h-3 text-cyan-600"></i> Mutasi Masuk (SM)
-                                        </span>
-                                    @elseif($item->approval_type === 'CREDIT_LIMIT')
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-                                            <i data-lucide="credit-card" class="w-3 h-3"></i> Limit Kredit Toko
-                                        </span>
-                                    @elseif($item->approval_type === 'PURCHASE_ORDER')
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                            <i data-lucide="file-text" class="w-3 h-3"></i> PO Principal
-                                        </span>
-                                    @else
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
-                                            {{ $item->approval_type }}
-                                        </span>
-                                    @endif
+                                <td class="py-3.5 px-4 whitespace-nowrap">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border"
+                                          :class="typeBadgeClass(item.approval_type)"
+                                          x-text="typeBadgeLabel(item.approval_type)"></span>
                                 </td>
 
                                 <!-- Pihak Terkait & Pemohon -->
                                 <td class="py-3.5 px-4">
-                                    <span class="font-semibold text-slate-900 block">{{ $item->party_name }}</span>
-                                    <span class="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
-                                        <i data-lucide="user" class="w-3 h-3 text-slate-400"></i>
-                                        Diajukan oleh: <strong class="font-medium text-slate-600">{{ $item->requestor_name }}</strong>
+                                    <span class="font-semibold text-slate-900 block" x-text="item.party_name"></span>
+                                    <span class="text-[10px] text-slate-500 block mt-0.5">
+                                        Diajukan: <strong class="font-medium text-slate-600" x-text="item.requestor_name"></strong>
                                     </span>
                                 </td>
 
                                 <!-- Nilai Nominal / Qty -->
-                                <td class="py-3.5 px-4 text-right">
-                                    @if($item->approval_type === 'STOCK_REQUEST')
-                                        <span class="font-bold text-sky-800 block font-mono">
-                                            {{ number_format($item->requested_amount, 0, ',', '.') }} pcs
-                                        </span>
-                                        <span class="text-[10px] text-sky-600 font-medium">Total Qty Diminta</span>
-                                    @else
-                                        <span class="font-bold text-slate-900 block font-mono">
-                                            Rp {{ number_format($item->requested_amount, 0, ',', '.') }}
-                                        </span>
-                                        @if($item->approval_type === 'CREDIT_LIMIT')
-                                            <span class="text-[10px] text-purple-600 font-medium">Pengajuan Plafon Baru</span>
-                                        @elseif($item->approval_type === 'SALES_ORDER')
-                                            <span class="text-[10px] text-blue-600 font-medium">Nilai Transaksi</span>
-                                        @elseif($item->approval_type === 'STOCK_MOVEMENT')
-                                            <span class="text-[10px] text-cyan-600 font-medium">Estimasi Nilai Mutasi</span>
-                                        @endif
-                                    @endif
+                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                    <template x-if="item.approval_type === 'STOCK_REQUEST'">
+                                        <div>
+                                            <span class="font-bold text-sky-800 block font-mono" x-text="formatNumber(item.requested_amount) + ' pcs'"></span>
+                                            <span class="text-[10px] text-sky-600 font-medium">Total Qty</span>
+                                        </div>
+                                    </template>
+                                    <template x-if="item.approval_type !== 'STOCK_REQUEST'">
+                                        <div>
+                                            <span class="font-bold text-slate-900 block font-mono" x-text="'Rp ' + formatNumber(item.requested_amount)"></span>
+                                        </div>
+                                    </template>
                                 </td>
 
                                 <!-- Alasan & Keterangan -->
                                 <td class="py-3.5 px-4 max-w-xs">
-                                    <p class="text-slate-600 text-[11px] leading-relaxed line-clamp-2" title="{{ $item->description }}">
-                                        {{ $item->description ?: '-' }}
-                                    </p>
-                                    @if($item->approver_notes && $item->status !== 'PENDING')
+                                    <p class="text-slate-600 text-[11px] leading-relaxed line-clamp-2" :title="item.description" x-text="item.description || '-'"></p>
+                                    <template x-if="item.approver_notes && item.status !== 'PENDING'">
                                         <div class="mt-1.5 p-1.5 bg-slate-50 border border-slate-200 rounded text-[10px] text-slate-700">
-                                            <span class="font-semibold text-slate-900">Catatan Otorisator:</span> {{ $item->approver_notes }}
+                                            <span class="font-semibold text-slate-900">Catatan:</span>
+                                            <span x-text="item.approver_notes"></span>
                                         </div>
-                                    @endif
+                                    </template>
                                 </td>
 
                                 <!-- Status Badge -->
-                                <td class="py-3.5 px-4 text-center">
-                                    @if($item->status === 'PENDING')
+                                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                                    <template x-if="item.status === 'PENDING'">
                                         <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                             <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                            Menunggu Otorisasi
+                                            Menunggu
                                         </span>
-                                    @elseif($item->status === 'APPROVED')
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                            <i data-lucide="check" class="w-3 h-3"></i>
-                                            Disetujui
-                                        </span>
-                                        <span class="block text-[9px] text-slate-400 mt-0.5">
-                                            {{ \Carbon\Carbon::parse($item->action_date)->format('d/m/y H:i') }}
-                                        </span>
-                                    @elseif($item->status === 'REJECTED')
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                            <i data-lucide="x" class="w-3 h-3"></i>
-                                            Ditolak
-                                        </span>
-                                        <span class="block text-[9px] text-slate-400 mt-0.5">
-                                            {{ \Carbon\Carbon::parse($item->action_date)->format('d/m/y H:i') }}
-                                        </span>
-                                    @endif
+                                    </template>
+                                    <template x-if="item.status === 'APPROVED'">
+                                        <div>
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                Disetujui
+                                            </span>
+                                            <span class="block text-[9px] text-slate-400 mt-0.5" x-text="item.action_date_label"></span>
+                                        </div>
+                                    </template>
+                                    <template x-if="item.status === 'REJECTED'">
+                                        <div>
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                                Ditolak
+                                            </span>
+                                            <span class="block text-[9px] text-slate-400 mt-0.5" x-text="item.action_date_label"></span>
+                                        </div>
+                                    </template>
                                 </td>
 
                                 <!-- Aksi Tindakan -->
-                                <td class="py-3.5 px-4 text-right">
-                                    @if($item->status === 'PENDING')
-                                        @if($item->approval_type === 'STOCK_REQUEST')
-                                            <div class="flex items-center justify-end gap-1.5">
-                                                <button type="button"
-                                                        @click="openSrqSendModal({{ (int) $item->reference_id }})"
-                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 transition shadow-xs flex items-center gap-1 cursor-pointer">
-                                                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                                                    <span>Proses &amp; Kirim</span>
-                                                </button>
-                                                <button type="button"
-                                                        @click="openSrqRejectModal({{ (int) $item->reference_id }})"
-                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition shadow-xs flex items-center gap-1 cursor-pointer">
-                                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                                    <span>Tolak</span>
-                                                </button>
-                                            </div>
-                                        @else
-                                            <div class="flex items-center justify-end gap-1.5">
-                                                <!-- Tombol Setujui -->
-                                                <button type="button" 
-                                                        @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ addslashes($item->party_name) }}', 'APPROVE', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}', {{ (int) ($item->reference_id ?? 0) }})"
-                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs flex items-center gap-1 cursor-pointer">
-                                                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                                                    <span>Setujui</span>
-                                                </button>
-
-                                                <!-- Tombol Tolak -->
-                                                <button type="button" 
-                                                        @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ addslashes($item->party_name) }}', 'REJECT', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}', {{ (int) ($item->reference_id ?? 0) }})"
-                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition shadow-xs flex items-center gap-1 cursor-pointer">
-                                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                                    <span>Tolak</span>
-                                                </button>
-                                            </div>
-                                        @endif
-                                    @else
-                                        <span class="text-[11px] text-slate-400 italic">Selesai dievaluasi</span>
-                                    @endif
+                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                    <template x-if="item.status === 'PENDING' && item.approval_type === 'STOCK_REQUEST'">
+                                        <div class="flex items-center justify-end gap-1.5">
+                                            <button type="button"
+                                                    @click="openSrqSendModal(item.reference_id)"
+                                                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 transition shadow-xs cursor-pointer">
+                                                Proses &amp; Kirim
+                                            </button>
+                                            <button type="button"
+                                                    @click="openSrqRejectModal(item.reference_id)"
+                                                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition shadow-xs cursor-pointer">
+                                                Tolak
+                                            </button>
+                                        </div>
+                                    </template>
+                                    <template x-if="item.status === 'PENDING' && item.approval_type !== 'STOCK_REQUEST'">
+                                        <div class="flex items-center justify-end gap-1.5">
+                                            <button type="button"
+                                                    @click="openConfirmModal(item.id, item.doc_number, item.party_name, 'APPROVE', formatNumber(item.requested_amount), item.approval_type, item.reference_id)"
+                                                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs cursor-pointer">
+                                                Setujui
+                                            </button>
+                                            <button type="button"
+                                                    @click="openConfirmModal(item.id, item.doc_number, item.party_name, 'REJECT', formatNumber(item.requested_amount), item.approval_type, item.reference_id)"
+                                                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition shadow-xs cursor-pointer">
+                                                Tolak
+                                            </button>
+                                        </div>
+                                    </template>
+                                    <template x-if="item.status !== 'PENDING'">
+                                        <span class="text-[11px] text-slate-400 italic">Selesai</span>
+                                    </template>
                                 </td>
                             </tr>
-                        @empty
+                        </template>
+
+                        <template x-if="filteredApprovals.length === 0">
                             <tr>
                                 <td colspan="7" class="py-12 text-center text-slate-400">
-                                    <div class="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
-                                        <i data-lucide="inbox" class="w-6 h-6"></i>
-                                    </div>
-                                    <p class="text-xs font-medium text-slate-600">Tidak ada pengajuan dalam kriteria ini</p>
-                                    <p class="text-[11px] text-slate-400 mt-0.5">Semua permohonan telah selesai diproses atau filter tidak cocok.</p>
+                                    <p class="text-xs font-semibold text-slate-500">Tidak ada pengajuan pada kategori ini.</p>
                                 </td>
                             </tr>
-                        @endforelse
+                        </template>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- Pagination Footer (Client-Side) -->
+            <div x-show="filteredApprovals.length > 0"
+                 class="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 text-slate-600 font-medium">
+                    <span>
+                        Menampilkan
+                        <strong class="text-slate-900" x-text="pageStartIndex"></strong> -
+                        <strong class="text-slate-900" x-text="pageEndIndex"></strong>
+                        dari <strong class="text-slate-900" x-text="filteredApprovals.length.toLocaleString('id-ID')"></strong> data
+                    </span>
+                    <span class="text-slate-300">|</span>
+                    <label class="inline-flex items-center gap-1.5">
+                        <span>Baris:</span>
+                        <select x-model.number="perPage" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 focus:outline-none">
+                            <option value="10">10</option>
+                            <option value="15">15</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="flex items-center gap-1 flex-wrap">
+                    <button type="button"
+                            @click="goToPage(currentPage - 1)"
+                            :disabled="currentPage <= 1"
+                            :class="currentPage <= 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-200 cursor-pointer'"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700">
+                        Prev
+                    </button>
+                    <template x-for="p in visiblePages" :key="'app-pg-' + p">
+                        <button type="button"
+                                @click="goToPage(p)"
+                                :class="p === currentPage ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'"
+                                class="min-w-[30px] px-2 py-1 rounded-lg border font-bold cursor-pointer"
+                                x-text="p">
+                        </button>
+                    </template>
+                    <button type="button"
+                            @click="goToPage(currentPage + 1)"
+                            :disabled="currentPage >= totalPages"
+                            :class="currentPage >= totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-200 cursor-pointer'"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700">
+                        Next
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -675,6 +666,14 @@
     <script>
         function approvalCenter() {
             return {
+                // Client-Side Data & Filter State (0 Reload!)
+                allApprovals: @json($approvalsJson ?? []),
+                currentTab: @json($currentTab ?? 'pending'),
+                currentType: @json($currentType ?? 'ALL'),
+                searchQuery: @json($search ?? ''),
+                currentPage: 1,
+                perPage: 15,
+
                 modalOpen: false,
                 selectedId: null,
                 selectedDoc: '',
@@ -693,6 +692,155 @@
                 activeSrq: null,
                 activeSm: null,
                 selectedSourceWhId: '',
+
+                init() {
+                    this.$watch('searchQuery', () => { this.currentPage = 1; });
+                    this.$watch('perPage', () => { this.currentPage = 1; });
+                },
+
+                setType(t) {
+                    this.currentType = t;
+                    this.currentPage = 1;
+                },
+
+                setTab(tab) {
+                    this.currentTab = tab;
+                    this.currentPage = 1;
+                },
+
+                countPendingByType(type) {
+                    return this.allApprovals.filter(a => a.status === 'PENDING' && a.approval_type === type).length;
+                },
+
+                get totalPendingCount() {
+                    return this.allApprovals.filter(a => a.status === 'PENDING').length;
+                },
+
+                get currentTypePendingCount() {
+                    return this.allApprovals.filter(a =>
+                        a.status === 'PENDING' && (this.currentType === 'ALL' || a.approval_type === this.currentType)
+                    ).length;
+                },
+
+                get currentTypeHistoryCount() {
+                    return this.allApprovals.filter(a =>
+                        (a.status === 'APPROVED' || a.status === 'REJECTED') && (this.currentType === 'ALL' || a.approval_type === this.currentType)
+                    ).length;
+                },
+
+                get filteredApprovals() {
+                    const q = (this.searchQuery || '').trim().toLowerCase();
+                    return this.allApprovals.filter(a => {
+                        if (this.currentTab === 'pending' && a.status !== 'PENDING') return false;
+                        if (this.currentTab === 'history' && a.status !== 'APPROVED' && a.status !== 'REJECTED') return false;
+                        if (this.currentType !== 'ALL' && a.approval_type !== this.currentType) return false;
+                        if (q) {
+                            const hay = [a.doc_number, a.party_name, a.requestor_name, a.description].join(' ').toLowerCase();
+                            if (!hay.includes(q)) return false;
+                        }
+                        return true;
+                    });
+                },
+
+                get totalPages() {
+                    return Math.max(1, Math.ceil(this.filteredApprovals.length / (Number(this.perPage) || 15)));
+                },
+
+                get paginatedApprovals() {
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    const start = (page - 1) * size;
+                    return this.filteredApprovals.slice(start, start + size);
+                },
+
+                get pageStartIndex() {
+                    if (this.filteredApprovals.length === 0) return 0;
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    return (page - 1) * size + 1;
+                },
+
+                get pageEndIndex() {
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    return Math.min(page * size, this.filteredApprovals.length);
+                },
+
+                get visiblePages() {
+                    const total = this.totalPages;
+                    const cur = Math.min(this.currentPage, total);
+                    const start = Math.max(1, cur - 2);
+                    const end = Math.min(total, start + 4);
+                    const adjStart = Math.max(1, end - 4);
+                    const pages = [];
+                    for (let p = adjStart; p <= end; p++) pages.push(p);
+                    return pages;
+                },
+
+                goToPage(p) {
+                    this.currentPage = Math.max(1, Math.min(this.totalPages, p));
+                },
+
+                formatNumber(val) {
+                    return Number(val || 0).toLocaleString('id-ID');
+                },
+
+                get activeCategoryTitle() {
+                    const map = {
+                        'STOCK_REQUEST': 'REQUEST STOK SALES (SRQ)',
+                        'STOCK_MOVEMENT': 'MUTASI STOK (SM)',
+                        'SALES_ORDER': 'SALES ORDER (SO)',
+                        'CREDIT_LIMIT': 'PLAFON KREDIT TOKO',
+                        'PURCHASE_ORDER': 'PURCHASE ORDER (PO)',
+                        'ALL': 'SEMUA JENIS',
+                    };
+                    return map[this.currentType] || this.currentType;
+                },
+
+                get activeBannerClass() {
+                    const map = {
+                        'STOCK_REQUEST': 'bg-sky-50 border-sky-200 text-sky-900',
+                        'STOCK_MOVEMENT': 'bg-cyan-50 border-cyan-200 text-cyan-900',
+                        'SALES_ORDER': 'bg-blue-50 border-blue-200 text-blue-900',
+                        'CREDIT_LIMIT': 'bg-purple-50 border-purple-200 text-purple-900',
+                        'PURCHASE_ORDER': 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                        'ALL': 'bg-amber-50 border-amber-200 text-amber-900',
+                    };
+                    return map[this.currentType] || 'bg-slate-50 border-slate-200 text-slate-800';
+                },
+
+                rowAccentClass(type) {
+                    const map = {
+                        'STOCK_REQUEST': 'border-l-sky-500',
+                        'STOCK_MOVEMENT': 'border-l-cyan-500',
+                        'SALES_ORDER': 'border-l-blue-500',
+                        'CREDIT_LIMIT': 'border-l-purple-500',
+                        'PURCHASE_ORDER': 'border-l-emerald-500',
+                    };
+                    return map[type] || 'border-l-slate-300';
+                },
+
+                typeBadgeClass(type) {
+                    const map = {
+                        'STOCK_REQUEST': 'bg-sky-50 text-sky-800 border-sky-200',
+                        'STOCK_MOVEMENT': 'bg-cyan-50 text-cyan-800 border-cyan-200',
+                        'SALES_ORDER': 'bg-blue-50 text-blue-700 border-blue-200',
+                        'CREDIT_LIMIT': 'bg-purple-50 text-purple-700 border-purple-200',
+                        'PURCHASE_ORDER': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                    };
+                    return map[type] || 'bg-slate-100 text-slate-700 border-slate-200';
+                },
+
+                typeBadgeLabel(type) {
+                    const map = {
+                        'STOCK_REQUEST': 'Request Stok (SRQ)',
+                        'STOCK_MOVEMENT': 'Mutasi Stok (SM)',
+                        'SALES_ORDER': 'Sales Order (SO)',
+                        'CREDIT_LIMIT': 'Plafon Kredit',
+                        'PURCHASE_ORDER': 'PO Principal',
+                    };
+                    return map[type] || type;
+                },
 
                 get selectedTypeLabel() {
                     const map = {

@@ -104,30 +104,33 @@ class ApprovalController extends Controller
             }
         }
 
-        // Query daftar terfilter wilayah wewenang pengguna + permission + kategori aktif
+        // Ambil seluruh data approvals terfilter wilayah & permission user (maks 500 terbaru) untuk switching tab/kartu/search/pagination 100% client-side tanpa reload
         $query = DB::table('approvals');
         $this->applyScope($query);
 
-        if ($tab === 'pending') {
-            $query->where('approvals.status', 'PENDING');
-        } elseif ($tab === 'history') {
-            $query->whereIn('approvals.status', ['APPROVED', 'REJECTED']);
-        }
+        $approvals = $query
+            ->orderByRaw("CASE WHEN approvals.status = 'PENDING' THEN 0 ELSE 1 END")
+            ->orderByDesc('approvals.created_at')
+            ->limit(500)
+            ->get();
 
-        if ($type !== 'ALL') {
-            $query->where('approvals.approval_type', $type);
-        }
-
-        if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('approvals.doc_number', 'like', "%{$search}%")
-                  ->orWhere('approvals.requestor_name', 'like', "%{$search}%")
-                  ->orWhere('approvals.party_name', 'like', "%{$search}%")
-                  ->orWhere('approvals.description', 'like', "%{$search}%");
-            });
-        }
-
-        $approvals = $query->orderByDesc('approvals.created_at')->get();
+        $approvalsJson = $approvals->map(function ($a) {
+            return [
+                'id' => (int) $a->id,
+                'approval_type' => (string) $a->approval_type,
+                'doc_number' => (string) $a->doc_number,
+                'reference_id' => $a->reference_id ? (int) $a->reference_id : 0,
+                'requestor_name' => (string) ($a->requestor_name ?? '-'),
+                'party_name' => (string) ($a->party_name ?? '-'),
+                'requested_amount' => (float) ($a->requested_amount ?? 0),
+                'description' => (string) ($a->description ?? ''),
+                'status' => (string) ($a->status ?? 'PENDING'),
+                'approver_name' => $a->approver_name ? (string) $a->approver_name : null,
+                'approver_notes' => $a->approver_notes ? (string) $a->approver_notes : null,
+                'created_at_label' => !empty($a->created_at) ? \Carbon\Carbon::parse($a->created_at)->format('d M Y, H:i') : '-',
+                'action_date_label' => !empty($a->action_date) ? \Carbon\Carbon::parse($a->action_date)->format('d/m/y H:i') : '',
+            ];
+        })->values()->all();
 
         // Muat detail SRQ + daftar Gudang Sumber (MAIN/INVENTORY) + stok tersedia agar modal Kirim Cepat bisa langsung jalan di /approvals
         $srqIds = $approvals->where('approval_type', 'STOCK_REQUEST')->pluck('reference_id')->filter()->unique()->values()->all();
@@ -290,6 +293,7 @@ class ApprovalController extends Controller
             'headerTitle' => 'Pusat Persetujuan Terpadu',
             'badge' => 'Otorisasi & Kontrol',
             'approvals' => $approvals,
+            'approvalsJson' => $approvalsJson,
             'kpi' => $kpi,
             'allowedTypes' => $allowedTypes,
             'currentTab' => $tab,
