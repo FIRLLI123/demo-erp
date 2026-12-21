@@ -368,7 +368,7 @@
                             <button type="button" @click="mutationTypeFilter = 'OUT'" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'OUT' ? 'bg-rose-600 text-white' : 'bg-white text-rose-700 border border-rose-300'">- Keluar (OUT)</button>
                         </div>
 
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-bold text-slate-600">Dokumen:</span>
                             <select x-model="mutationDocFilter" class="bg-white border border-slate-400 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none">
                                 <option value="ALL">Semua Dokumen</option>
@@ -380,6 +380,14 @@
                                 <option value="RPKIN">RPKIN (Repack In)</option>
                                 <option value="SR">SR (Retur Penjualan)</option>
                             </select>
+
+                            <button type="button"
+                                    @click="mutationSortOrder = (mutationSortOrder === 'ASC' ? 'DESC' : 'ASC')"
+                                    class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-400 text-slate-700 hover:bg-slate-50 font-bold flex items-center gap-1 cursor-pointer"
+                                    title="Ubah urutan kartu stok">
+                                <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500"></i>
+                                <span x-text="mutationSortOrder === 'ASC' ? 'Urutan: Awal → Akhir' : 'Urutan: Terbaru → Lama'"></span>
+                            </button>
                         </div>
                     </div>
 
@@ -687,6 +695,7 @@
                 // Filters for Tab 2 (Mutations)
                 mutationTypeFilter: 'ALL',
                 mutationDocFilter: 'ALL',
+                mutationSortOrder: 'ASC', // ASC = kronologis (Awal -> Akhir, baca dari atas ke bawah)
                 mutationWhFilter: 'ALL',
                 mutWhSearchText: '',
                 mutWhDropdownOpen: false,
@@ -930,12 +939,16 @@
 
                 // Tab 2 Filter Logic
                 get filteredMutations() {
-                    return this.allMutations.filter(m => {
+                    const list = this.allMutations.filter(m => {
                         if (this.mutationTypeFilter !== 'ALL' && m.mutation_type !== this.mutationTypeFilter) return false;
                         if (this.mutationDocFilter !== 'ALL' && m.doc_type !== this.mutationDocFilter) return false;
                         if (this.mutationWhFilter !== 'ALL' && String(m.warehouse_id) !== String(this.mutationWhFilter)) return false;
                         if (this.mutationProductFilter !== 'ALL' && String(m.product_id) !== String(this.mutationProductFilter)) return false;
                         return true;
+                    });
+                    return list.sort((a, b) => {
+                        const diff = (Number(a.id) || 0) - (Number(b.id) || 0);
+                        return this.mutationSortOrder === 'ASC' ? diff : -diff;
                     });
                 },
 

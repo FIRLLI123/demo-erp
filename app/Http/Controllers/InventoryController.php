@@ -70,8 +70,10 @@ class InventoryController extends Controller
                 'products.tracking_method'
             )
             ->orderBy('stock_mutations.id', 'desc')
-            ->take(150)
-            ->get();
+            ->take(500)
+            ->get()
+            ->reverse()
+            ->values();
 
         // 5. Master data untuk filter
         $warehouses = TerritoryScope::applyWarehouseScope(
