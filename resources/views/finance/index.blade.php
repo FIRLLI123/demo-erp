@@ -49,7 +49,7 @@
                             :class="activeTab === 'AR' ? 'bg-amber-600 text-white shadow-md' : 'text-slate-600 hover:text-slate-900'">
                         <i data-lucide="receipt" class="w-4 h-4"></i>
                         <span>Piutang (AR)</span>
-                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">{{ count($receivables) }}</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">{{ number_format($receivables->total()) }}</span>
                     </button>
 
                     <button type="button" 
@@ -58,7 +58,7 @@
                             :class="activeTab === 'TTK' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 hover:text-slate-900'">
                         <i data-lucide="badge-check" class="w-4 h-4"></i>
                         <span>Kasir (TTK)</span>
-                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">{{ count($payments) }}</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">{{ number_format($payments->total()) }}</span>
                     </button>
 
                     <button type="button" 
@@ -67,7 +67,7 @@
                             :class="activeTab === 'BBM' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 hover:text-slate-900'">
                         <i data-lucide="landmark" class="w-4 h-4"></i>
                         <span>Bank Masuk (BBM)</span>
-                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">{{ count($bankReceipts) }}</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">{{ number_format($bankReceipts->total()) }}</span>
                     </button>
                 </div>
             </div>
@@ -696,32 +696,32 @@
                         <span>Faktur Piutang Usaha (AR)</span>
                     </h3>
 
-                    <!-- Filter Kategori AR & Search Pojok Kanan Atas -->
-                    <div class="flex items-center gap-2.5 flex-wrap">
+                    <!-- Filter Kategori AR & Search Server-Side -->
+                    <form method="GET" action="{{ route('finance.index') }}" class="flex items-center gap-2.5 flex-wrap">
+                        <input type="hidden" name="tab" value="AR">
+                        <input type="hidden" name="per_page" value="{{ $perPage ?? 20 }}">
                         <div class="flex items-center gap-1 bg-slate-200/75 border border-slate-300 p-1 rounded-xl text-xs font-bold flex-wrap">
-                            <button type="button" @click="arFilter = 'ALL'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="arFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                Semua
-                            </button>
-                            <button type="button" @click="arFilter = 'FISIK'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="arFilter === 'FISIK' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                Fisik (SO)
-                            </button>
-                            <button type="button" @click="arFilter = 'DEPOSIT_LA'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="arFilter === 'DEPOSIT_LA' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                Deposit LA
-                            </button>
-                            <button type="button" @click="arFilter = 'DEPOSIT_FINPAY'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="arFilter === 'DEPOSIT_FINPAY' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                Deposit FINPAY
-                            </button>
+                            @foreach(['ALL' => ['Semua', 'bg-white text-slate-900'], 'FISIK' => ['Fisik (SO)', 'bg-emerald-600 text-white'], 'DEPOSIT_LA' => ['Deposit LA', 'bg-sky-600 text-white'], 'DEPOSIT_FINPAY' => ['Deposit FINPAY', 'bg-violet-600 text-white']] as $fKey => [$fLabel, $fActive])
+                                <button type="submit" name="ar_filter" value="{{ $fKey }}"
+                                        class="px-3 py-1.5 rounded-lg transition-all cursor-pointer {{ ($arFilter ?? 'ALL') === $fKey ? $fActive . ' shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                                    {{ $fLabel }}
+                                </button>
+                            @endforeach
                         </div>
-                        <x-search-input model="searchAr" placeholder="Cari No. AR, SO/DLA, Customer, Sales..." width="w-full sm:w-72" />
-                    </div>
+                        <div class="flex items-center gap-1.5">
+                            <div class="vd-search-wrap relative inline-flex items-center w-56 sm:w-64">
+                                <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
+                                    <i data-lucide="search" class="w-4 h-4"></i>
+                                </div>
+                                <input type="text" name="ar_q" value="{{ $arSearch ?? '' }}" placeholder="Cari No. AR, SO/DLA, Customer, Sales..."
+                                       class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none">
+                            </div>
+                            <button type="submit" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">Cari</button>
+                            @if(($arFilter ?? 'ALL') !== 'ALL' || !empty($arSearch))
+                                <a href="{{ route('finance.index', ['tab' => 'AR', 'per_page' => $perPage ?? 20]) }}" class="px-2.5 py-2 rounded-xl bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold">Reset</a>
+                            @endif
+                        </div>
+                    </form>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -753,8 +753,7 @@
                                     $arSelectedBg = $isFinpayAr ? 'bg-violet-50/80' : ($isLaAr ? 'bg-sky-50/80' : 'bg-amber-50/70');
                                     $arBtnColor = $isFinpayAr ? 'bg-violet-600 hover:bg-violet-700' : ($isLaAr ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700');
                                 @endphp
-                                <tr x-show="matchesCategoryFilter(arFilter, '{{ $ar->ar_category ?? 'FISIK' }}', '{{ $ar->deposit_type ?? '' }}') && matchFinSearch(searchAr, @js(($ar->doc_number ?? '') . ' ' . ($ar->so_number ?? '') . ' ' . ($ar->customer_name ?? '') . ' ' . ($ar->sales_name ?? '') . ' ' . ($ar->status ?? '')))"
-                                    class="{{ $arRowBorder }} {{ $arHoverBg }} transition-colors cursor-pointer"
+                                <tr class="{{ $arRowBorder }} {{ $arHoverBg }} transition-colors cursor-pointer"
                                     :class="selectedAr?.id === {{ $ar->id }} ? '{{ $arSelectedBg }}' : ''"
                                     @click="selectAr({{ json_encode($ar) }})">
                                     <td class="py-3.5 px-4 font-mono font-extrabold {{ $arNoColor }}">
@@ -836,6 +835,35 @@
                         </tbody>
                     </table>
                 </div>
+
+                <!-- Server-Side Pagination Footer (AR) -->
+                @if($receivables->total() > 0)
+                <div class="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-2 text-slate-600 font-medium">
+                        <span>
+                            Menampilkan <strong class="text-slate-900">{{ $receivables->firstItem() }}</strong> -
+                            <strong class="text-slate-900">{{ $receivables->lastItem() }}</strong>
+                            dari <strong class="text-slate-900">{{ number_format($receivables->total()) }}</strong> faktur AR
+                        </span>
+                        <span class="text-slate-300">|</span>
+                        <form method="GET" action="{{ route('finance.index') }}" class="inline-flex items-center gap-1.5">
+                            @foreach(request()->except(['per_page', 'ar_page', 'tab']) as $k => $v)
+                                <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                            @endforeach
+                            <input type="hidden" name="tab" value="AR">
+                            <span>Baris:</span>
+                            <select name="per_page" onchange="this.form.submit()" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-800">
+                                @foreach([10, 20, 50, 100] as $sz)
+                                    <option value="{{ $sz }}" {{ ($perPage ?? 20) == $sz ? 'selected' : '' }}>{{ $sz }}</option>
+                                @endforeach
+                            </select>
+                        </form>
+                    </div>
+                    <div>
+                        {{ $receivables->appends(['tab' => 'AR'])->links() }}
+                    </div>
+                </div>
+                @endif
             </div>
 
             <!-- INLINE DETAIL PIUTANG DI BAWAH TABEL -->
@@ -884,32 +912,32 @@
                         <span>Tanda Terima Kasir (TTK)</span>
                     </h3>
 
-                    <!-- Filter Kategori TTK & Search Pojok Kanan Atas -->
-                    <div class="flex items-center gap-2.5 flex-wrap">
+                    <!-- Filter Kategori TTK & Search Server-Side -->
+                    <form method="GET" action="{{ route('finance.index') }}" class="flex items-center gap-2.5 flex-wrap">
+                        <input type="hidden" name="tab" value="TTK">
+                        <input type="hidden" name="per_page" value="{{ $perPage ?? 20 }}">
                         <div class="flex items-center gap-1 bg-slate-200/75 border border-slate-300 p-1 rounded-xl text-xs font-bold flex-wrap">
-                            <button type="button" @click="ttkListFilter = 'ALL'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="ttkListFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                Semua
-                            </button>
-                            <button type="button" @click="ttkListFilter = 'FISIK'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="ttkListFilter === 'FISIK' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                TTK Fisik
-                            </button>
-                            <button type="button" @click="ttkListFilter = 'DEPOSIT_LA'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="ttkListFilter === 'DEPOSIT_LA' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                TTK Deposit LA
-                            </button>
-                            <button type="button" @click="ttkListFilter = 'DEPOSIT_FINPAY'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="ttkListFilter === 'DEPOSIT_FINPAY' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                TTK Deposit FINPAY
-                            </button>
+                            @foreach(['ALL' => ['Semua', 'bg-white text-slate-900'], 'FISIK' => ['TTK Fisik', 'bg-emerald-600 text-white'], 'DEPOSIT_LA' => ['TTK Deposit LA', 'bg-sky-600 text-white'], 'DEPOSIT_FINPAY' => ['TTK Deposit FINPAY', 'bg-violet-600 text-white']] as $fKey => [$fLabel, $fActive])
+                                <button type="submit" name="ttk_filter" value="{{ $fKey }}"
+                                        class="px-3 py-1.5 rounded-lg transition-all cursor-pointer {{ ($ttkFilter ?? 'ALL') === $fKey ? $fActive . ' shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                                    {{ $fLabel }}
+                                </button>
+                            @endforeach
                         </div>
-                        <x-search-input model="searchTtk" placeholder="Cari No. TTK, Customer, Sales, Ref BBM..." width="w-full sm:w-72" />
-                    </div>
+                        <div class="flex items-center gap-1.5">
+                            <div class="vd-search-wrap relative inline-flex items-center w-56 sm:w-64">
+                                <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
+                                    <i data-lucide="search" class="w-4 h-4"></i>
+                                </div>
+                                <input type="text" name="ttk_q" value="{{ $ttkSearch ?? '' }}" placeholder="Cari No. TTK, Customer, Sales, Ref BBM..."
+                                       class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none">
+                            </div>
+                            <button type="submit" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">Cari</button>
+                            @if(($ttkFilter ?? 'ALL') !== 'ALL' || !empty($ttkSearch))
+                                <a href="{{ route('finance.index', ['tab' => 'TTK', 'per_page' => $perPage ?? 20]) }}" class="px-2.5 py-2 rounded-xl bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold">Reset</a>
+                            @endif
+                        </div>
+                    </form>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -936,8 +964,7 @@
                                     $ttkBorder = $isFinpayTtk ? 'border-l-4 border-violet-500' : ($isLaTtk ? 'border-l-4 border-sky-500' : 'border-l-4 border-emerald-400');
                                     $ttkNoColor = $isFinpayTtk ? 'text-violet-700' : ($isLaTtk ? 'text-sky-700' : 'text-emerald-800');
                                 @endphp
-                                <tr x-show="matchesCategoryFilter(ttkListFilter, '{{ $p->payment_category ?? 'FISIK' }}', '{{ $p->deposit_type ?? '' }}') && matchFinSearch(searchTtk, @js(($p->doc_number ?? '') . ' ' . ($p->customer_name ?? '') . ' ' . ($p->sales_name ?? '') . ' ' . ($p->bbm_number ?? '') . ' ' . ($p->payment_method ?? '')))"
-                                    class="{{ $ttkBorder }} hover:bg-emerald-50/40 transition-colors cursor-pointer"
+                                <tr class="{{ $ttkBorder }} hover:bg-emerald-50/40 transition-colors cursor-pointer"
                                     :class="selectedPayment?.id === {{ $p->id }} ? 'bg-emerald-50/70' : ''"
                                     @click="selectPayment({{ json_encode($p) }})">
                                     <td class="py-3.5 px-4 font-mono font-extrabold {{ $ttkNoColor }}">
@@ -1067,6 +1094,35 @@
                         </tbody>
                     </table>
                 </div>
+
+                <!-- Server-Side Pagination Footer (TTK) -->
+                @if($payments->total() > 0)
+                <div class="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-2 text-slate-600 font-medium">
+                        <span>
+                            Menampilkan <strong class="text-slate-900">{{ $payments->firstItem() }}</strong> -
+                            <strong class="text-slate-900">{{ $payments->lastItem() }}</strong>
+                            dari <strong class="text-slate-900">{{ number_format($payments->total()) }}</strong> transaksi TTK
+                        </span>
+                        <span class="text-slate-300">|</span>
+                        <form method="GET" action="{{ route('finance.index') }}" class="inline-flex items-center gap-1.5">
+                            @foreach(request()->except(['per_page', 'ttk_page', 'tab']) as $k => $v)
+                                <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                            @endforeach
+                            <input type="hidden" name="tab" value="TTK">
+                            <span>Baris:</span>
+                            <select name="per_page" onchange="this.form.submit()" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-800">
+                                @foreach([10, 20, 50, 100] as $sz)
+                                    <option value="{{ $sz }}" {{ ($perPage ?? 20) == $sz ? 'selected' : '' }}>{{ $sz }}</option>
+                                @endforeach
+                            </select>
+                        </form>
+                    </div>
+                    <div>
+                        {{ $payments->appends(['tab' => 'TTK'])->links() }}
+                    </div>
+                </div>
+                @endif
             </div>
 
             <!-- INLINE DETAIL TTK DI BAWAH TABEL -->
@@ -1174,30 +1230,40 @@
                             @endif
                         </button>
 
-                        <!-- Filter Toggle BBM Tunai vs Non-Tunai -->
-                        <div class="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl text-xs font-bold">
-                            <button type="button" 
-                                    @click="bbmFilter = 'ALL'"
-                                    class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                    :class="bbmFilter === 'ALL' ? 'bg-white text-indigo-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                Semua ({{ count($bankReceipts) }})
-                            </button>
-                            <button type="button" 
-                                    @click="bbmFilter = 'TUNAI'"
-                                    class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
-                                    :class="bbmFilter === 'TUNAI' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span>
-                                Tunai
-                            </button>
-                            <button type="button" 
-                                    @click="bbmFilter = 'NON_TUNAI'"
-                                    class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
-                                    :class="bbmFilter === 'NON_TUNAI' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-                                <span class="w-1.5 h-1.5 rounded-full bg-indigo-300"></span>
-                                Non Tunai
-                            </button>
-                        </div>
-                        <x-search-input model="searchBbm" placeholder="Cari No. BBM, Ref TTK, Customer, Bank..." width="w-full sm:w-72" />
+                        <!-- Filter Toggle BBM Tunai vs Non-Tunai & Search Server-Side -->
+                        <form method="GET" action="{{ route('finance.index') }}" class="flex items-center gap-2 flex-wrap">
+                            <input type="hidden" name="tab" value="BBM">
+                            <input type="hidden" name="per_page" value="{{ $perPage ?? 20 }}">
+                            <div class="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl text-xs font-bold">
+                                <button type="submit" name="bbm_filter" value="ALL"
+                                        class="px-3 py-1.5 rounded-lg transition-all cursor-pointer {{ ($bbmFilter ?? 'ALL') === 'ALL' ? 'bg-white text-indigo-900 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                                    Semua ({{ number_format($bankReceipts->total()) }})
+                                </button>
+                                <button type="submit" name="bbm_filter" value="TUNAI"
+                                        class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer {{ ($bbmFilter ?? 'ALL') === 'TUNAI' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span>
+                                    Tunai
+                                </button>
+                                <button type="submit" name="bbm_filter" value="NON_TUNAI"
+                                        class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer {{ ($bbmFilter ?? 'ALL') === 'NON_TUNAI' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-300"></span>
+                                    Non Tunai
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <div class="vd-search-wrap relative inline-flex items-center w-56 sm:w-64">
+                                    <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
+                                        <i data-lucide="search" class="w-4 h-4"></i>
+                                    </div>
+                                    <input type="text" name="bbm_q" value="{{ $bbmSearch ?? '' }}" placeholder="Cari No. BBM, Ref TTK, Customer, Bank..."
+                                           class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none">
+                                </div>
+                                <button type="submit" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">Cari</button>
+                                @if(($bbmFilter ?? 'ALL') !== 'ALL' || !empty($bbmSearch))
+                                    <a href="{{ route('finance.index', ['tab' => 'BBM', 'per_page' => $perPage ?? 20]) }}" class="px-2.5 py-2 rounded-xl bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold">Reset</a>
+                                @endif
+                            </div>
+                        </form>
                     </div>
                 </div>
 
@@ -1310,6 +1376,35 @@
                         </tbody>
                     </table>
                 </div>
+
+                <!-- Server-Side Pagination Footer (BBM) -->
+                @if($bankReceipts->total() > 0)
+                <div class="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-2 text-slate-600 font-medium">
+                        <span>
+                            Menampilkan <strong class="text-slate-900">{{ $bankReceipts->firstItem() }}</strong> -
+                            <strong class="text-slate-900">{{ $bankReceipts->lastItem() }}</strong>
+                            dari <strong class="text-slate-900">{{ number_format($bankReceipts->total()) }}</strong> dokumen BBM
+                        </span>
+                        <span class="text-slate-300">|</span>
+                        <form method="GET" action="{{ route('finance.index') }}" class="inline-flex items-center gap-1.5">
+                            @foreach(request()->except(['per_page', 'bbm_page', 'tab']) as $k => $v)
+                                <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                            @endforeach
+                            <input type="hidden" name="tab" value="BBM">
+                            <span>Baris:</span>
+                            <select name="per_page" onchange="this.form.submit()" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-800">
+                                @foreach([10, 20, 50, 100] as $sz)
+                                    <option value="{{ $sz }}" {{ ($perPage ?? 20) == $sz ? 'selected' : '' }}>{{ $sz }}</option>
+                                @endforeach
+                            </select>
+                        </form>
+                    </div>
+                    <div>
+                        {{ $bankReceipts->appends(['tab' => 'BBM'])->links() }}
+                    </div>
+                </div>
+                @endif
             </div>
 
             <!-- INLINE DETAIL BBM DI BAWAH TABEL -->
@@ -1407,8 +1502,8 @@
                 accessibleTaps: @json($accessibleTaps ?? []),
                 accessibleSales: @json($accessibleSales ?? []),
                 unpaidReceivables: @json($unpaidReceivables),
-                bankReceiptsList: @json($bankReceipts),
-                paymentsList: @json($payments),
+                bankReceiptsList: @json($bankReceipts->items()),
+                paymentsList: @json($payments->items()),
                 pendingCashTtkList: @json($pendingCashTtk),
                 companyBanks: @json($companyBanks),
 

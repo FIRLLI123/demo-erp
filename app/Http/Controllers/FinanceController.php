@@ -113,9 +113,23 @@ class FinanceController extends Controller
         return true;
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        // 1. Daftar Piutang Usaha (AR Fisik & AR Deposit) terfilter TerritoryScope & pilihan Cluster aktif
+        $perPage = (int) $request->input('per_page', 20);
+        if (!in_array($perPage, [10, 15, 20, 50, 100], true)) {
+            $perPage = 20;
+        }
+
+        $arFilter = strtoupper(trim((string) $request->input('ar_filter', 'ALL')));
+        $arSearch = trim((string) $request->input('ar_q', ''));
+
+        $ttkFilter = strtoupper(trim((string) $request->input('ttk_filter', 'ALL')));
+        $ttkSearch = trim((string) $request->input('ttk_q', ''));
+
+        $bbmFilter = strtoupper(trim((string) $request->input('bbm_filter', 'ALL')));
+        $bbmSearch = trim((string) $request->input('bbm_q', ''));
+
+        // 1. Daftar Piutang Usaha (AR Fisik & AR Deposit) terfilter TerritoryScope + Server-Side Filter & Pagination
         $receivablesQuery = DB::table('accounts_receivable')
             ->join('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
@@ -137,12 +151,39 @@ class FinanceController extends Controller
                 DB::raw('COALESCE(sales_orders.doc_number, deposits.doc_number, accounts_receivable.ref_doc_number) as so_number'),
                 DB::raw("COALESCE(sales_orders.channel, deposits.channel, 'WEB_ADMIN') as so_channel"),
                 DB::raw('COALESCE(sales_orders.notes, deposits.notes) as so_notes')
-            )
-            ->orderBy('accounts_receivable.id', 'desc');
+            );
         $this->applyArScope($receivablesQuery);
-        $receivablesRaw = $receivablesQuery->get();
 
-        // 2. Daftar Tanda Terima Kasir (TTK) dengan alokasi Multi-AR terfilter TerritoryScope
+        if ($arFilter === 'FISIK') {
+            $receivablesQuery->whereRaw("COALESCE(accounts_receivable.ar_category, 'FISIK') = 'FISIK'");
+        } elseif ($arFilter === 'DEPOSIT_LA') {
+            $receivablesQuery->where('accounts_receivable.ar_category', 'DEPOSIT')
+                ->where('accounts_receivable.deposit_type', 'LA');
+        } elseif ($arFilter === 'DEPOSIT_FINPAY') {
+            $receivablesQuery->where('accounts_receivable.ar_category', 'DEPOSIT')
+                ->where('accounts_receivable.deposit_type', 'FINPAY');
+        }
+
+        if ($arSearch !== '') {
+            $like = '%' . $arSearch . '%';
+            $receivablesQuery->where(function ($q) use ($like) {
+                $q->where('accounts_receivable.doc_number', 'like', $like)
+                  ->orWhere('accounts_receivable.ref_doc_number', 'like', $like)
+                  ->orWhere('sales_orders.doc_number', 'like', $like)
+                  ->orWhere('deposits.doc_number', 'like', $like)
+                  ->orWhere('customers.name', 'like', $like)
+                  ->orWhere('customers.code', 'like', $like)
+                  ->orWhere('sales.name', 'like', $like)
+                  ->orWhere('accounts_receivable.status', 'like', $like);
+            });
+        }
+
+        $receivablesRaw = $receivablesQuery
+            ->orderBy('accounts_receivable.id', 'desc')
+            ->paginate($perPage, ['*'], 'ar_page')
+            ->withQueryString();
+
+        // 2. Daftar Tanda Terima Kasir (TTK) terfilter TerritoryScope + Server-Side Filter & Pagination
         $paymentsQuery = DB::table('payments')
             ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
             ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
@@ -161,13 +202,102 @@ class FinanceController extends Controller
                 'bank_receipts.receipt_type as bbm_type',
                 'bank_receipts.id as bbm_id',
                 'bank_receipts.status as bbm_status'
-            )
-            ->orderBy('payments.id', 'desc');
+            );
         $this->applyPaymentScope($paymentsQuery);
-        $paymentsRaw = $paymentsQuery->get();
 
-        // Ambil alokasi AR untuk setiap TTK
-        $paymentIds = $paymentsRaw->pluck('id')->toArray();
+        if ($ttkFilter === 'FISIK') {
+            $paymentsQuery->whereRaw("COALESCE(payments.payment_category, 'FISIK') = 'FISIK'");
+        } elseif ($ttkFilter === 'DEPOSIT_LA') {
+            $paymentsQuery->where('payments.payment_category', 'DEPOSIT')
+                ->where('payments.deposit_type', 'LA');
+        } elseif ($ttkFilter === 'DEPOSIT_FINPAY') {
+            $paymentsQuery->where('payments.payment_category', 'DEPOSIT')
+                ->where('payments.deposit_type', 'FINPAY');
+        }
+
+        if ($ttkSearch !== '') {
+            $like = '%' . $ttkSearch . '%';
+            $paymentsQuery->where(function ($q) use ($like) {
+                $q->where('payments.doc_number', 'like', $like)
+                  ->orWhere('customers.name', 'like', $like)
+                  ->orWhere('customers.code', 'like', $like)
+                  ->orWhere('sales.name', 'like', $like)
+                  ->orWhere('bank_receipts.doc_number', 'like', $like)
+                  ->orWhere('payments.payment_method', 'like', $like);
+            });
+        }
+
+        $paymentsRaw = $paymentsQuery
+            ->orderBy('payments.id', 'desc')
+            ->paginate($perPage, ['*'], 'ttk_page')
+            ->withQueryString();
+
+        // 3. Daftar Bukti Bank Masuk (BBM) terfilter TerritoryScope + Server-Side Filter & Pagination
+        $bankReceiptsQuery = DB::table('bank_receipts')
+            ->leftJoin('payments', 'bank_receipts.payment_id', '=', 'payments.id')
+            ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
+            ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
+            ->select(
+                'bank_receipts.*',
+                'payments.doc_number as ttk_number',
+                DB::raw("COALESCE(payments.payment_category, 'FISIK') as payment_category"),
+                'payments.deposit_type as payment_deposit_type',
+                'payments.payment_method',
+                'payments.cashier_name',
+                'payments.notes as payment_notes',
+                'customers.name as customer_name'
+            );
+        $this->applyPaymentScope($bankReceiptsQuery);
+
+        if (in_array($bbmFilter, ['TUNAI', 'NON_TUNAI'], true)) {
+            $bankReceiptsQuery->where('bank_receipts.receipt_type', $bbmFilter);
+        }
+
+        if ($bbmSearch !== '') {
+            $like = '%' . $bbmSearch . '%';
+            $bankReceiptsQuery->where(function ($q) use ($like) {
+                $q->where('bank_receipts.doc_number', 'like', $like)
+                  ->orWhere('payments.doc_number', 'like', $like)
+                  ->orWhere('customers.name', 'like', $like)
+                  ->orWhere('bank_receipts.bank_name', 'like', $like)
+                  ->orWhere('bank_receipts.account_number', 'like', $like);
+            });
+        }
+
+        $bankReceiptsRaw = $bankReceiptsQuery
+            ->orderBy('bank_receipts.id', 'desc')
+            ->paginate($perPage, ['*'], 'bbm_page')
+            ->withQueryString();
+
+        // 4. Daftar TTK Tunai yang Belum Disetorkan ke Bank (Pending BBM Tunai) terfilter TerritoryScope
+        $pendingCashQuery = DB::table('payments')
+            ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
+            ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
+            ->leftJoin('bank_receipts', function ($join) {
+                $join->on('payments.id', '=', 'bank_receipts.payment_id')
+                     ->where('bank_receipts.status', '!=', 'VOID');
+            })
+            ->where('payments.payment_method', 'CASH')
+            ->where('payments.status', '!=', 'VOID')
+            ->whereNull('bank_receipts.id')
+            ->select(
+                'payments.*',
+                'customers.name as customer_name',
+                'customers.code as customer_code'
+            )
+            ->orderBy('payments.id', 'asc');
+        $this->applyPaymentScope($pendingCashQuery);
+        $pendingCashTtk = $pendingCashQuery->get();
+
+        // Ambil alokasi AR hanya untuk payment_id yang tampil di halaman aktif + pendingCashTtk (jauh lebih ringan!)
+        $paymentIds = collect($paymentsRaw->items())->pluck('id')
+            ->merge(collect($bankReceiptsRaw->items())->pluck('payment_id'))
+            ->merge($pendingCashTtk->pluck('id'))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
         $allocationsByPayment = [];
         if (!empty($paymentIds)) {
             $allocations = DB::table('payment_allocations')
@@ -203,35 +333,13 @@ class FinanceController extends Controller
         foreach ($paymentsRaw as $payment) {
             $payment->allocations = $allocationsByPayment[$payment->id] ?? [];
             $payment->ar_count = count($payment->allocations);
-            // Kumpulkan nama sales penanggung jawab dari AR terkait jika sales_id di TTK belum ada
             $salesNames = collect($payment->allocations)->pluck('sales_name')->filter()->unique()->values()->all();
             $payment->sales_summary = $payment->sales_person_name ?: (!empty($salesNames) ? implode(', ', $salesNames) : '-');
-            
-            // Customer summary
             if (!$payment->customer_name && !empty($payment->allocations)) {
                 $custNames = collect($payment->allocations)->pluck('customer_name')->filter()->unique()->values()->all();
                 $payment->customer_name = count($custNames) > 1 ? count($custNames) . ' Toko (Multi-Outlet)' : ($custNames[0] ?? '-');
             }
         }
-
-        // 3. Daftar Bukti Bank Masuk (BBM) terfilter TerritoryScope
-        $bankReceiptsQuery = DB::table('bank_receipts')
-            ->leftJoin('payments', 'bank_receipts.payment_id', '=', 'payments.id')
-            ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
-            ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
-            ->select(
-                'bank_receipts.*',
-                'payments.doc_number as ttk_number',
-                DB::raw("COALESCE(payments.payment_category, 'FISIK') as payment_category"),
-                'payments.deposit_type as payment_deposit_type',
-                'payments.payment_method',
-                'payments.cashier_name',
-                'payments.notes as payment_notes',
-                'customers.name as customer_name'
-            )
-            ->orderBy('bank_receipts.id', 'desc');
-        $this->applyPaymentScope($bankReceiptsQuery);
-        $bankReceiptsRaw = $bankReceiptsQuery->get();
 
         foreach ($bankReceiptsRaw as $bbm) {
             $bbm->allocations = $allocationsByPayment[$bbm->payment_id] ?? [];
@@ -243,26 +351,6 @@ class FinanceController extends Controller
                 $bbm->customer_name = count($custNames) > 1 ? count($custNames) . ' Toko' : ($custNames[0] ?? '-');
             }
         }
-
-        // 4. Daftar TTK Tunai yang Belum Disetorkan ke Bank (Pending BBM Tunai) terfilter TerritoryScope
-        $pendingCashQuery = DB::table('payments')
-            ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
-            ->leftJoin('customers', 'payments.customer_id', '=', 'customers.id')
-            ->leftJoin('bank_receipts', function ($join) {
-                $join->on('payments.id', '=', 'bank_receipts.payment_id')
-                     ->where('bank_receipts.status', '!=', 'VOID');
-            })
-            ->where('payments.payment_method', 'CASH')
-            ->where('payments.status', '!=', 'VOID')
-            ->whereNull('bank_receipts.id')
-            ->select(
-                'payments.*',
-                'customers.name as customer_name',
-                'customers.code as customer_code'
-            )
-            ->orderBy('payments.id', 'asc');
-        $this->applyPaymentScope($pendingCashQuery);
-        $pendingCashTtk = $pendingCashQuery->get();
 
         foreach ($pendingCashTtk as $pct) {
             $pct->allocations = $allocationsByPayment[$pct->id] ?? [];
@@ -351,6 +439,13 @@ class FinanceController extends Controller
             'accessibleTaps' => $accessibleTaps,
             'accessibleSales' => $accessibleSales,
             'companyBanks' => $companyBanks,
+            'perPage' => $perPage,
+            'arFilter' => $arFilter,
+            'arSearch' => $arSearch,
+            'ttkFilter' => $ttkFilter,
+            'ttkSearch' => $ttkSearch,
+            'bbmFilter' => $bbmFilter,
+            'bbmSearch' => $bbmSearch,
         ]);
     }
 
