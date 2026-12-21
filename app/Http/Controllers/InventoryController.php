@@ -92,6 +92,12 @@ class InventoryController extends Controller
             ->orderBy('name')
             ->get();
 
+        $products = DB::table('products')
+            ->where('status', 'ACTIVE')
+            ->select('id', 'sku', 'name')
+            ->orderBy('name')
+            ->get();
+
         return view('inventory.index', compact(
             'stockBalances', 
             'iccids', 
@@ -100,6 +106,7 @@ class InventoryController extends Controller
             'warehouses',
             'taps',
             'productCategories',
+            'products',
             'iccidEnabled'
         ));
     }

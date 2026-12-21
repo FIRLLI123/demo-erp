@@ -358,25 +358,145 @@
             <div x-show="activeTab === 'mutations'" class="p-6">
                 
                 <!-- FILTER KARTU STOK -->
-                <div class="mb-5 p-3.5 rounded-xl bg-slate-200/75 border border-slate-300 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-bold text-slate-600">Filter Tipe Mutasi:</span>
-                        <button type="button" @click="mutationTypeFilter = 'ALL'" class="px-2.5 py-1 rounded-lg font-bold" :class="mutationTypeFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200'">Semua</button>
-                        <button type="button" @click="mutationTypeFilter = 'IN'" class="px-2.5 py-1 rounded-lg font-bold" :class="mutationTypeFilter === 'IN' ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-700 border border-emerald-200'">+ Masuk (IN)</button>
-                        <button type="button" @click="mutationTypeFilter = 'OUT'" class="px-2.5 py-1 rounded-lg font-bold" :class="mutationTypeFilter === 'OUT' ? 'bg-rose-600 text-white' : 'bg-white text-rose-700 border border-rose-200'">- Keluar (OUT)</button>
+                <div class="mb-5 p-4 rounded-2xl bg-slate-200/75 border border-slate-300 space-y-3 text-xs">
+                    <!-- Baris 1: Tipe Mutasi & Dokumen -->
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-bold text-slate-600">Filter Tipe Mutasi:</span>
+                            <button type="button" @click="mutationTypeFilter = 'ALL'" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300'">Semua</button>
+                            <button type="button" @click="mutationTypeFilter = 'IN'" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'IN' ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-700 border border-emerald-300'">+ Masuk (IN)</button>
+                            <button type="button" @click="mutationTypeFilter = 'OUT'" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'OUT' ? 'bg-rose-600 text-white' : 'bg-white text-rose-700 border border-rose-300'">- Keluar (OUT)</button>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-slate-600">Dokumen:</span>
+                            <select x-model="mutationDocFilter" class="bg-white border border-slate-400 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none">
+                                <option value="ALL">Semua Dokumen</option>
+                                <option value="GR">GR (Penerimaan PO)</option>
+                                <option value="GD">GD (Pengiriman Sales)</option>
+                                <option value="SM">SM (Transfer Gudang)</option>
+                                <option value="ADJ">ADJ (Stock Adjustment)</option>
+                                <option value="RPKOUT">RPKOUT (Repack Out)</option>
+                                <option value="RPKIN">RPKIN (Repack In)</option>
+                                <option value="SR">SR (Retur Penjualan)</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <div class="flex items-center gap-2">
-                        <span class="font-bold text-slate-600">Dokumen:</span>
-                        <select x-model="mutationDocFilter" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold focus:outline-none">
-                            <option value="ALL">Semua Dokumen</option>
-                            <option value="GR">GR (Penerimaan PO)</option>
-                            <option value="GD">GD (Pengiriman Sales)</option>
-                            <option value="SM">SM (Transfer Gudang)</option>
-                            <option value="RPKOUT">RPKOUT (Repack Out)</option>
-                            <option value="RPKIN">RPKIN (Repack In)</option>
-                            <option value="SR">SR (Retur Penjualan)</option>
-                        </select>
+                    <!-- Baris 2: Filter Gudang (Searchable) & Nama Item (Searchable) -->
+                    <div class="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-300/80">
+                        <!-- Searchable Dropdown Gudang -->
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-slate-600 shrink-0">Gudang:</span>
+                            <div class="relative w-64" @click.outside="mutWhDropdownOpen = false">
+                                <div class="relative flex items-center">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                    <input type="text"
+                                           x-model="mutWhSearchText"
+                                           @focus="mutWhDropdownOpen = true"
+                                           @click="mutWhDropdownOpen = true"
+                                           @input="mutWhDropdownOpen = true; if (!mutWhSearchText.trim()) { mutationWhFilter = 'ALL'; }"
+                                           placeholder="-- Semua Gudang --"
+                                           autocomplete="off"
+                                           class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-400 rounded-xl pl-8 pr-8 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-slate-900">
+                                    <button type="button"
+                                            x-show="mutationWhFilter !== 'ALL' || mutWhSearchText"
+                                            x-cloak
+                                            @click="clearMutationWarehouse()"
+                                            class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                            title="Reset gudang">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                    <button type="button"
+                                            x-show="mutationWhFilter === 'ALL' && !mutWhSearchText"
+                                            @click="mutWhDropdownOpen = !mutWhDropdownOpen"
+                                            class="absolute right-2.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+                                <div x-show="mutWhDropdownOpen"
+                                     x-cloak
+                                     class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                    <button type="button"
+                                            @click="selectMutationWarehouse(null)"
+                                            :class="mutationWhFilter === 'ALL' ? 'bg-rose-50 text-rose-700' : 'hover:bg-slate-50 text-slate-700'"
+                                            class="w-full text-left px-3 py-2 text-xs font-bold transition-colors cursor-pointer">
+                                        -- Semua Gudang --
+                                    </button>
+                                    <template x-for="wh in filteredMutWarehouseOptions" :key="'mut-wh-' + wh.id">
+                                        <button type="button"
+                                                @click="selectMutationWarehouse(wh)"
+                                                :class="String(mutationWhFilter) === String(wh.id) ? 'bg-rose-50' : 'hover:bg-slate-50'"
+                                                class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                            <div class="min-w-0">
+                                                <div class="text-xs font-bold text-slate-900 truncate" x-text="wh.name"></div>
+                                                <div class="text-[10px] text-slate-400 truncate" x-text="wh.tap_name || ''"></div>
+                                            </div>
+                                            <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-600" x-text="wh.type"></span>
+                                        </button>
+                                    </template>
+                                    <template x-if="filteredMutWarehouseOptions.length === 0">
+                                        <div class="px-3 py-4 text-center text-xs text-slate-400 italic">Gudang tidak ditemukan.</div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Searchable Dropdown Nama Item / Produk -->
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-slate-600 shrink-0">Item / Produk:</span>
+                            <div class="relative w-72 sm:w-80" @click.outside="mutProdDropdownOpen = false">
+                                <div class="relative flex items-center">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                    <input type="text"
+                                           x-model="mutProdSearchText"
+                                           @focus="mutProdDropdownOpen = true"
+                                           @click="mutProdDropdownOpen = true"
+                                           @input="mutProdDropdownOpen = true; if (!mutProdSearchText.trim()) { mutationProductFilter = 'ALL'; }"
+                                           placeholder="-- Semua Item / Produk --"
+                                           autocomplete="off"
+                                           class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-400 rounded-xl pl-8 pr-8 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-slate-900">
+                                    <button type="button"
+                                            x-show="mutationProductFilter !== 'ALL' || mutProdSearchText"
+                                            x-cloak
+                                            @click="clearMutationProduct()"
+                                            class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                            title="Reset item">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                    <button type="button"
+                                            x-show="mutationProductFilter === 'ALL' && !mutProdSearchText"
+                                            @click="mutProdDropdownOpen = !mutProdDropdownOpen"
+                                            class="absolute right-2.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+                                <div x-show="mutProdDropdownOpen"
+                                     x-cloak
+                                     class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                    <button type="button"
+                                            @click="selectMutationProduct(null)"
+                                            :class="mutationProductFilter === 'ALL' ? 'bg-rose-50 text-rose-700' : 'hover:bg-slate-50 text-slate-700'"
+                                            class="w-full text-left px-3 py-2 text-xs font-bold transition-colors cursor-pointer">
+                                        -- Semua Item / Produk --
+                                    </button>
+                                    <template x-for="prod in filteredMutProductOptions" :key="'mut-prod-' + prod.id">
+                                        <button type="button"
+                                                @click="selectMutationProduct(prod)"
+                                                :class="String(mutationProductFilter) === String(prod.id) ? 'bg-rose-50' : 'hover:bg-slate-50'"
+                                                class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                            <div class="min-w-0">
+                                                <div class="text-xs font-bold text-slate-900 truncate" x-text="prod.name"></div>
+                                                <div class="text-[10px] font-mono text-slate-400 truncate" x-text="prod.sku || ''"></div>
+                                            </div>
+                                        </button>
+                                    </template>
+                                    <template x-if="filteredMutProductOptions.length === 0">
+                                        <div class="px-3 py-4 text-center text-xs text-slate-400 italic">Item tidak ditemukan.</div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -428,6 +548,13 @@
                                     </td>
                                     <td class="py-3 px-4 text-right font-mono font-extrabold text-slate-900" x-text="Number(m.balance_after).toLocaleString('id-ID')"></td>
                                     <td class="py-3 px-4 text-slate-500" x-text="m.notes || '-'"></td>
+                                </tr>
+                            </template>
+                            <template x-if="filteredMutations.length === 0">
+                                <tr>
+                                    <td colspan="8" class="py-10 text-center text-slate-400">
+                                        <p class="font-bold">Tidak ada data mutasi kartu stok yang sesuai filter.</p>
+                                    </td>
                                 </tr>
                             </template>
                         </tbody>
@@ -545,6 +672,7 @@
                 allMutations: @json($mutations),
                 allIccids: @json($iccids),
                 allWarehouses: @json($warehouses),
+                allProducts: @json($products),
                 categoryMap: @json($productCategories->keyBy('id')),
 
                 // Filters for Tab 1 (Balances)
@@ -559,6 +687,12 @@
                 // Filters for Tab 2 (Mutations)
                 mutationTypeFilter: 'ALL',
                 mutationDocFilter: 'ALL',
+                mutationWhFilter: 'ALL',
+                mutWhSearchText: '',
+                mutWhDropdownOpen: false,
+                mutationProductFilter: 'ALL',
+                mutProdSearchText: '',
+                mutProdDropdownOpen: false,
 
                 // Filters for Tab 3 (ICCIDs)
                 iccidStatusFilter: 'ALL',
@@ -664,6 +798,12 @@
                     this.hideZeroStock = false;
                     this.mutationTypeFilter = 'ALL';
                     this.mutationDocFilter = 'ALL';
+                    this.mutationWhFilter = 'ALL';
+                    this.mutWhSearchText = '';
+                    this.mutWhDropdownOpen = false;
+                    this.mutationProductFilter = 'ALL';
+                    this.mutProdSearchText = '';
+                    this.mutProdDropdownOpen = false;
                     this.iccidStatusFilter = 'ALL';
                     this.iccidSearch = '';
                 },
@@ -732,11 +872,69 @@
                     return this.filteredBalances.reduce((sum, item) => sum + (parseInt(item.quantity) || 0), 0);
                 },
 
+                // Tab 2 Searchable Dropdown Options & Actions
+                get filteredMutWarehouseOptions() {
+                    const list = Array.isArray(this.allWarehouses) ? this.allWarehouses : Object.values(this.allWarehouses || {});
+                    const q = String(this.mutWhSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(w =>
+                        String(w.name || '').toLowerCase().includes(q)
+                        || String(w.type || '').toLowerCase().includes(q)
+                        || String(w.tap_name || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectMutationWarehouse(wh) {
+                    if (!wh) {
+                        this.mutationWhFilter = 'ALL';
+                        this.mutWhSearchText = '';
+                    } else {
+                        this.mutationWhFilter = String(wh.id);
+                        this.mutWhSearchText = '[' + wh.type + '] ' + wh.name;
+                    }
+                    this.mutWhDropdownOpen = false;
+                },
+
+                clearMutationWarehouse() {
+                    this.mutationWhFilter = 'ALL';
+                    this.mutWhSearchText = '';
+                    this.mutWhDropdownOpen = true;
+                },
+
+                get filteredMutProductOptions() {
+                    const list = Array.isArray(this.allProducts) ? this.allProducts : Object.values(this.allProducts || {});
+                    const q = String(this.mutProdSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(p =>
+                        String(p.name || '').toLowerCase().includes(q)
+                        || String(p.sku || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectMutationProduct(prod) {
+                    if (!prod) {
+                        this.mutationProductFilter = 'ALL';
+                        this.mutProdSearchText = '';
+                    } else {
+                        this.mutationProductFilter = String(prod.id);
+                        this.mutProdSearchText = prod.name + (prod.sku ? ' [' + prod.sku + ']' : '');
+                    }
+                    this.mutProdDropdownOpen = false;
+                },
+
+                clearMutationProduct() {
+                    this.mutationProductFilter = 'ALL';
+                    this.mutProdSearchText = '';
+                    this.mutProdDropdownOpen = true;
+                },
+
                 // Tab 2 Filter Logic
                 get filteredMutations() {
                     return this.allMutations.filter(m => {
                         if (this.mutationTypeFilter !== 'ALL' && m.mutation_type !== this.mutationTypeFilter) return false;
                         if (this.mutationDocFilter !== 'ALL' && m.doc_type !== this.mutationDocFilter) return false;
+                        if (this.mutationWhFilter !== 'ALL' && String(m.warehouse_id) !== String(this.mutationWhFilter)) return false;
+                        if (this.mutationProductFilter !== 'ALL' && String(m.product_id) !== String(this.mutationProductFilter)) return false;
                         return true;
                     });
                 },
