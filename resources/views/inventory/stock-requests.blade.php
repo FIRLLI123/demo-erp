@@ -130,7 +130,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-medium">
-                        <template x-for="req in filteredRequests" :key="req.id">
+                        <template x-for="req in paginatedRequests" :key="req.id">
                             <tr class="hover:bg-slate-50/70 transition-colors">
                                 <td class="py-3.5 px-4 align-top whitespace-nowrap">
                                     <div class="font-mono font-extrabold text-slate-900" x-text="req.doc_number"></div>
@@ -252,6 +252,55 @@
                         </template>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- Pagination Footer -->
+            <div x-show="filteredRequests.length > 0"
+                 class="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 text-slate-600 font-medium">
+                    <span>
+                        Menampilkan
+                        <strong class="text-slate-900" x-text="pageStartIndex"></strong> -
+                        <strong class="text-slate-900" x-text="pageEndIndex"></strong>
+                        dari <strong class="text-slate-900" x-text="filteredRequests.length.toLocaleString('id-ID')"></strong> data
+                    </span>
+                    <span class="text-slate-300">|</span>
+                    <label class="inline-flex items-center gap-1.5">
+                        <span>Baris:</span>
+                        <select x-model.number="perPage" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 focus:outline-none">
+                            <option value="10">10</option>
+                            <option value="15">15</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="flex items-center gap-1 flex-wrap">
+                    <button type="button"
+                            @click="goToPage(currentPage - 1)"
+                            :disabled="currentPage <= 1"
+                            :class="currentPage <= 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-200 cursor-pointer'"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700">
+                        Prev
+                    </button>
+                    <template x-for="p in visiblePages" :key="'srq-pg-' + p">
+                        <button type="button"
+                                @click="goToPage(p)"
+                                :class="p === currentPage ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'"
+                                class="min-w-[30px] px-2 py-1 rounded-lg border font-bold cursor-pointer"
+                                x-text="p">
+                        </button>
+                    </template>
+                    <button type="button"
+                            @click="goToPage(currentPage + 1)"
+                            :disabled="currentPage >= totalPages"
+                            :class="currentPage >= totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-200 cursor-pointer'"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700">
+                        Next
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -443,6 +492,8 @@
                 dateFrom: '',
                 dateTo: '',
                 todayStr: '{{ date("Y-m-d") }}',
+                currentPage: 1,
+                perPage: 15,
                 allRequests: @json($requestsList ?? []),
 
                 sendModalOpen: false,
@@ -453,6 +504,12 @@
                 stockBalancesMap: @json($stockBalancesMap ?? []),
 
                 initIcons() {
+                    this.$watch('activeTab', () => { this.currentPage = 1; });
+                    this.$watch('searchQuery', () => { this.currentPage = 1; });
+                    this.$watch('datePreset', () => { this.currentPage = 1; });
+                    this.$watch('dateFrom', () => { this.currentPage = 1; });
+                    this.$watch('dateTo', () => { this.currentPage = 1; });
+                    this.$watch('perPage', () => { this.currentPage = 1; });
                     this.$nextTick(() => {
                         if (typeof lucide !== 'undefined') lucide.createIcons();
                     });
@@ -529,6 +586,45 @@
                         ].join(' ').toLowerCase();
                         return hay.includes(q);
                     });
+                },
+
+                get totalPages() {
+                    return Math.max(1, Math.ceil(this.filteredRequests.length / (Number(this.perPage) || 15)));
+                },
+
+                get paginatedRequests() {
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    const start = (page - 1) * size;
+                    return this.filteredRequests.slice(start, start + size);
+                },
+
+                get pageStartIndex() {
+                    if (this.filteredRequests.length === 0) return 0;
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    return (page - 1) * size + 1;
+                },
+
+                get pageEndIndex() {
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    return Math.min(page * size, this.filteredRequests.length);
+                },
+
+                get visiblePages() {
+                    const total = this.totalPages;
+                    const cur = Math.min(this.currentPage, total);
+                    const start = Math.max(1, cur - 2);
+                    const end = Math.min(total, start + 4);
+                    const adjStart = Math.max(1, end - 4);
+                    const pages = [];
+                    for (let p = adjStart; p <= end; p++) pages.push(p);
+                    return pages;
+                },
+
+                goToPage(p) {
+                    this.currentPage = Math.max(1, Math.min(this.totalPages, p));
                 },
 
                 get eligibleSourceWarehouses() {
