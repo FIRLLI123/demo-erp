@@ -15,11 +15,11 @@ class ApprovalController extends Controller
      */
     public function index(Request $request)
     {
-        // Pastikan ada data awal jika tabel masih kosong
-        // $this->ensureInitialData();
+        // Sinkronisasi otomatis SRQ pending yang mungkin sudah ada sebelum fitur integrasi ini
+        $this->syncPendingStockRequests();
 
         $tab = $request->get('tab', 'pending'); // 'pending' | 'history' | 'all'
-        $type = $request->get('type', 'ALL');   // 'ALL' | 'SALES_ORDER' | 'STOCK_MOVEMENT' | 'CREDIT_LIMIT' | 'PURCHASE_ORDER'
+        $type = $request->get('type', 'ALL');   // 'ALL' | 'SALES_ORDER' | 'STOCK_MOVEMENT' | 'STOCK_REQUEST' | 'CREDIT_LIMIT' | 'PURCHASE_ORDER'
         $search = $request->get('q');
 
         // Query dasar terfilter wilayah wewenang pengguna (TerritoryScope)
@@ -63,9 +63,108 @@ class ApprovalController extends Controller
             'rejected_count' => (clone $rejectedBase)->count(),
             'so_pending' => (clone $pendingBase)->where('approval_type', 'SALES_ORDER')->count(),
             'sm_pending' => (clone $pendingBase)->where('approval_type', 'STOCK_MOVEMENT')->count(),
+            'srq_pending' => (clone $pendingBase)->where('approval_type', 'STOCK_REQUEST')->count(),
             'credit_pending' => (clone $pendingBase)->where('approval_type', 'CREDIT_LIMIT')->count(),
             'po_pending' => (clone $pendingBase)->where('approval_type', 'PURCHASE_ORDER')->count(),
         ];
+
+        // Muat detail SRQ + daftar Gudang Sumber (MAIN/INVENTORY) + stok tersedia agar modal Kirim Cepat bisa langsung jalan di /approvals
+        $srqIds = $approvals->where('approval_type', 'STOCK_REQUEST')->pluck('reference_id')->filter()->unique()->values()->all();
+        $srqDetailsMap = [];
+        $sourceWarehouses = [];
+        $stockBalancesMap = [];
+
+        if (!empty($srqIds) && Schema::hasTable('stock_requests')) {
+            $srqRows = DB::table('stock_requests')
+                ->join('sales', 'stock_requests.sales_id', '=', 'sales.id')
+                ->leftJoin('taps', 'stock_requests.tap_id', '=', 'taps.id')
+                ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
+                ->leftJoin('warehouses as dest_wh', 'stock_requests.destination_warehouse_id', '=', 'dest_wh.id')
+                ->whereIn('stock_requests.id', $srqIds)
+                ->select(
+                    'stock_requests.*',
+                    'sales.name as sales_name',
+                    'sales.code as sales_code',
+                    'taps.name as tap_name',
+                    'clusters.name as cluster_name',
+                    'dest_wh.name as dest_warehouse_name'
+                )
+                ->get();
+
+            $srqItemsRaw = DB::table('stock_request_items')
+                ->join('products', 'stock_request_items.product_id', '=', 'products.id')
+                ->whereIn('stock_request_items.stock_request_id', $srqIds)
+                ->select(
+                    'stock_request_items.*',
+                    'products.sku',
+                    'products.name as product_name',
+                    'products.uom'
+                )
+                ->orderBy('stock_request_items.id')
+                ->get();
+
+            $itemsBySrq = [];
+            foreach ($srqItemsRaw as $it) {
+                $itemsBySrq[(int) $it->stock_request_id][] = [
+                    'product_id' => (int) $it->product_id,
+                    'sku' => (string) ($it->sku ?? '-'),
+                    'product_name' => (string) ($it->product_name ?? '-'),
+                    'uom' => (string) ($it->uom ?? 'PCS'),
+                    'quantity' => (int) $it->quantity,
+                ];
+            }
+
+            foreach ($srqRows as $r) {
+                $items = $itemsBySrq[(int) $r->id] ?? [];
+                $srqDetailsMap[(int) $r->id] = [
+                    'id' => (int) $r->id,
+                    'doc_number' => (string) $r->doc_number,
+                    'status' => (string) $r->status,
+                    'sales_name' => (string) ($r->sales_name ?? '-'),
+                    'sales_code' => (string) ($r->sales_code ?? '-'),
+                    'dest_warehouse_name' => (string) ($r->dest_warehouse_name ?? '-'),
+                    'tap_id' => $r->tap_id ? (int) $r->tap_id : null,
+                    'tap_name' => (string) ($r->tap_name ?? '-'),
+                    'cluster_name' => (string) ($r->cluster_name ?? '-'),
+                    'notes' => $r->notes ? (string) $r->notes : null,
+                    'total_qty' => (int) collect($items)->sum('quantity'),
+                    'items' => $items,
+                ];
+            }
+
+            $sourceWarehouses = TerritoryScope::applyWarehouseScope(
+                DB::table('warehouses')
+                    ->join('taps', 'warehouses.tap_id', '=', 'taps.id')
+                    ->where('warehouses.status', 'ACTIVE')
+                    ->whereIn('warehouses.type', ['MAIN', 'INVENTORY'])
+                    ->select(
+                        'warehouses.id',
+                        'warehouses.code',
+                        'warehouses.name',
+                        'warehouses.type',
+                        'warehouses.tap_id',
+                        'taps.name as tap_name'
+                    ),
+                'warehouses.id'
+            )
+                ->orderBy('warehouses.type')
+                ->orderBy('warehouses.name')
+                ->get()
+                ->values()
+                ->all();
+
+            $sourceWhIds = collect($sourceWarehouses)->pluck('id')->all();
+            if (!empty($sourceWhIds)) {
+                $balRows = DB::table('stock_balances')
+                    ->whereIn('warehouse_id', $sourceWhIds)
+                    ->select('warehouse_id', 'product_id', 'quantity', 'reserved_quantity')
+                    ->get();
+                foreach ($balRows as $b) {
+                    $avail = max(0, (int) $b->quantity - (int) ($b->reserved_quantity ?? 0));
+                    $stockBalancesMap[(int) $b->warehouse_id][(int) $b->product_id] = $avail;
+                }
+            }
+        }
 
         return view('approvals.index', [
             'headerTitle' => 'Pusat Persetujuan Terpadu',
@@ -75,6 +174,9 @@ class ApprovalController extends Controller
             'currentTab' => $tab,
             'currentType' => $type,
             'search' => $search,
+            'srqDetailsMap' => $srqDetailsMap,
+            'sourceWarehouses' => $sourceWarehouses,
+            'stockBalancesMap' => $stockBalancesMap,
         ]);
     }
 
@@ -83,6 +185,8 @@ class ApprovalController extends Controller
      */
     public function getPendingCount(Request $request)
     {
+        $this->syncPendingStockRequests();
+
         $query = DB::table('approvals')->where('approvals.status', 'PENDING');
         $this->applyScope($query);
         $count = $query->count();
@@ -91,6 +195,77 @@ class ApprovalController extends Controller
             'count' => $count,
             'timestamp' => now()->toIso8601String(),
         ]);
+    }
+
+    /**
+     * Pastikan setiap Request Stok (SRQ) berstatus APPROVED_SPV memiliki baris PENDING di tabel approvals.
+     */
+    protected function syncPendingStockRequests(): void
+    {
+        if (!Schema::hasTable('approvals') || !Schema::hasTable('stock_requests')) {
+            return;
+        }
+
+        $pendingSrqs = DB::table('stock_requests')
+            ->join('sales', 'stock_requests.sales_id', '=', 'sales.id')
+            ->leftJoin('warehouses as dest_wh', 'stock_requests.destination_warehouse_id', '=', 'dest_wh.id')
+            ->where('stock_requests.status', 'APPROVED_SPV')
+            ->whereNotExists(function ($q) {
+                $q->select(DB::raw(1))
+                    ->from('approvals')
+                    ->whereColumn('approvals.reference_id', 'stock_requests.id')
+                    ->where('approvals.approval_type', 'STOCK_REQUEST')
+                    ->where('approvals.status', 'PENDING');
+            })
+            ->select(
+                'stock_requests.id',
+                'stock_requests.doc_number',
+                'stock_requests.tap_id',
+                'stock_requests.destination_warehouse_id',
+                'stock_requests.notes',
+                'stock_requests.created_at',
+                'sales.name as sales_name',
+                'sales.code as sales_code',
+                'dest_wh.name as dest_warehouse_name'
+            )
+            ->limit(100)
+            ->get();
+
+        if ($pendingSrqs->isEmpty()) {
+            return;
+        }
+
+        $ids = $pendingSrqs->pluck('id')->all();
+        $qtyBySrq = DB::table('stock_request_items')
+            ->whereIn('stock_request_id', $ids)
+            ->select('stock_request_id', DB::raw('SUM(quantity) as total_qty'), DB::raw('COUNT(*) as item_count'))
+            ->groupBy('stock_request_id')
+            ->get()
+            ->keyBy('stock_request_id');
+
+        $now = now();
+        foreach ($pendingSrqs as $srq) {
+            $meta = $qtyBySrq[$srq->id] ?? null;
+            $totalQty = $meta ? (int) $meta->total_qty : 0;
+            $itemCount = $meta ? (int) $meta->item_count : 0;
+            $destName = $srq->dest_warehouse_name ?: 'Gudang Sales';
+            $notesPart = !empty($srq->notes) ? " • Catatan: {$srq->notes}" : '';
+
+            DB::table('approvals')->insert([
+                'approval_type' => 'STOCK_REQUEST',
+                'doc_number' => $srq->doc_number,
+                'reference_id' => $srq->id,
+                'tap_id' => $srq->tap_id ?: null,
+                'warehouse_id' => $srq->destination_warehouse_id ?: null,
+                'requestor_name' => "{$srq->sales_name} ({$srq->sales_code})",
+                'party_name' => "Tujuan: {$destName}",
+                'requested_amount' => $totalQty,
+                'description' => "Request Stok {$totalQty} pcs ({$itemCount} item){$notesPart}",
+                'status' => 'PENDING',
+                'created_at' => $srq->created_at ?: $now,
+                'updated_at' => $now,
+            ]);
+        }
     }
 
     /**

@@ -308,6 +308,25 @@ class MobileStockRequestController extends Controller
             }
 
             $itemSummary = $this->buildItemSummaryText($preparedItems);
+            $totalReqQty = (int) collect($preparedItems)->sum('quantity');
+
+            // Sinkronkan ke Pusat Persetujuan Web (/approvals) agar ikut badge notif & bisa diproses langsung
+            if (\Illuminate\Support\Facades\Schema::hasTable('approvals')) {
+                DB::table('approvals')->insert([
+                    'approval_type' => 'STOCK_REQUEST',
+                    'doc_number' => $docNumber,
+                    'reference_id' => $reqId,
+                    'tap_id' => $tapId ?: null,
+                    'warehouse_id' => $salesWh->id,
+                    'requestor_name' => "{$sales->name} ({$sales->code})",
+                    'party_name' => "Tujuan: {$salesWh->name}",
+                    'requested_amount' => $totalReqQty,
+                    'description' => "Request Stok {$totalReqQty} pcs ({$itemSummary})" . ($notes !== '' ? " • Catatan: {$notes}" : ''),
+                    'status' => 'PENDING',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
 
             // Notif ke Sales (langsung antre ke Admin Gudang tanpa SPV)
             MobileOrderController::logSalesActivity([
@@ -425,6 +444,44 @@ class MobileStockRequestController extends Controller
             }
 
             $itemSummary = $this->buildItemSummaryText($preparedItems);
+            $totalReqQty = (int) collect($preparedItems)->sum('quantity');
+
+            // Sinkronkan pengajuan ulang ke Pusat Persetujuan Web (/approvals)
+            if (\Illuminate\Support\Facades\Schema::hasTable('approvals')) {
+                $existingApp = DB::table('approvals')
+                    ->where('approval_type', 'STOCK_REQUEST')
+                    ->where('reference_id', $row->id)
+                    ->orderByDesc('id')
+                    ->first();
+                $descText = "Request Stok (Revisi #{$newResubmitCount}) {$totalReqQty} pcs ({$itemSummary})" . ($notes !== '' ? " • Catatan: {$notes}" : '');
+                if ($existingApp) {
+                    DB::table('approvals')->where('id', $existingApp->id)->update([
+                        'requested_amount' => $totalReqQty,
+                        'description' => $descText,
+                        'status' => 'PENDING',
+                        'approver_name' => null,
+                        'approver_notes' => null,
+                        'action_date' => null,
+                        'updated_at' => $now,
+                    ]);
+                } else {
+                    $destWhName = DB::table('warehouses')->where('id', $row->destination_warehouse_id)->value('name') ?? 'Gudang Sales';
+                    DB::table('approvals')->insert([
+                        'approval_type' => 'STOCK_REQUEST',
+                        'doc_number' => $row->doc_number,
+                        'reference_id' => $row->id,
+                        'tap_id' => $row->tap_id ?: null,
+                        'warehouse_id' => $row->destination_warehouse_id ?: null,
+                        'requestor_name' => "{$sales->name} ({$sales->code})",
+                        'party_name' => "Tujuan: {$destWhName}",
+                        'requested_amount' => $totalReqQty,
+                        'description' => $descText,
+                        'status' => 'PENDING',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+            }
 
             // Notif ke Sales (pengajuan ulang langsung masuk Admin Gudang)
             MobileOrderController::logSalesActivity([
@@ -494,6 +551,20 @@ class MobileStockRequestController extends Controller
             'status' => 'CANCELLED',
             'updated_at' => $now,
         ]);
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('approvals')) {
+            DB::table('approvals')
+                ->where('approval_type', 'STOCK_REQUEST')
+                ->where('reference_id', $row->id)
+                ->where('status', 'PENDING')
+                ->update([
+                    'status' => 'REJECTED',
+                    'approver_name' => (string) ($sales->name ?? 'Sales'),
+                    'approver_notes' => 'Dibatalkan oleh Sales via Mobile.',
+                    'action_date' => $now,
+                    'updated_at' => $now,
+                ]);
+        }
 
         MobileOrderController::logSalesActivity([
             'user_id' => (int) ($user->id ?? 0),

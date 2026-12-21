@@ -372,9 +372,28 @@ class StockRequestController extends Controller
                 'occurred_at' => $now,
             ]);
 
+            // Sinkronkan status di tabel approvals (Pusat Persetujuan)
+            if (\Illuminate\Support\Facades\Schema::hasTable('approvals')) {
+                DB::table('approvals')
+                    ->where('approval_type', 'STOCK_REQUEST')
+                    ->where('reference_id', $srq->id)
+                    ->where('status', 'PENDING')
+                    ->update([
+                        'status' => 'APPROVED',
+                        'approver_name' => $adminName,
+                        'approver_notes' => "Dikirim via {$smNumber} dari {$sourceWh->name} ({$totalQty} pcs).",
+                        'action_date' => $now,
+                        'updated_at' => $now,
+                    ]);
+            }
+
             DB::commit();
 
-            return redirect()->route('inventory.stock-requests', ['tab' => 'READY'])
+            $targetRedirect = $request->input('redirect_to') === 'approvals'
+                ? route('approvals.index')
+                : route('inventory.stock-requests', ['tab' => 'READY']);
+
+            return redirect($targetRedirect)
                 ->with('success', "Berhasil! Request [{$srq->doc_number}] telah dikirim via [{$smNumber}] (COMPLETED) dari {$sourceWh->name} ke {$destWh->name} ({$totalQty} pcs).");
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -457,10 +476,29 @@ class StockRequestController extends Controller
                 ]);
             }
 
+            // Sinkronkan status di tabel approvals (Pusat Persetujuan)
+            if (\Illuminate\Support\Facades\Schema::hasTable('approvals')) {
+                DB::table('approvals')
+                    ->where('approval_type', 'STOCK_REQUEST')
+                    ->where('reference_id', $srq->id)
+                    ->where('status', 'PENDING')
+                    ->update([
+                        'status' => 'REJECTED',
+                        'approver_name' => $adminName,
+                        'approver_notes' => $reason,
+                        'action_date' => $now,
+                        'updated_at' => $now,
+                    ]);
+            }
+
             DB::commit();
 
-            return redirect()->route('inventory.stock-requests', ['tab' => 'READY'])
-                ->with('success', "Request Stok [{$srq->doc_number}] berhasil ditolak. Notifikasi telah dikirim ke Sales dan SPV.");
+            $targetRedirect = $request->input('redirect_to') === 'approvals'
+                ? route('approvals.index')
+                : route('inventory.stock-requests', ['tab' => 'READY']);
+
+            return redirect($targetRedirect)
+                ->with('success', "Request Stok [{$srq->doc_number}] berhasil ditolak. Notifikasi telah dikirim ke Sales.");
         } catch (\Throwable $e) {
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal menolak Request Stok: ' . $e->getMessage());

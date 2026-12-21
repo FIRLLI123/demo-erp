@@ -28,16 +28,28 @@
         </div>
 
         <!-- KPI Summary Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
             <!-- Pending Action Card -->
             <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
                 <div>
                     <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Menunggu Persetujuan</p>
                     <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['pending_count'] }} <span class="text-xs font-normal text-slate-400">dokumen</span></h3>
-                    <p class="text-[10px] text-amber-600 font-semibold mt-0.5">Total Rp {{ number_format($kpi['pending_amount'], 0, ',', '.') }}</p>
+                    <p class="text-[10px] text-amber-600 font-semibold mt-0.5">Total antrean aktif</p>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
                     <i data-lucide="clock" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- Request Stok Sales (SRQ) Pending -->
+            <div class="bg-white p-4 rounded-xl border border-sky-200/90 shadow-xs flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] font-bold text-sky-700 uppercase tracking-wider">Request Stok (SRQ)</p>
+                    <h3 class="text-xl font-extrabold text-sky-800 mt-1">{{ $kpi['srq_pending'] ?? 0 }} <span class="text-xs font-normal text-slate-400">request</span></h3>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Siap pilih gudang &amp; kirim</p>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 border border-sky-100">
+                    <i data-lucide="package-plus" class="w-5 h-5"></i>
                 </div>
             </div>
 
@@ -125,8 +137,9 @@
                     <!-- Filter Type -->
                     <select name="type" onchange="this.form.submit()" class="text-xs bg-white border border-slate-400 rounded-xl px-3 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-1 focus:ring-slate-500">
                         <option value="ALL" {{ $currentType === 'ALL' ? 'selected' : '' }}>Semua Jenis</option>
+                        <option value="STOCK_REQUEST" {{ $currentType === 'STOCK_REQUEST' ? 'selected' : '' }}>Request Stok Sales (SRQ)</option>
+                        <option value="STOCK_MOVEMENT" {{ $currentType === 'STOCK_MOVEMENT' ? 'selected' : '' }}>Mutasi Stok (SM)</option>
                         <option value="SALES_ORDER" {{ $currentType === 'SALES_ORDER' ? 'selected' : '' }}>Sales Order (SO)</option>
-                        <option value="STOCK_MOVEMENT" {{ $currentType === 'STOCK_MOVEMENT' ? 'selected' : '' }}>Penerimaan Mutasi Stok (SM/GR)</option>
                         <option value="CREDIT_LIMIT" {{ $currentType === 'CREDIT_LIMIT' ? 'selected' : '' }}>Plafon Kredit Toko</option>
                         <option value="PURCHASE_ORDER" {{ $currentType === 'PURCHASE_ORDER' ? 'selected' : '' }}>Purchase Order (PO)</option>
                     </select>
@@ -179,6 +192,10 @@
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                                             <i data-lucide="shopping-bag" class="w-3 h-3"></i> Sales Order
                                         </span>
+                                    @elseif($item->approval_type === 'STOCK_REQUEST')
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+                                            <i data-lucide="package-plus" class="w-3 h-3 text-sky-600"></i> Request Stok (SRQ)
+                                        </span>
                                     @elseif($item->approval_type === 'STOCK_MOVEMENT')
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200">
                                             <i data-lucide="arrow-left-right" class="w-3 h-3 text-cyan-600"></i> Mutasi Masuk (SM)
@@ -207,17 +224,24 @@
                                     </span>
                                 </td>
 
-                                <!-- Nilai Nominal -->
+                                <!-- Nilai Nominal / Qty -->
                                 <td class="py-3.5 px-4 text-right">
-                                    <span class="font-bold text-slate-900 block font-mono">
-                                        Rp {{ number_format($item->requested_amount, 0, ',', '.') }}
-                                    </span>
-                                    @if($item->approval_type === 'CREDIT_LIMIT')
-                                        <span class="text-[10px] text-purple-600 font-medium">Pengajuan Plafon Baru</span>
-                                    @elseif($item->approval_type === 'SALES_ORDER')
-                                        <span class="text-[10px] text-blue-600 font-medium">Nilai Transaksi</span>
-                                    @elseif($item->approval_type === 'STOCK_MOVEMENT')
-                                        <span class="text-[10px] text-cyan-600 font-medium">Estimasi Nilai Mutasi</span>
+                                    @if($item->approval_type === 'STOCK_REQUEST')
+                                        <span class="font-bold text-sky-800 block font-mono">
+                                            {{ number_format($item->requested_amount, 0, ',', '.') }} pcs
+                                        </span>
+                                        <span class="text-[10px] text-sky-600 font-medium">Total Qty Diminta</span>
+                                    @else
+                                        <span class="font-bold text-slate-900 block font-mono">
+                                            Rp {{ number_format($item->requested_amount, 0, ',', '.') }}
+                                        </span>
+                                        @if($item->approval_type === 'CREDIT_LIMIT')
+                                            <span class="text-[10px] text-purple-600 font-medium">Pengajuan Plafon Baru</span>
+                                        @elseif($item->approval_type === 'SALES_ORDER')
+                                            <span class="text-[10px] text-blue-600 font-medium">Nilai Transaksi</span>
+                                        @elseif($item->approval_type === 'STOCK_MOVEMENT')
+                                            <span class="text-[10px] text-cyan-600 font-medium">Estimasi Nilai Mutasi</span>
+                                        @endif
                                     @endif
                                 </td>
 
@@ -262,23 +286,40 @@
                                 <!-- Aksi Tindakan -->
                                 <td class="py-3.5 px-4 text-right">
                                     @if($item->status === 'PENDING')
-                                        <div class="flex items-center justify-end gap-1.5">
-                                            <!-- Tombol Setujui -->
-                                            <button type="button" 
-                                                    @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ $item->party_name }}', 'APPROVE', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}')"
-                                                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs flex items-center gap-1">
-                                                <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                                                <span>Setujui</span>
-                                            </button>
+                                        @if($item->approval_type === 'STOCK_REQUEST')
+                                            <div class="flex items-center justify-end gap-1.5">
+                                                <button type="button"
+                                                        @click="openSrqSendModal({{ (int) $item->reference_id }})"
+                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 transition shadow-xs flex items-center gap-1 cursor-pointer">
+                                                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                                                    <span>Proses &amp; Kirim</span>
+                                                </button>
+                                                <button type="button"
+                                                        @click="openSrqRejectModal({{ (int) $item->reference_id }})"
+                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition shadow-xs flex items-center gap-1 cursor-pointer">
+                                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                                    <span>Tolak</span>
+                                                </button>
+                                            </div>
+                                        @else
+                                            <div class="flex items-center justify-end gap-1.5">
+                                                <!-- Tombol Setujui -->
+                                                <button type="button" 
+                                                        @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ $item->party_name }}', 'APPROVE', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}')"
+                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs flex items-center gap-1 cursor-pointer">
+                                                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                                                    <span>Setujui</span>
+                                                </button>
 
-                                            <!-- Tombol Tolak -->
-                                            <button type="button" 
-                                                    @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ $item->party_name }}', 'REJECT', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}')"
-                                                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition shadow-xs flex items-center gap-1">
-                                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                                <span>Tolak</span>
-                                            </button>
-                                        </div>
+                                                <!-- Tombol Tolak -->
+                                                <button type="button" 
+                                                        @click="openConfirmModal({{ $item->id }}, '{{ $item->doc_number }}', '{{ $item->party_name }}', 'REJECT', '{{ number_format($item->requested_amount, 0, ',', '.') }}', '{{ $item->approval_type }}')"
+                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition shadow-xs flex items-center gap-1 cursor-pointer">
+                                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                                    <span>Tolak</span>
+                                                </button>
+                                            </div>
+                                        @endif
                                     @else
                                         <span class="text-[11px] text-slate-400 italic">Selesai dievaluasi</span>
                                     @endif
@@ -386,6 +427,166 @@
             </div>
         </div>
 
+        <!-- Modal Kirim Cepat Request Stok (Quick SM) langsung dari Pusat Approval -->
+        <div x-show="srqSendModalOpen" x-cloak
+             @click.self="srqSendModalOpen = false"
+             class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden" @click.stop>
+                <div class="px-5 py-4 bg-sky-50 border-b border-sky-200 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                            <i data-lucide="send" class="w-4 h-4 text-sky-600"></i>
+                            <span>Proses &amp; Kirim Cepat Request Stok (Quick SM)</span>
+                        </h3>
+                        <p class="text-[11px] text-slate-600 mt-0.5" x-text="activeSrq ? (activeSrq.doc_number + ' • ' + activeSrq.sales_name + ' [' + activeSrq.sales_code + ']') : ''"></p>
+                    </div>
+                    <button type="button" @click="srqSendModalOpen = false" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form method="POST"
+                      :action="activeSrq ? `{{ url('inventory/stock-requests') }}/${activeSrq.id}/send` : '#'"
+                      data-loading-title="Menerbitkan SM Cepat"
+                      data-loading-sub="Memindahkan stok dari Gudang Sumber ke Gudang Sales..."
+                      data-doctype="SM">
+                    @csrf
+                    <input type="hidden" name="redirect_to" value="approvals">
+
+                    <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">
+                                    Pilih Gudang Sumber (MAIN / INVENTORY) <span class="text-rose-500">*</span>
+                                </label>
+                                <select name="source_warehouse_id"
+                                        x-model="selectedSourceWhId"
+                                        required
+                                        class="w-full text-xs font-bold text-slate-900 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                                    <option value="">-- Pilih Gudang Sumber --</option>
+                                    <template x-for="wh in eligibleSourceWarehouses" :key="'app-src-wh-' + wh.id">
+                                        <option :value="String(wh.id)" x-text="'[' + wh.type + '] ' + wh.name"></option>
+                                    </template>
+                                </select>
+                                <p x-show="activeSrq && eligibleSourceWarehouses.length === 0" class="text-[11px] text-rose-600 font-semibold mt-1">
+                                    Tidak ditemukan Gudang MAIN/INVENTORY aktif pada TAP ini.
+                                </p>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Gudang Tujuan (Sales)</label>
+                                <div class="w-full text-xs font-extrabold text-sky-900 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2.5"
+                                     x-text="activeSrq ? activeSrq.dest_warehouse_name : '-'"></div>
+                                <div class="text-[10px] text-slate-400 mt-1" x-text="activeSrq ? (activeSrq.tap_name + ' • ' + activeSrq.cluster_name) : ''"></div>
+                            </div>
+                        </div>
+
+                        <!-- Tabel Cek Stok Tersedia per Item -->
+                        <div class="border border-slate-200 rounded-xl overflow-hidden">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-2 px-3">Produk</th>
+                                        <th class="py-2 px-3 text-right">Qty Diminta</th>
+                                        <th class="py-2 px-3 text-right">Stok Sumber</th>
+                                        <th class="py-2 px-3 text-center">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-for="it in (activeSrq ? activeSrq.items : [])" :key="'app-srq-it-' + it.product_id">
+                                        <tr>
+                                            <td class="py-2 px-3">
+                                                <div class="font-bold text-slate-900" x-text="it.product_name"></div>
+                                                <div class="text-[10px] font-mono text-slate-400" x-text="it.sku"></div>
+                                            </td>
+                                            <td class="py-2 px-3 text-right font-mono font-extrabold text-slate-900" x-text="Number(it.quantity).toLocaleString('id-ID') + ' ' + it.uom"></td>
+                                            <td class="py-2 px-3 text-right font-mono font-bold"
+                                                :class="!selectedSourceWhId ? 'text-slate-400' : (getAvailableStock(it.product_id) >= Number(it.quantity) ? 'text-emerald-700' : 'text-rose-600')"
+                                                x-text="selectedSourceWhId ? (getAvailableStock(it.product_id).toLocaleString('id-ID') + ' ' + it.uom) : '-'"></td>
+                                            <td class="py-2 px-3 text-center">
+                                                <template x-if="!selectedSourceWhId">
+                                                    <span class="text-[10px] text-slate-400">Pilih gudang</span>
+                                                </template>
+                                                <template x-if="selectedSourceWhId && getAvailableStock(it.product_id) >= Number(it.quantity)">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Cukup</span>
+                                                </template>
+                                                <template x-if="selectedSourceWhId && getAvailableStock(it.product_id) < Number(it.quantity)">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Kurang</span>
+                                                </template>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Pengiriman (Opsional)</label>
+                            <input type="text" name="admin_notes" placeholder="Contoh: Stok fisik sudah dicek dan diserahkan..."
+                                   class="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 focus:bg-white focus:outline-none focus:border-sky-500">
+                        </div>
+                    </div>
+
+                    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                        <button type="button" @click="srqSendModalOpen = false" class="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer">
+                            Batal
+                        </button>
+                        <button type="submit"
+                                :disabled="!selectedSourceWhId || hasInsufficientStock"
+                                :class="(!selectedSourceWhId || hasInsufficientStock) ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-sky-600 hover:bg-sky-700'"
+                                class="px-4 py-2 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                            <span>Setujui &amp; Kirim SM Sekarang</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal Tolak Request Stok langsung dari Pusat Approval -->
+        <div x-show="srqRejectModalOpen" x-cloak
+             @click.self="srqRejectModalOpen = false"
+             class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden" @click.stop>
+                <div class="px-5 py-4 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-extrabold text-rose-900 text-sm">Tolak Request Stok Sales</h3>
+                        <p class="text-[11px] text-rose-700" x-text="activeSrq ? (activeSrq.doc_number + ' • ' + activeSrq.sales_name) : ''"></p>
+                    </div>
+                    <button type="button" @click="srqRejectModalOpen = false" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form method="POST"
+                      :action="activeSrq ? `{{ url('inventory/stock-requests') }}/${activeSrq.id}/reject` : '#'"
+                      data-loading-title="Memproses Penolakan"
+                      data-loading-sub="Mengirim notifikasi penolakan ke Sales..."
+                      data-doctype="SRQ">
+                    @csrf
+                    <input type="hidden" name="redirect_to" value="approvals">
+                    <div class="p-5 space-y-3">
+                        <p class="text-xs text-slate-600">
+                            Notifikasi penolakan akan dikirim ke <strong>Sales</strong>. Sales dapat mengedit &amp; mengajukan ulang request stoknya.
+                        </p>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Alasan Penolakan <span class="text-rose-500">*</span></label>
+                            <textarea name="reason" rows="3" required placeholder="Contoh: Stok fisik di gudang sedang kosong, silakan kurangi qty..." class="w-full text-xs font-medium bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 focus:bg-white focus:outline-none focus:border-rose-500"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                        <button type="button" @click="srqRejectModalOpen = false" class="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer">
+                            Batal
+                        </button>
+                        <button type="submit" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-extrabold cursor-pointer">
+                            Ya, Tolak Request
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
     </div>
 
     <script>
@@ -398,6 +599,58 @@
                 selectedAction: 'APPROVE',
                 selectedAmount: '',
                 selectedType: '',
+
+                // State Modal Request Stok (SRQ)
+                srqDetailsMap: @json($srqDetailsMap ?? (object) []),
+                allSourceWarehouses: @json($sourceWarehouses ?? []),
+                stockBalancesMap: @json($stockBalancesMap ?? (object) []),
+                srqSendModalOpen: false,
+                srqRejectModalOpen: false,
+                activeSrq: null,
+                selectedSourceWhId: '',
+
+                get eligibleSourceWarehouses() {
+                    if (!this.activeSrq || !this.activeSrq.tap_id) return [];
+                    const tapId = String(this.activeSrq.tap_id);
+                    return this.allSourceWarehouses.filter(w => String(w.tap_id) === tapId);
+                },
+
+                getAvailableStock(productId) {
+                    if (!this.selectedSourceWhId) return 0;
+                    const whMap = this.stockBalancesMap[this.selectedSourceWhId] || {};
+                    return Number(whMap[productId] || 0);
+                },
+
+                get hasInsufficientStock() {
+                    if (!this.activeSrq || !this.selectedSourceWhId) return false;
+                    return (this.activeSrq.items || []).some(it => this.getAvailableStock(it.product_id) < Number(it.quantity));
+                },
+
+                openSrqSendModal(srqId) {
+                    const detail = this.srqDetailsMap[srqId] || this.srqDetailsMap[String(srqId)] || null;
+                    if (!detail) return;
+                    this.activeSrq = detail;
+                    this.selectedSourceWhId = '';
+                    this.srqRejectModalOpen = false;
+                    this.srqSendModalOpen = true;
+                    this.$nextTick(() => {
+                        if (this.eligibleSourceWarehouses.length === 1) {
+                            this.selectedSourceWhId = String(this.eligibleSourceWarehouses[0].id);
+                        }
+                        if (window.lucide) window.lucide.createIcons();
+                    });
+                },
+
+                openSrqRejectModal(srqId) {
+                    const detail = this.srqDetailsMap[srqId] || this.srqDetailsMap[String(srqId)] || null;
+                    if (!detail) return;
+                    this.activeSrq = detail;
+                    this.srqSendModalOpen = false;
+                    this.srqRejectModalOpen = true;
+                    this.$nextTick(() => {
+                        if (window.lucide) window.lucide.createIcons();
+                    });
+                },
 
                 openConfirmModal(id, doc, party, action, amount, type) {
                     this.selectedId = id;
