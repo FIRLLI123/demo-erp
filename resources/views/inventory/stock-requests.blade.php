@@ -50,7 +50,60 @@
                     <span>Semua</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px]"
                           :class="activeTab === 'ALL' ? 'bg-white/25 text-white' : 'bg-slate-300/70 text-slate-700'"
-                          x-text="allRequests.length"></span>
+                          x-text="dateFilteredRequests.length"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Baris Filter Periode Tanggal (Seperti Stock Movement) -->
+        <div class="mb-4 p-3.5 rounded-2xl bg-slate-200/75 border border-slate-300 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-slate-700 mr-1 flex items-center gap-1">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-500"></i>
+                    <span>Periode Tanggal Request:</span>
+                </span>
+                <button type="button"
+                        @click="setDatePreset('ALL')"
+                        class="px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer"
+                        :class="datePreset === 'ALL' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'">
+                    Semua
+                </button>
+                <button type="button"
+                        @click="setDatePreset('TODAY')"
+                        class="px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer"
+                        :class="datePreset === 'TODAY' ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'">
+                    Hari Ini
+                </button>
+                <button type="button"
+                        @click="setDatePreset('7DAYS')"
+                        class="px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer"
+                        :class="datePreset === '7DAYS' ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'">
+                    7 Hari
+                </button>
+                <button type="button"
+                        @click="setDatePreset('MONTH')"
+                        class="px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer"
+                        :class="datePreset === 'MONTH' ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'">
+                    Bulan Ini
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+                <input type="date"
+                       x-model="dateFrom"
+                       @change="datePreset = 'CUSTOM'"
+                       class="bg-white border border-slate-400 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none">
+                <span class="text-slate-500 font-bold">s/d</span>
+                <input type="date"
+                       x-model="dateTo"
+                       @change="datePreset = 'CUSTOM'"
+                       class="bg-white border border-slate-400 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none">
+                <button type="button"
+                        x-show="datePreset !== 'ALL' || dateFrom || dateTo"
+                        x-cloak
+                        @click="setDatePreset('ALL')"
+                        class="px-2.5 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold cursor-pointer">
+                    Reset
                 </button>
             </div>
         </div>
@@ -386,6 +439,10 @@
             return {
                 activeTab: '{{ $initialTab ?? 'READY' }}',
                 searchQuery: @json($initialSearch ?? ''),
+                datePreset: 'ALL', // ALL | TODAY | 7DAYS | MONTH | CUSTOM
+                dateFrom: '',
+                dateTo: '',
+                todayStr: '{{ date("Y-m-d") }}',
                 allRequests: @json($requestsList ?? []),
 
                 sendModalOpen: false,
@@ -405,19 +462,56 @@
                     this.activeTab = tab;
                 },
 
+                setDatePreset(preset) {
+                    this.datePreset = preset;
+                    const today = new Date(this.todayStr + 'T00:00:00');
+                    const fmt = (d) => {
+                        const y = d.getFullYear();
+                        const m = String(d.getMonth() + 1).padStart(2, '0');
+                        const day = String(d.getDate()).padStart(2, '0');
+                        return `${y}-${m}-${day}`;
+                    };
+
+                    if (preset === 'ALL') {
+                        this.dateFrom = '';
+                        this.dateTo = '';
+                    } else if (preset === 'TODAY') {
+                        this.dateFrom = this.todayStr;
+                        this.dateTo = this.todayStr;
+                    } else if (preset === '7DAYS') {
+                        const start = new Date(today);
+                        start.setDate(start.getDate() - 6);
+                        this.dateFrom = fmt(start);
+                        this.dateTo = this.todayStr;
+                    } else if (preset === 'MONTH') {
+                        const start = new Date(today.getFullYear(), today.getMonth(), 1);
+                        this.dateFrom = fmt(start);
+                        this.dateTo = this.todayStr;
+                    }
+                },
+
+                get dateFilteredRequests() {
+                    return this.allRequests.filter(r => {
+                        const d = (r.request_date || '').trim();
+                        if (this.dateFrom && d && d < this.dateFrom) return false;
+                        if (this.dateTo && d && d > this.dateTo) return false;
+                        return true;
+                    });
+                },
+
                 get readyCount() {
-                    return this.allRequests.filter(r => r.status === 'APPROVED_SPV').length;
+                    return this.dateFilteredRequests.filter(r => r.status === 'APPROVED_SPV').length;
                 },
                 get sentCount() {
-                    return this.allRequests.filter(r => r.status === 'SENT').length;
+                    return this.dateFilteredRequests.filter(r => r.status === 'SENT').length;
                 },
                 get rejectedCount() {
-                    return this.allRequests.filter(r => r.status === 'REJECTED_ADMIN').length;
+                    return this.dateFilteredRequests.filter(r => r.status === 'REJECTED_ADMIN').length;
                 },
 
                 get filteredRequests() {
                     const q = (this.searchQuery || '').trim().toLowerCase();
-                    return this.allRequests.filter(r => {
+                    return this.dateFilteredRequests.filter(r => {
                         if (this.activeTab === 'READY' && r.status !== 'APPROVED_SPV') return false;
                         if (this.activeTab === 'SENT' && r.status !== 'SENT') return false;
                         if (this.activeTab === 'REJECTED' && r.status !== 'REJECTED_ADMIN') return false;

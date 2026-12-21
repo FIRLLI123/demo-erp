@@ -83,6 +83,7 @@ class StockRequestController extends Controller
             return [
                 'id' => (int) $r->id,
                 'doc_number' => (string) $r->doc_number,
+                'request_date' => $r->request_date ? date('Y-m-d', strtotime($r->request_date)) : '',
                 'request_date_label' => $r->request_date ? date('d M Y', strtotime($r->request_date)) : '-',
                 'status' => (string) $r->status,
                 'resubmit_count' => (int) ($r->resubmit_count ?? 0),
