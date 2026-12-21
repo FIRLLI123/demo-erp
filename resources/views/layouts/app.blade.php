@@ -473,7 +473,7 @@
                 @endcanany
                             
                 <!-- Group: PENGADAAN & DISTRIBUSI (Collapsible Dropdown) -->
-                @canany(['po.view', 'gr.view', 'stock_movement.view', 'stock_opname.view', 'stock_opname.create', 'inventory.view'])
+                @canany(['po.view', 'gr.view', 'stock_movement.view', 'stock_request.view', 'approvals.stock_request', 'stock_opname.view', 'stock_opname.create', 'inventory.view'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('procurement')" 
                             :class="openMenus.procurement ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -517,7 +517,7 @@
                             <span class="text-[9px] bg-cyan-500/20 text-cyan-400 px-1.5 py-0.5 rounded font-mono font-bold">SM</span>
                         </a>
                         @endcan
-                        @canany(['stock_movement.view', 'inventory.view'])
+                        @canany(['stock_request.view', 'approvals.stock_request', 'approvals.manage'])
                         <a href="{{ route('inventory.stock-requests') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('inventory.stock-requests*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('inventory.stock-requests*') ? 'bg-sky-400 ring-2 ring-sky-400/40' : 'bg-slate-600' }}"></span>
@@ -567,7 +567,7 @@
                 @endcanany
 
                 <!-- Group: PENJUALAN (Collapsible Dropdown) -->
-                @canany(['so.view', 'delivery.view'])
+                @canany(['so.view', 'delivery.view', 'consignment.view'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('sales')" 
                             :class="openMenus.sales ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -590,6 +590,8 @@
                             </div>
                             <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono font-bold">SO-GD</span>
                         </a>
+                        @endcanany
+                        @can('consignment.view')
                         <a href="{{ route('sales.consignments') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('sales.consignments*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-teal-400 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('sales.consignments*') ? 'bg-teal-400 ring-2 ring-teal-400/40' : 'bg-slate-600' }}"></span>
@@ -597,7 +599,7 @@
                             </div>
                             <span class="text-[9px] bg-teal-500/20 text-teal-300 px-1.5 py-0.5 rounded font-mono font-bold">KN-RK</span>
                         </a>
-                        @endcanany
+                        @endcan
                         {{-- Hidden from sidebar per user request (masih bisa diakses via URL /sales/targets)
                         @can('so.view')
                         <a href="{{ route('sales.targets') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('sales.targets*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
@@ -614,7 +616,7 @@
                 @endcanany
 
                 <!-- Group: KEUANGAN & KAS/BANK (Collapsible Dropdown) -->
-                @canany(['finance.view', 'so.view'])
+                @canany(['finance.view', 'deposit.view'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('finance')" 
                             :class="openMenus.finance ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -638,7 +640,7 @@
                             <span class="text-[9px] bg-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded font-mono font-bold">FINANCE</span>
                         </a>
                         @endcan
-                        @canany(['so.view', 'finance.view'])
+                        @can('deposit.view')
                         <a href="{{ route('sales.deposits') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('sales.deposits*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('sales.deposits*') ? 'bg-sky-400 ring-2 ring-sky-400/40' : 'bg-slate-600' }}"></span>
@@ -646,13 +648,13 @@
                             </div>
                             <span class="text-[9px] bg-sky-500/20 text-sky-400 px-1.5 py-0.5 rounded font-mono font-bold">LA/FP</span>
                         </a>
-                        @endcanany
+                        @endcan
                     </div>
                 </div>
                 @endcanany
 
                 <!-- Group: PUSAT LAPORAN & EKSPOR (Collapsible Dropdown) -->
-                @canany(['reports.view', 'audit.view'])
+                @canany(['reports.view', 'audit.view', 'devices.view'])
                 <div class="space-y-1">
                     <button type="button" @click="toggle('reports')" 
                             :class="openMenus.reports ? 'bg-slate-800/90 text-white font-bold ring-1 ring-slate-700/60 shadow-xs' : 'text-slate-300 hover:bg-slate-800/50 hover:text-white font-semibold'"
@@ -684,6 +686,8 @@
                             </div>
                             <span class="text-[9px] bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded font-mono font-bold">AUDIT LOG</span>
                         </a>
+                        @endcan
+                        @can('devices.view')
                         <a href="{{ route('reports.devices') }}" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all {{ request()->routeIs('reports.devices*') ? 'bg-[#1E293B] text-white font-extrabold border-l-4 border-rose-500 shadow-md ring-1 ring-white/10' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white font-medium' }}">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('reports.devices*') ? 'bg-emerald-400 ring-2 ring-emerald-400/40' : 'bg-slate-600' }}"></span>

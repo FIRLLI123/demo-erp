@@ -13,8 +13,9 @@ class RolePermissionController extends Controller
      */
     public function index()
     {
-        // Pastikan seluruh permission granular Pusat Approval tersedia otomatis di matriks tanpa perlu seed manual
-        $requiredApprovalPerms = [
+        // Pastikan seluruh permission granular (Approval, Menu Baru, Tracking, & Master) tersedia otomatis di matriks tanpa perlu seed manual
+        $requiredPerms = [
+            // Pusat Approval (Per Jenis)
             'approvals.manage',
             'approvals.stock_request',
             'approvals.stock_movement',
@@ -23,9 +24,20 @@ class RolePermissionController extends Controller
             'approvals.purchase_order',
             'so.approve',
             'stock_movement.approve',
+            // Menu Baru & Granular
+            'stock_request.view',
+            'stock_movement.multi',
+            'stock_opname.view',
+            'consignment.view',
+            'deposit.view',
+            'deposit.void',
+            'devices.view',
+            'tracking.view',
+            'master.customers.approve',
+            'users.force_logout',
         ];
         $createdAny = false;
-        foreach ($requiredApprovalPerms as $permName) {
+        foreach ($requiredPerms as $permName) {
             $perm = Permission::firstOrCreate(['name' => $permName, 'guard_name' => 'web']);
             if ($perm->wasRecentlyCreated) {
                 $createdAny = true;
@@ -54,32 +66,32 @@ class RolePermissionController extends Controller
                 'color' => 'emerald'
             ],
             'Gudang & Mutasi Stok' => [
-                'prefix' => ['inventory.', 'stock_movement.', 'stock_opname.'],
-                'description' => 'Akses kartu stok, mutasi antar gudang (SM Biasa & Multi Excel), dan penyesuaian opname.',
+                'prefix' => ['inventory.', 'stock_movement.', 'stock_opname.', 'stock_request.'],
+                'description' => 'Akses kartu stok, mutasi antar gudang (SM Biasa & Multi Excel), Request Stok Sales, dan penyesuaian opname.',
                 'icon' => 'boxes',
                 'color' => 'cyan'
             ],
-            'Penjualan (Sales Order & Delivery)' => [
-                'prefix' => ['so.', 'delivery.'],
-                'description' => 'Akses input Sales Order (SO), cetak pengiriman (GD), dan hak VOID pesanan.',
+            'Penjualan (Sales Order, Delivery & Konsinyasi)' => [
+                'prefix' => ['so.', 'delivery.', 'consignment.'],
+                'description' => 'Akses input Sales Order (SO), cetak pengiriman (GD), Konsinyasi Sales, dan hak VOID pesanan.',
                 'icon' => 'shopping-bag',
                 'color' => 'amber'
             ],
-            'Keuangan & Kasir' => [
-                'prefix' => ['finance.'],
-                'description' => 'Akses buku kas/bank, pembuatan BBM, tanda terima kasir (TTK), dan VOID pembayaran.',
+            'Keuangan, Kasir & Deposit' => [
+                'prefix' => ['finance.', 'deposit.'],
+                'description' => 'Akses buku kas/bank, BBM, tanda terima kasir (TTK), Deposit LA/FINPAY, dan VOID pembayaran.',
                 'icon' => 'receipt',
                 'color' => 'rose'
             ],
-            'Pusat Laporan & Audit' => [
-                'prefix' => ['reports.', 'audit.'],
-                'description' => 'Akses unduh laporan eksekutif (Excel/PDF) dan log aktivitas audit trail.',
+            'Pusat Laporan, Audit & Tracking' => [
+                'prefix' => ['reports.', 'audit.', 'devices.', 'tracking.'],
+                'description' => 'Akses unduh laporan eksekutif (Excel/PDF), log aktivitas, Informasi Device, dan Tracking Sales.',
                 'icon' => 'file-spreadsheet',
                 'color' => 'indigo'
             ],
             'Master Data & Sistem' => [
                 'prefix' => ['master.', 'roles.', 'users.'],
-                'description' => 'Akses konfigurasi master produk, customer, harga, pengelolaan role & akses, serta reset sesi pengguna.',
+                'description' => 'Akses konfigurasi master produk, customer, approval outlet baru, harga, role & akses, serta paksa logout pengguna.',
                 'icon' => 'settings',
                 'color' => 'slate'
             ],

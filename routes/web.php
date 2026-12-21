@@ -217,7 +217,7 @@ Route::middleware(['auth', 'single.session'])->group(function () {
     Route::prefix('inventory')->name('inventory.')->group(function () {
         Route::get('/', [InventoryController::class, 'index'])->middleware('perm:inventory.view')->name('index');
         Route::get('/export-balances', [InventoryController::class, 'exportBalances'])->middleware('perm:inventory.view')->name('export-balances');
-        Route::get('/stock-requests', [\App\Http\Controllers\StockRequestController::class, 'index'])->middleware('perm:stock_movement.view|inventory.view')->name('stock-requests');
+        Route::get('/stock-requests', [\App\Http\Controllers\StockRequestController::class, 'index'])->middleware('perm:stock_request.view|approvals.stock_request|approvals.manage')->name('stock-requests');
         Route::post('/stock-requests/{id}/send', [\App\Http\Controllers\StockRequestController::class, 'send'])->middleware('perm:stock_movement.create|approvals.stock_request|approvals.manage')->name('stock-requests.send');
         Route::post('/stock-requests/{id}/reject', [\App\Http\Controllers\StockRequestController::class, 'reject'])->middleware('perm:stock_movement.create|approvals.stock_request|approvals.manage')->name('stock-requests.reject');
         Route::get('/iccids', [InventoryController::class, 'iccids'])->middleware('perm:inventory.view')->name('iccids');
@@ -234,9 +234,9 @@ Route::middleware(['auth', 'single.session'])->group(function () {
     // Sales (SO, Approval, GD, Cetak Nota, Retur, Target & Komisi, Deposit LA/FINPAY)
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('/', [SalesController::class, 'index'])->middleware('perm:so.view|delivery.view')->name('index');
-        Route::get('/consignments', [\App\Http\Controllers\ConsignmentWebController::class, 'index'])->middleware('perm:so.view|delivery.view')->name('consignments');
-        Route::get('/deposits', [\App\Http\Controllers\DepositController::class, 'index'])->middleware('perm:so.view|finance.view')->name('deposits');
-        Route::post('/deposits/void/{id}', [\App\Http\Controllers\DepositController::class, 'void'])->middleware('perm:so.void|finance.void_payment')->name('deposits.void');
+        Route::get('/consignments', [\App\Http\Controllers\ConsignmentWebController::class, 'index'])->middleware('perm:consignment.view')->name('consignments');
+        Route::get('/deposits', [\App\Http\Controllers\DepositController::class, 'index'])->middleware('perm:deposit.view')->name('deposits');
+        Route::post('/deposits/void/{id}', [\App\Http\Controllers\DepositController::class, 'void'])->middleware('perm:deposit.void')->name('deposits.void');
         Route::get('/returns', [SalesController::class, 'returnsIndex'])->middleware('perm:so.view|delivery.view')->name('returns');
         Route::get('/targets', [SalesController::class, 'targets'])->middleware('perm:so.view')->name('targets');
         Route::post('/store', [SalesController::class, 'store'])->middleware('perm:so.create')->name('store');
@@ -263,13 +263,13 @@ Route::middleware(['auth', 'single.session'])->group(function () {
     Route::prefix('reports')->name('reports.')->group(function () {
         Route::get('/', [ReportController::class, 'index'])->middleware('perm:reports.view')->name('index');
         Route::get('/audit', [AuditLogController::class, 'index'])->middleware('perm:audit.view')->name('audit');
-        Route::get('/devices', [UserDeviceController::class, 'index'])->middleware('perm:audit.view')->name('devices');
+        Route::get('/devices', [UserDeviceController::class, 'index'])->middleware('perm:devices.view')->name('devices');
         Route::get('/export-excel', [ReportController::class, 'exportExcel'])->middleware('perm:reports.view')->name('export-excel');
         Route::get('/print-pdf', [ReportController::class, 'printPdf'])->middleware('perm:reports.view')->name('print-pdf');
     });
 
     // Tracking & Informasi Sales Force
-    Route::prefix('tracking')->name('tracking.')->group(function () {
+    Route::prefix('tracking')->name('tracking.')->middleware('perm:tracking.view')->group(function () {
         Route::get('/locations', [TrackingController::class, 'locations'])->name('locations');
         Route::get('/pjp', [TrackingController::class, 'pjp'])->name('pjp');
         Route::get('/devices', [TrackingController::class, 'devices'])->name('devices');
