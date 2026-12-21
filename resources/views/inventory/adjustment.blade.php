@@ -213,7 +213,7 @@
 
                 <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
-                <!-- Modal Panel -->
+                <!-- Modal Panel (Opsi 1: Tabel Isi Langsung Multi-Item) -->
                 <div x-show="isModalOpen" 
                      x-transition:enter="ease-out duration-300"
                      x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
@@ -221,210 +221,289 @@
                      x-transition:leave="ease-in duration-200"
                      x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                      x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                     class="inline-block align-bottom bg-white rounded-3xl text-left overflow-visible shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-slate-100">
+                     class="inline-block align-bottom bg-white rounded-3xl text-left overflow-visible shadow-2xl transform transition-all sm:my-6 sm:align-middle sm:max-w-5xl sm:w-full border border-slate-200">
                     
                     <form action="{{ route('inventory.adjustment.store') }}" 
                           method="POST" 
-                          @submit="isSubmitting = true" 
+                          @submit="handleFormSubmit($event)" 
                           data-loading-title="Memproses Penyesuaian Stok"
                           data-loading-sub="Menyesuaikan saldo fisik gudang & mencatat kartu mutasi..."
                           data-doctype="ADJ">
                         @csrf
                         <!-- Header Modal -->
-                        <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                        <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/80 rounded-t-3xl flex items-center justify-between">
                             <div class="flex items-center gap-3">
                                 <div class="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center">
                                     <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
                                 </div>
                                 <div>
-                                    <h3 class="text-sm font-extrabold text-slate-900">Form Stock Adjustment</h3>
-                                    <p class="text-[11px] text-slate-500">Penyesuaian saldo fisik gudang</p>
+                                    <h3 class="text-sm font-extrabold text-slate-900">Form Stock Adjustment Multi-Item</h3>
+                                    <p class="text-[11px] text-slate-500">Pilih gudang, lalu isi qty langsung di baris produk yang ingin disesuaikan (baris kosong otomatis diabaikan).</p>
                                 </div>
                             </div>
-                            <button type="button" @click="closeModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                            <button type="button" @click="closeModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer">
                                 <i data-lucide="x" class="w-5 h-5"></i>
                             </button>
                         </div>
 
                         <!-- Form Body -->
-                        <div class="p-6 space-y-4 text-xs">
-                            <!-- 1. Pilihan Gudang -->
-                            <!-- 1. Pilihan Gudang (Searchable) -->
-                            <div>
-                                <label class="block font-bold text-slate-700 mb-1">Gudang <span class="text-rose-500">*</span></label>
-                                <input type="hidden" name="warehouse_id" :value="formWarehouse" required>
-                                <div class="relative" @click.outside="whDropdownOpen = false">
-                                    <div class="relative flex items-center">
-                                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
-                                        <input type="text"
-                                               x-model="whSearchText"
-                                               @focus="whDropdownOpen = true"
-                                               @click="whDropdownOpen = true"
-                                               @input="whDropdownOpen = true; if (!whSearchText) { formWarehouse = ''; currentStock = 0; }"
-                                               placeholder="Ketik cari nama / tipe gudang..."
-                                               autocomplete="off"
-                                               class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl pl-8 pr-8 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
-                                        <button type="button"
-                                                x-show="formWarehouse || whSearchText"
-                                                x-cloak
-                                                @click="clearWarehouse()"
-                                                class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                                                title="Ganti gudang">
-                                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                        </button>
-                                        <button type="button"
-                                                x-show="!formWarehouse && !whSearchText"
-                                                @click="whDropdownOpen = !whDropdownOpen"
-                                                class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
-                                            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-                                        </button>
-                                    </div>
-                                    <div x-show="whDropdownOpen"
-                                         x-cloak
-                                         class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
-                                        <template x-for="(wh, wIdx) in filteredWarehouseOptions" :key="'adj-wh-' + wh.id + '-' + wIdx">
+                        <div class="p-5 space-y-4 text-xs">
+                            <!-- 1. Baris Header Form: Gudang, Tanggal, Alasan -->
+                            <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                                <!-- Pilihan Gudang (Searchable) -->
+                                <div class="md:col-span-5">
+                                    <label class="block font-bold text-slate-700 mb-1">Gudang <span class="text-rose-500">*</span></label>
+                                    <input type="hidden" name="warehouse_id" :value="formWarehouse" required>
+                                    <div class="relative" @click.outside="whDropdownOpen = false">
+                                        <div class="relative flex items-center">
+                                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                            <input type="text"
+                                                   x-model="whSearchText"
+                                                   @focus="whDropdownOpen = true"
+                                                   @click="whDropdownOpen = true"
+                                                   @input="whDropdownOpen = true; if (!whSearchText) { formWarehouse = ''; }"
+                                                   placeholder="Ketik cari nama / tipe gudang..."
+                                                   autocomplete="off"
+                                                   class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl pl-8 pr-8 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
                                             <button type="button"
-                                                    @click="selectWarehouse(wh)"
-                                                    :class="String(formWarehouse) === String(wh.id) ? 'bg-purple-50' : 'hover:bg-slate-50'"
-                                                    class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
-                                                <span class="text-xs font-bold text-slate-900 truncate" x-text="wh.name"></span>
-                                                <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-600" x-text="wh.type"></span>
+                                                    x-show="formWarehouse || whSearchText"
+                                                    x-cloak
+                                                    @click="clearWarehouse()"
+                                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                    title="Ganti gudang">
+                                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
                                             </button>
-                                        </template>
-                                        <template x-if="filteredWarehouseOptions.length === 0">
-                                            <div class="px-3 py-4 text-center text-xs text-slate-400 italic">
-                                                Gudang tidak ditemukan.
-                                            </div>
-                                        </template>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 2. Pilihan Produk (Searchable seperti PO & SM) -->
-                            <div>
-                                <label class="block font-bold text-slate-700 mb-1">Produk <span class="text-rose-500">*</span></label>
-                                <input type="hidden" name="product_id" :value="formProduct" required>
-                                <div class="relative" @click.outside="productDropdownOpen = false">
-                                    <div class="relative flex items-center">
-                                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
-                                        <input type="text"
-                                               x-model="productSearchText"
-                                               @focus="productDropdownOpen = true"
-                                               @input="productDropdownOpen = true; if (formProduct) { formProduct = ''; currentStock = 0; }"
-                                               placeholder="Ketik cari SKU atau nama produk..."
-                                               autocomplete="off"
-                                               class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl pl-8 pr-8 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
-                                        <button type="button"
-                                                x-show="formProduct || productSearchText"
-                                                x-cloak
-                                                @click="clearProduct()"
-                                                class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                                                title="Ganti produk">
-                                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                        </button>
-                                    </div>
-
-                                    <div x-show="productDropdownOpen"
-                                         x-cloak
-                                         class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
-                                        <template x-for="prod in filteredProductOptions" :key="prod.id">
                                             <button type="button"
-                                                    @click="selectProduct(prod)"
-                                                    :class="String(formProduct) === String(prod.id) ? 'bg-purple-50' : 'hover:bg-slate-50'"
-                                                    class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
-                                                <div class="min-w-0">
-                                                    <div class="text-xs font-bold text-slate-900 truncate" x-text="prod.name"></div>
-                                                    <div class="text-[10px] font-mono text-slate-500" x-text="prod.sku"></div>
+                                                    x-show="!formWarehouse && !whSearchText"
+                                                    @click="whDropdownOpen = !whDropdownOpen"
+                                                    class="absolute right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+                                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                        </div>
+                                        <div x-show="whDropdownOpen"
+                                             x-cloak
+                                             class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                            <template x-for="(wh, wIdx) in filteredWarehouseOptions" :key="'adj-wh-' + wh.id + '-' + wIdx">
+                                                <button type="button"
+                                                        @click="selectWarehouse(wh)"
+                                                        :class="String(formWarehouse) === String(wh.id) ? 'bg-purple-50' : 'hover:bg-slate-50'"
+                                                        class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                                    <span class="text-xs font-bold text-slate-900 truncate" x-text="wh.name"></span>
+                                                    <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-600" x-text="wh.type"></span>
+                                                </button>
+                                            </template>
+                                            <template x-if="filteredWarehouseOptions.length === 0">
+                                                <div class="px-3 py-4 text-center text-xs text-slate-400 italic">
+                                                    Gudang tidak ditemukan.
                                                 </div>
-                                                <template x-if="formWarehouse">
-                                                    <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold"
-                                                          :class="getProductStockInWh(prod.id) > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-400'"
-                                                          x-text="'Stok: ' + getProductStockInWh(prod.id).toLocaleString('id-ID')"></span>
-                                                </template>
-                                            </button>
-                                        </template>
-                                        <template x-if="filteredProductOptions.length === 0">
-                                            <div class="px-3 py-4 text-center text-xs text-slate-400 italic">
-                                                Produk tidak ditemukan.
-                                            </div>
-                                        </template>
+                                            </template>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
 
-                            <!-- Info Saldo Stok Ringkas -->
-                            <div x-show="formWarehouse && formProduct" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs">
-                                <div>
-                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Stok Saat Ini</span>
-                                    <span class="text-sm font-extrabold font-mono text-slate-900" x-text="currentStock.toLocaleString('id-ID') + ' pcs'"></span>
+                                <!-- Tanggal -->
+                                <div class="md:col-span-3">
+                                    <label class="block font-bold text-slate-700 mb-1">Tanggal <span class="text-rose-500">*</span></label>
+                                    <input type="date" name="date" x-model="formDate" required
+                                           class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
                                 </div>
-                                <div class="text-right">
-                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estimasi Stok Akhir</span>
-                                    <span class="text-sm font-extrabold font-mono" :class="estimatedFinalStock < 0 ? 'text-rose-600' : 'text-purple-700'" x-text="estimatedFinalStock.toLocaleString('id-ID') + ' pcs'"></span>
-                                </div>
-                            </div>
 
-                            <!-- Peringatan jika stok minus melebihi saldo -->
-                            <div x-show="formType === 'MINUS' && formQty > currentStock" class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-2 text-xs">
-                                <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 text-rose-600"></i>
-                                <span class="text-[11px] font-semibold">Pengurangan melebihi stok yang ada (stok saat ini: <strong x-text="currentStock"></strong> pcs).</span>
-                            </div>
-
-                            <!-- 3. Jenis Penyesuaian (+ / -) -->
-                            <div>
-                                <label class="block font-bold text-slate-700 mb-1.5">Tipe Penyesuaian <span class="text-rose-500">*</span></label>
-                                <div class="grid grid-cols-2 gap-3">
-                                    <!-- Option Plus -->
-                                    <label class="cursor-pointer border-2 rounded-xl py-2.5 px-3 flex items-center justify-center gap-2 transition-all font-bold text-xs"
-                                           :class="formType === 'PLUS' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-800 shadow-2xs' : 'border-slate-200 hover:border-slate-300 text-slate-600'">
-                                        <input type="radio" name="adjustment_type" value="PLUS" x-model="formType" class="text-emerald-600 focus:ring-emerald-500">
-                                        <span class="flex items-center gap-1.5">
-                                            <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-600"></i>
-                                            <span>Penambahan (+)</span>
-                                        </span>
-                                    </label>
-
-                                    <!-- Option Minus -->
-                                    <label class="cursor-pointer border-2 rounded-xl py-2.5 px-3 flex items-center justify-center gap-2 transition-all font-bold text-xs"
-                                           :class="formType === 'MINUS' ? 'border-rose-500 bg-rose-50/70 text-rose-800 shadow-2xs' : 'border-slate-200 hover:border-slate-300 text-slate-600'">
-                                        <input type="radio" name="adjustment_type" value="MINUS" x-model="formType" class="text-rose-600 focus:ring-rose-500">
-                                        <span class="flex items-center gap-1.5">
-                                            <i data-lucide="minus-circle" class="w-4 h-4 text-rose-600"></i>
-                                            <span>Pengurangan (-)</span>
-                                        </span>
-                                    </label>
+                                <!-- Alasan Umum -->
+                                <div class="md:col-span-4">
+                                    <label class="block font-bold text-slate-700 mb-1">Alasan Penyesuaian <span class="text-rose-500">*</span></label>
+                                    <input type="text" name="notes" x-model="formNotes" required maxlength="255"
+                                           placeholder="Contoh: Hasil stock opname / barang rusak"
+                                           class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
                                 </div>
                             </div>
 
-                            <!-- 4. Jumlah Qty -->
-                            <div>
-                                <label class="block font-bold text-slate-700 mb-1">Jumlah (Qty) <span class="text-rose-500">*</span></label>
-                                <div class="relative">
-                                    <input type="number" name="quantity" min="1" x-model.number="formQty" required placeholder="Contoh: 10" class="w-full text-xs font-mono font-bold bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
-                                    <span class="absolute right-3 top-2 text-[11px] font-bold text-slate-400">PCS</span>
+                            <!-- 2. Toolbar Tabel Produk -->
+                            <div class="p-3 rounded-2xl bg-slate-100/90 border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <!-- Filter Tab Baris -->
+                                    <div class="inline-flex rounded-xl p-0.5 bg-slate-200/90 text-[11px] font-bold">
+                                        <button type="button" @click="gridFilter = 'ALL'"
+                                                :class="gridFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer">
+                                            Semua (<span x-text="allProducts.length"></span>)
+                                        </button>
+                                        <button type="button" @click="gridFilter = 'IN_STOCK'"
+                                                :class="gridFilter === 'IN_STOCK' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer">
+                                            Berstok (&gt;0)
+                                        </button>
+                                        <button type="button" @click="gridFilter = 'FILLED'"
+                                                :class="gridFilter === 'FILLED' ? 'bg-purple-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer">
+                                            Terisi (<span x-text="selectedItemsList.length"></span>)
+                                        </button>
+                                    </div>
+
+                                    <!-- Set Default Arah Massal -->
+                                    <div class="inline-flex items-center gap-1 pl-1 border-l border-slate-300 text-[11px]">
+                                        <span class="text-slate-500 font-semibold hidden sm:inline">Default:</span>
+                                        <button type="button" @click="setDefaultDirection('PLUS')"
+                                                :class="defaultType === 'PLUS' ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600 border border-slate-300'"
+                                                class="px-2 py-1 rounded-lg font-bold transition-all cursor-pointer">+ Tambah</button>
+                                        <button type="button" @click="setDefaultDirection('MINUS')"
+                                                :class="defaultType === 'MINUS' ? 'bg-rose-600 text-white' : 'bg-white text-slate-600 border border-slate-300'"
+                                                class="px-2 py-1 rounded-lg font-bold transition-all cursor-pointer">- Kurang</button>
+                                    </div>
+
+                                    <button type="button"
+                                            x-show="selectedItemsList.length > 0"
+                                            x-cloak
+                                            @click="resetAllEntries()"
+                                            class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer">
+                                        Reset Isian
+                                    </button>
+                                </div>
+
+                                <!-- Search Cepat Produk -->
+                                <div class="relative w-full md:w-64">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                                    <input type="text"
+                                           x-model="productSearchText"
+                                           placeholder="Cari SKU / nama produk..."
+                                           autocomplete="off"
+                                           class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl pl-8 pr-7 py-1.5 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
+                                    <button type="button" x-show="productSearchText" x-cloak @click="productSearchText = ''"
+                                            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>
                                 </div>
                             </div>
 
-                            <!-- 5. Alasan / Catatan Penyesuaian -->
-                            <div>
-                                <label class="block font-bold text-slate-700 mb-1">Alasan Penyesuaian <span class="text-rose-500">*</span></label>
-                                <textarea name="notes" rows="2" required placeholder="Contoh: Hasil stock opname / kemasan rusak" class="w-full text-xs bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-slate-900 focus:border-slate-900"></textarea>
+                            <!-- 3. Tabel Isi Langsung Produk -->
+                            <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white">
+                                <template x-if="!formWarehouse">
+                                    <div class="py-12 px-6 text-center">
+                                        <div class="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mx-auto mb-2.5">
+                                            <i data-lucide="warehouse" class="w-5 h-5"></i>
+                                        </div>
+                                        <p class="text-xs font-bold text-slate-700">Pilih Gudang Terlebih Dahulu</p>
+                                        <p class="text-[11px] text-slate-400 mt-0.5">Daftar stok produk per gudang akan langsung tampil di sini untuk diisi cepat.</p>
+                                    </div>
+                                </template>
+
+                                <template x-if="formWarehouse">
+                                    <div class="max-h-[45vh] overflow-y-auto">
+                                        <table class="w-full text-left text-xs">
+                                            <thead class="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                                <tr>
+                                                    <th class="py-2.5 px-3.5">Produk & SKU</th>
+                                                    <th class="py-2.5 px-3 text-right w-24">Stok Sistem</th>
+                                                    <th class="py-2.5 px-3 text-center w-36">Tipe (+/-)</th>
+                                                    <th class="py-2.5 px-3 text-right w-32">Qty Adjust</th>
+                                                    <th class="py-2.5 px-3.5 text-right w-28">Saldo Akhir</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-slate-100">
+                                                <template x-for="prod in visibleGridProducts" :key="'grid-p-' + prod.id">
+                                                    <tr :class="getRowBgClass(prod.id)" class="transition-colors">
+                                                        <td class="py-2 px-3.5">
+                                                            <div class="font-bold text-slate-900 leading-tight" x-text="prod.name"></div>
+                                                            <div class="text-[10px] font-mono text-slate-400 mt-0.5" x-text="prod.sku"></div>
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right font-mono font-bold"
+                                                            :class="getProductStockInWh(prod.id) > 0 ? 'text-slate-800' : 'text-slate-300'"
+                                                            x-text="getProductStockInWh(prod.id).toLocaleString('id-ID')">
+                                                        </td>
+                                                        <td class="py-2 px-3 text-center">
+                                                            <div class="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200">
+                                                                <button type="button"
+                                                                        @click="setRowType(prod.id, 'PLUS')"
+                                                                        :class="getRowType(prod.id) === 'PLUS' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+                                                                        class="px-2 py-1 rounded-md text-[11px] font-extrabold transition-all cursor-pointer">
+                                                                    + Tambah
+                                                                </button>
+                                                                <button type="button"
+                                                                        @click="setRowType(prod.id, 'MINUS')"
+                                                                        :class="getRowType(prod.id) === 'MINUS' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+                                                                        class="px-2 py-1 rounded-md text-[11px] font-extrabold transition-all cursor-pointer">
+                                                                    - Kurang
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right">
+                                                            <input type="number"
+                                                                   min="0"
+                                                                   step="1"
+                                                                   :value="getRowQty(prod.id) || ''"
+                                                                   @input="setRowQty(prod.id, $event.target.value)"
+                                                                   placeholder="0"
+                                                                   :class="isRowInvalid(prod.id) ? 'border-rose-500 bg-rose-50 text-rose-700' : (getRowQty(prod.id) > 0 ? (getRowType(prod.id) === 'PLUS' ? 'border-emerald-500 bg-emerald-50/40 text-emerald-800' : 'border-rose-400 bg-rose-50/40 text-rose-800') : 'border-slate-300 bg-white text-slate-800')"
+                                                                   class="w-24 text-right text-xs font-mono font-extrabold border rounded-lg px-2.5 py-1.5 focus:ring-slate-900 focus:border-slate-900">
+                                                        </td>
+                                                        <td class="py-2 px-3.5 text-right font-mono font-extrabold">
+                                                            <template x-if="getRowQty(prod.id) > 0">
+                                                                <div>
+                                                                    <span :class="isRowInvalid(prod.id) ? 'text-rose-600' : (getRowType(prod.id) === 'PLUS' ? 'text-emerald-700' : 'text-amber-700')"
+                                                                          x-text="getRowFinalStock(prod.id).toLocaleString('id-ID')"></span>
+                                                                    <span x-show="isRowInvalid(prod.id)" class="block text-[9px] font-sans font-bold text-rose-600">Stok kurang!</span>
+                                                                </div>
+                                                            </template>
+                                                            <template x-if="!(getRowQty(prod.id) > 0)">
+                                                                <span class="text-slate-300">-</span>
+                                                            </template>
+                                                        </td>
+                                                    </tr>
+                                                </template>
+                                                <template x-if="visibleGridProducts.length === 0">
+                                                    <tr>
+                                                        <td colspan="5" class="py-8 text-center text-xs text-slate-400 italic">
+                                                            Tidak ada produk yang cocok dengan filter / pencarian.
+                                                        </td>
+                                                    </tr>
+                                                </template>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Hidden inputs hanya untuk baris yang terisi (qty > 0) -->
+                            <div class="hidden">
+                                <template x-for="(entry, idx) in selectedItemsList" :key="'submit-item-' + entry.product_id">
+                                    <div>
+                                        <input type="hidden" :name="'items[' + idx + '][product_id]'" :value="entry.product_id">
+                                        <input type="hidden" :name="'items[' + idx + '][adjustment_type]'" :value="entry.type">
+                                        <input type="hidden" :name="'items[' + idx + '][quantity]'" :value="entry.qty">
+                                    </div>
+                                </template>
                             </div>
                         </div>
 
-                        <!-- Footer Modal -->
-                        <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-2.5">
-                            <button type="button" @click="closeModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">
-                                Batal
-                            </button>
-                            <button type="submit" 
-                                    :disabled="isSubmitting || !formWarehouse || !formProduct || (formType === 'MINUS' && formQty > currentStock)"
-                                    :class="(isSubmitting || !formWarehouse || !formProduct || (formType === 'MINUS' && formQty > currentStock)) ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-slate-900 hover:bg-slate-800'"
-                                    class="px-5 py-2 rounded-xl text-xs font-bold text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
-                                <i x-show="!isSubmitting" data-lucide="check" class="w-4 h-4 text-emerald-400"></i>
-                                <span x-show="isSubmitting" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                                <span x-text="isSubmitting ? 'Menyimpan...' : 'Simpan Penyesuaian'"></span>
-                            </button>
+                        <!-- Footer Modal dengan Ringkasan Realtime -->
+                        <div class="px-6 py-4 border-t border-slate-200 bg-slate-50/80 rounded-b-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <span class="px-2.5 py-1 rounded-lg bg-slate-200/80 text-slate-800 font-bold">
+                                    Terpilih: <span class="font-mono" x-text="selectedItemsList.length"></span> produk
+                                </span>
+                                <span x-show="totalSelectedPlus > 0" x-cloak class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-mono font-bold">
+                                    +<span x-text="totalSelectedPlus.toLocaleString('id-ID')"></span> pcs
+                                </span>
+                                <span x-show="totalSelectedMinus > 0" x-cloak class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-mono font-bold">
+                                    -<span x-text="totalSelectedMinus.toLocaleString('id-ID')"></span> pcs
+                                </span>
+                                <span x-show="invalidRowCount > 0" x-cloak class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">
+                                    <span x-text="invalidRowCount"></span> baris stok kurang!
+                                </span>
+                            </div>
+
+                            <div class="flex items-center justify-end gap-2.5">
+                                <button type="button" @click="closeModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">
+                                    Batal
+                                </button>
+                                <button type="submit" 
+                                        :disabled="!canSubmit"
+                                        :class="!canSubmit ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-slate-900 hover:bg-slate-800'"
+                                        class="px-5 py-2 rounded-xl text-xs font-bold text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
+                                    <i x-show="!isSubmitting" data-lucide="check" class="w-4 h-4 text-emerald-400"></i>
+                                    <span x-show="isSubmitting" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                                    <span x-text="isSubmitting ? 'Menyimpan...' : ('Simpan Penyesuaian' + (selectedItemsList.length > 0 ? ' (' + selectedItemsList.length + ' Item)' : ''))"></span>
+                                </button>
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -447,16 +526,28 @@
                 allProducts: @json($products),
                 allWarehouses: @json($warehouses),
 
-                // Form states
+                // Form Multi-Item states
                 formWarehouse: '',
                 whSearchText: '',
                 whDropdownOpen: false,
-                formProduct: '',
+                formDate: '{{ date("Y-m-d") }}',
+                formNotes: '',
                 productSearchText: '',
-                productDropdownOpen: false,
-                formType: 'PLUS',
-                formQty: 1,
-                currentStock: 0,
+                gridFilter: 'ALL', // ALL | IN_STOCK | FILLED
+                defaultType: 'PLUS',
+                entries: {}, // { [productId]: { type: 'PLUS'|'MINUS', qty: number } }
+
+                get balanceMap() {
+                    const map = {};
+                    if (!this.formWarehouse) return map;
+                    const whStr = String(this.formWarehouse);
+                    for (const b of this.balances) {
+                        if (String(b.warehouse_id) === whStr) {
+                            map[String(b.product_id)] = Number(b.quantity) || 0;
+                        }
+                    }
+                    return map;
+                },
 
                 get filteredWarehouseOptions() {
                     const list = Array.isArray(this.allWarehouses) ? this.allWarehouses : Object.values(this.allWarehouses || {});
@@ -472,50 +563,147 @@
                     this.formWarehouse = String(wh.id);
                     this.whSearchText = wh.name + ' (' + wh.type + ')';
                     this.whDropdownOpen = false;
-                    this.updateCurrentStock();
                 },
 
                 clearWarehouse() {
                     this.formWarehouse = '';
                     this.whSearchText = '';
-                    this.currentStock = 0;
                     this.whDropdownOpen = true;
-                },
-
-                get filteredProductOptions() {
-                    const q = (this.productSearchText || '').trim().toLowerCase();
-                    if (!q) return this.allProducts.slice(0, 60);
-                    return this.allProducts.filter(p =>
-                        (p.name && p.name.toLowerCase().includes(q)) ||
-                        (p.sku && p.sku.toLowerCase().includes(q))
-                    ).slice(0, 60);
                 },
 
                 getProductStockInWh(productId) {
                     if (!this.formWarehouse) return 0;
-                    const match = this.balances.find(b =>
-                        String(b.warehouse_id) === String(this.formWarehouse) &&
-                        String(b.product_id) === String(productId)
-                    );
-                    return match ? Number(match.quantity) : 0;
+                    return this.balanceMap[String(productId)] || 0;
                 },
 
-                selectProduct(prod) {
-                    this.formProduct = String(prod.id);
-                    this.productSearchText = prod.name + ' [' + prod.sku + ']';
-                    this.productDropdownOpen = false;
-                    this.updateCurrentStock();
+                getRowType(productId) {
+                    const key = String(productId);
+                    return (this.entries[key] && this.entries[key].type) ? this.entries[key].type : this.defaultType;
                 },
 
-                clearProduct() {
-                    this.formProduct = '';
-                    this.productSearchText = '';
-                    this.currentStock = 0;
-                    this.productDropdownOpen = true;
+                getRowQty(productId) {
+                    const key = String(productId);
+                    return (this.entries[key] && Number(this.entries[key].qty) > 0) ? Number(this.entries[key].qty) : 0;
+                },
+
+                setRowType(productId, type) {
+                    const key = String(productId);
+                    const curQty = this.getRowQty(productId);
+                    this.entries = {
+                        ...this.entries,
+                        [key]: { type: type, qty: curQty }
+                    };
+                },
+
+                setRowQty(productId, rawVal) {
+                    const key = String(productId);
+                    const parsed = Math.max(0, parseInt(rawVal, 10) || 0);
+                    const curType = this.getRowType(productId);
+                    if (parsed <= 0) {
+                        const copy = { ...this.entries };
+                        delete copy[key];
+                        this.entries = copy;
+                    } else {
+                        this.entries = {
+                            ...this.entries,
+                            [key]: { type: curType, qty: parsed }
+                        };
+                    }
+                },
+
+                setDefaultDirection(dir) {
+                    this.defaultType = dir;
+                },
+
+                resetAllEntries() {
+                    this.entries = {};
+                },
+
+                getRowFinalStock(productId) {
+                    const stock = this.getProductStockInWh(productId);
+                    const qty = this.getRowQty(productId);
+                    return this.getRowType(productId) === 'PLUS' ? (stock + qty) : (stock - qty);
+                },
+
+                isRowInvalid(productId) {
+                    const qty = this.getRowQty(productId);
+                    if (qty <= 0) return false;
+                    return this.getRowType(productId) === 'MINUS' && qty > this.getProductStockInWh(productId);
+                },
+
+                getRowBgClass(productId) {
+                    const qty = this.getRowQty(productId);
+                    if (qty <= 0) return 'hover:bg-slate-50/80';
+                    if (this.isRowInvalid(productId)) return 'bg-rose-50/90';
+                    return this.getRowType(productId) === 'PLUS' ? 'bg-emerald-50/50' : 'bg-amber-50/50';
+                },
+
+                get selectedItemsList() {
+                    const out = [];
+                    for (const [pid, val] of Object.entries(this.entries)) {
+                        const qty = Number(val && val.qty) || 0;
+                        if (qty > 0) {
+                            out.push({
+                                product_id: pid,
+                                type: val.type || this.defaultType,
+                                qty: qty
+                            });
+                        }
+                    }
+                    return out;
+                },
+
+                get totalSelectedPlus() {
+                    return this.selectedItemsList
+                        .filter(i => i.type === 'PLUS')
+                        .reduce((sum, i) => sum + i.qty, 0);
+                },
+
+                get totalSelectedMinus() {
+                    return this.selectedItemsList
+                        .filter(i => i.type === 'MINUS')
+                        .reduce((sum, i) => sum + i.qty, 0);
+                },
+
+                get invalidRowCount() {
+                    return this.selectedItemsList.filter(i => this.isRowInvalid(i.product_id)).length;
+                },
+
+                get canSubmit() {
+                    return !this.isSubmitting
+                        && Boolean(this.formWarehouse)
+                        && this.formNotes.trim().length > 0
+                        && this.selectedItemsList.length > 0
+                        && this.invalidRowCount === 0;
+                },
+
+                get visibleGridProducts() {
+                    const q = (this.productSearchText || '').trim().toLowerCase();
+                    return this.allProducts.filter(p => {
+                        if (this.gridFilter === 'IN_STOCK' && this.getProductStockInWh(p.id) <= 0) {
+                            return false;
+                        }
+                        if (this.gridFilter === 'FILLED' && this.getRowQty(p.id) <= 0) {
+                            return false;
+                        }
+                        if (q) {
+                            const name = String(p.name || '').toLowerCase();
+                            const sku = String(p.sku || '').toLowerCase();
+                            return name.includes(q) || sku.includes(q);
+                        }
+                        return true;
+                    });
+                },
+
+                handleFormSubmit(event) {
+                    if (!this.canSubmit) {
+                        event.preventDefault();
+                        return;
+                    }
+                    this.isSubmitting = true;
                 },
 
                 init() {
-                    // refresh lucide icons
                     this.$nextTick(() => {
                         if (window.lucide) {
                             window.lucide.createIcons();
@@ -525,8 +713,10 @@
 
                 openModal() {
                     this.isSubmitting = false;
+                    this.entries = {};
+                    this.productSearchText = '';
+                    this.gridFilter = 'ALL';
                     this.isModalOpen = true;
-                    this.updateCurrentStock();
                     this.$nextTick(() => {
                         if (window.lucide) {
                             window.lucide.createIcons();
@@ -535,55 +725,26 @@
                 },
 
                 closeModal() {
+                    if (this.isSubmitting) return;
                     this.isModalOpen = false;
-                },
-
-                updateCurrentStock() {
-                    if (!this.formWarehouse || !this.formProduct) {
-                        this.currentStock = 0;
-                        return;
-                    }
-
-                    const match = this.balances.find(b => 
-                        String(b.warehouse_id) === String(this.formWarehouse) && 
-                        String(b.product_id) === String(this.formProduct)
-                    );
-
-                    this.currentStock = match ? Number(match.quantity) : 0;
-                },
-
-                get estimatedFinalStock() {
-                    const qty = Number(this.formQty) || 0;
-                    if (this.formType === 'PLUS') {
-                        return this.currentStock + qty;
-                    } else {
-                        return this.currentStock - qty;
-                    }
                 },
 
                 get filteredAdjustments() {
                     return this.adjustments.filter(item => {
-                        // Filter Type
                         if (this.typeFilter !== 'ALL' && item.mutation_type !== this.typeFilter) {
                             return false;
                         }
-
-                        // Filter Warehouse
                         if (this.whFilter !== 'ALL' && String(item.warehouse_id) !== String(this.whFilter)) {
                             return false;
                         }
-
-                        // Search
                         if (this.searchQuery.trim() !== '') {
                             const q = this.searchQuery.toLowerCase();
                             const doc = (item.doc_number || '').toLowerCase();
                             const prod = (item.product_name || '').toLowerCase();
                             const wh = (item.warehouse_name || '').toLowerCase();
                             const notes = (item.notes || '').toLowerCase();
-
                             return doc.includes(q) || prod.includes(q) || wh.includes(q) || notes.includes(q);
                         }
-
                         return true;
                     });
                 }

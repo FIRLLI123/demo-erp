@@ -246,111 +246,186 @@ class InventoryController extends Controller
     }
 
     /**
-     * Proses Simpan Stock Adjustment (+/-) dengan Update Stok Realtime
+     * Proses Simpan Stock Adjustment (+/-) Multi-Item dengan Update Stok Realtime
      */
     public function storeAdjustment(Request $request)
     {
-        $request->validate([
-            'warehouse_id' => 'required|exists:warehouses,id',
-            'product_id' => 'required|exists:products,id',
-            'adjustment_type' => 'required|in:PLUS,MINUS',
-            'quantity' => 'required|integer|min:1',
-            'notes' => 'required|string|max:255',
-        ]);
+        // Mendukung input multi-item (items[]) maupun fallback single-item
+        $isBatch = $request->has('items') && is_array($request->input('items'));
+
+        if ($isBatch) {
+            $request->validate([
+                'warehouse_id' => 'required|exists:warehouses,id',
+                'date' => 'nullable|date',
+                'notes' => 'required|string|max:255',
+                'items' => 'required|array|min:1',
+                'items.*.product_id' => 'required|exists:products,id',
+                'items.*.adjustment_type' => 'required|in:PLUS,MINUS',
+                'items.*.quantity' => 'required|integer|min:1',
+            ], [
+                'items.required' => 'Isi minimal 1 produk yang ingin disesuaikan stoknya.',
+                'items.min' => 'Isi minimal 1 produk yang ingin disesuaikan stoknya.',
+            ]);
+            $rawItems = $request->input('items', []);
+        } else {
+            $request->validate([
+                'warehouse_id' => 'required|exists:warehouses,id',
+                'date' => 'nullable|date',
+                'product_id' => 'required|exists:products,id',
+                'adjustment_type' => 'required|in:PLUS,MINUS',
+                'quantity' => 'required|integer|min:1',
+                'notes' => 'required|string|max:255',
+            ]);
+            $rawItems = [[
+                'product_id' => $request->input('product_id'),
+                'adjustment_type' => $request->input('adjustment_type'),
+                'quantity' => $request->input('quantity'),
+            ]];
+        }
 
         $warehouseId = (int) $request->input('warehouse_id');
-        $productId = (int) $request->input('product_id');
-        $type = $request->input('adjustment_type');
-        $qty = (int) $request->input('quantity');
-        $notes = $request->input('notes');
+        $adjDate = $request->input('date') ?: date('Y-m-d');
+        $notes = trim((string) $request->input('notes'));
 
         // Validasi hak akses wilayah user terhadap gudang
         if (!TerritoryScope::canAccessWarehouse($warehouseId)) {
             return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki wewenang untuk gudang ini.');
         }
 
+        // Bersihkan & pastikan tidak ada product_id ganda
+        $normalizedItems = [];
+        foreach ($rawItems as $row) {
+            $pid = (int) ($row['product_id'] ?? 0);
+            $qty = (int) ($row['quantity'] ?? 0);
+            $type = strtoupper((string) ($row['adjustment_type'] ?? 'PLUS'));
+            if ($pid <= 0 || $qty <= 0 || !in_array($type, ['PLUS', 'MINUS'], true)) {
+                continue;
+            }
+            $normalizedItems[$pid] = [
+                'product_id' => $pid,
+                'adjustment_type' => $type,
+                'quantity' => $qty,
+            ];
+        }
+
+        if (empty($normalizedItems)) {
+            return redirect()->back()->with('error', 'Minimal 1 produk harus memiliki qty penyesuaian lebih dari 0.');
+        }
+
+        $productNames = DB::table('products')
+            ->whereIn('id', array_keys($normalizedItems))
+            ->pluck('name', 'id');
+
         DB::beginTransaction();
         try {
-            $balance = DB::table('stock_balances')
-                ->where('warehouse_id', $warehouseId)
-                ->where('product_id', $productId)
-                ->first();
+            $docNum = \App\Services\DocumentNumberService::generate(
+                'ADJ',
+                'stock_mutations',
+                ['warehouse_id' => $warehouseId],
+                $adjDate,
+                ['doc_type' => 'ADJ']
+            );
 
-            $currentStock = $balance ? (int) $balance->quantity : 0;
+            $totalItems = 0;
+            $totalPlusQty = 0;
+            $totalMinusQty = 0;
+            $hasMinus = false;
+            $now = now();
 
-            if ($type === 'MINUS' && $currentStock < $qty) {
-                return redirect()->back()->with('error', "Penyesuaian stok minus gagal! Stok saat ini ({$currentStock}) tidak mencukupi untuk dikurangi sebanyak {$qty}.");
-            }
+            foreach ($normalizedItems as $item) {
+                $productId = $item['product_id'];
+                $type = $item['adjustment_type'];
+                $qty = $item['quantity'];
+                $prodName = $productNames[$productId] ?? "Produk #{$productId}";
 
-            if (!$balance) {
-                DB::table('stock_balances')->insert([
+                $balance = DB::table('stock_balances')
+                    ->where('warehouse_id', $warehouseId)
+                    ->where('product_id', $productId)
+                    ->lockForUpdate()
+                    ->first();
+
+                $currentStock = $balance ? (int) $balance->quantity : 0;
+
+                if ($type === 'MINUS' && $currentStock < $qty) {
+                    throw new \Exception("Stok '{$prodName}' tidak mencukupi (Stok saat ini: {$currentStock} pcs, dikurangi: {$qty} pcs).");
+                }
+
+                if (!$balance) {
+                    DB::table('stock_balances')->insert([
+                        'warehouse_id' => $warehouseId,
+                        'product_id' => $productId,
+                        'quantity' => 0,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+
+                if ($type === 'PLUS') {
+                    DB::table('stock_balances')
+                        ->where('warehouse_id', $warehouseId)
+                        ->where('product_id', $productId)
+                        ->increment('quantity', $qty);
+                    $mutationType = 'IN';
+                    $balanceAfter = $currentStock + $qty;
+                    $totalPlusQty += $qty;
+                } else {
+                    DB::table('stock_balances')
+                        ->where('warehouse_id', $warehouseId)
+                        ->where('product_id', $productId)
+                        ->decrement('quantity', $qty);
+                    $mutationType = 'OUT';
+                    $balanceAfter = $currentStock - $qty;
+                    $totalMinusQty += $qty;
+                    $hasMinus = true;
+                }
+
+                DB::table('stock_mutations')->insert([
+                    'date' => $adjDate,
                     'warehouse_id' => $warehouseId,
                     'product_id' => $productId,
-                    'quantity' => 0,
-                    'created_at' => now(),
-                    'updated_at' => now(),
+                    'doc_type' => 'ADJ',
+                    'doc_number' => $docNum,
+                    'mutation_type' => $mutationType,
+                    'quantity' => $qty,
+                    'balance_after' => $balanceAfter,
+                    'notes' => "[Penyesuaian Fisik " . ($type === 'PLUS' ? '+' : '-') . "] {$notes}",
+                    'created_at' => $now,
+                    'updated_at' => $now,
                 ]);
+
+                $totalItems++;
             }
-
-            $docNum = \App\Services\DocumentNumberService::generate('ADJ', 'stock_mutations', ['warehouse_id' => $warehouseId], date('Y-m-d'), ['doc_type' => 'ADJ']);
-
-            if ($type === 'PLUS') {
-                DB::table('stock_balances')
-                    ->where('warehouse_id', $warehouseId)
-                    ->where('product_id', $productId)
-                    ->increment('quantity', $qty);
-                $mutationType = 'IN';
-            } else {
-                DB::table('stock_balances')
-                    ->where('warehouse_id', $warehouseId)
-                    ->where('product_id', $productId)
-                    ->decrement('quantity', $qty);
-                $mutationType = 'OUT';
-            }
-
-            $balanceAfter = DB::table('stock_balances')
-                ->where('warehouse_id', $warehouseId)
-                ->where('product_id', $productId)
-                ->value('quantity') ?? 0;
-
-            // Catat ke Buku Kartu Stok (stock_mutations)
-            DB::table('stock_mutations')->insert([
-                'date' => date('Y-m-d'),
-                'warehouse_id' => $warehouseId,
-                'product_id' => $productId,
-                'doc_type' => 'ADJ',
-                'doc_number' => $docNum,
-                'mutation_type' => $mutationType,
-                'quantity' => $qty,
-                'balance_after' => $balanceAfter,
-                'notes' => "[Penyesuaian Fisik " . ($type === 'PLUS' ? '+' : '-') . "] {$notes}",
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
 
             // Catat ke Audit Log jika tabel ada
             if (\Illuminate\Support\Facades\Schema::hasTable('activity_logs')) {
                 $wh = DB::table('warehouses')->where('id', $warehouseId)->first();
-                $prod = DB::table('products')->where('id', $productId)->first();
                 $authUser = auth()->user();
 
                 DB::table('activity_logs')->insert([
                     'user_id' => $authUser ? $authUser->id : 1,
                     'user_name' => $authUser ? $authUser->name : 'Supervisor Logistik / Admin',
                     'user_role' => $authUser && $authUser->role ? $authUser->role->name : 'Warehouse Supervisor',
-                    'action' => $type === 'PLUS' ? 'STOCK_ADJUSTMENT_ADD' : 'STOCK_ADJUSTMENT_DEDUCT',
+                    'action' => $hasMinus ? 'STOCK_ADJUSTMENT_DEDUCT' : 'STOCK_ADJUSTMENT_ADD',
                     'module' => 'INVENTORY',
                     'doc_number' => $docNum,
-                    'severity' => $type === 'MINUS' ? 'WARNING' : 'INFO',
-                    'description' => "Penyesuaian stok ({$type} {$qty} pcs) untuk '{$prod->name}' di {$wh->name}. Saldo akhir: {$balanceAfter} pcs. Alasan: {$notes}",
+                    'severity' => $hasMinus ? 'WARNING' : 'INFO',
+                    'description' => "Penyesuaian stok {$totalItems} produk di " . ($wh->name ?? 'Gudang') . " (+{$totalPlusQty} pcs / -{$totalMinusQty} pcs). Alasan: {$notes}",
                     'ip_address' => $request->ip() ?? '127.0.0.1',
                     'user_agent' => $request->userAgent() ?? 'System Desktop',
-                    'created_at' => now(),
+                    'created_at' => $now,
                 ]);
             }
 
             DB::commit();
-            return redirect()->route('inventory.adjustment')->with('success', "Penyesuaian stok fisik berhasil disimpan! Dokumen: {$docNum}. Saldo akhir: {$balanceAfter} pcs.");
+            $summaryParts = [];
+            if ($totalPlusQty > 0) $summaryParts[] = "+{$totalPlusQty} pcs";
+            if ($totalMinusQty > 0) $summaryParts[] = "-{$totalMinusQty} pcs";
+            $summaryText = implode(' / ', $summaryParts);
+
+            return redirect()->route('inventory.adjustment')->with(
+                'success',
+                "Penyesuaian stok fisik berhasil disimpan untuk {$totalItems} produk ({$summaryText}). Dokumen: {$docNum}."
+            );
         } catch (\Throwable $e) {
             DB::rollBack();
             return redirect()->back()->with('error', "Gagal menyimpan penyesuaian: " . $e->getMessage());
