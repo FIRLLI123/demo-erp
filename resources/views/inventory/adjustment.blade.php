@@ -96,9 +96,9 @@
         </div>
 
         <!-- Filter & Table Card -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-visible">
             <!-- Filter Bar -->
-            <div class="p-4 border-b border-slate-300 bg-slate-200/75 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="p-4 rounded-t-2xl border-b border-slate-300 bg-slate-200/75 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <!-- Filter Tipe Penyesuaian -->
                     <div class="inline-flex rounded-xl p-0.5 bg-slate-300/70 text-xs font-bold">
@@ -117,13 +117,56 @@
                         </button>
                     </div>
 
-                    <!-- Filter Gudang -->
-                    <select x-model="whFilter" class="text-xs font-semibold bg-white border border-slate-400 rounded-xl px-3 py-1.5 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
-                        <option value="ALL">Semua Gudang</option>
-                        @foreach ($warehouses as $wh)
-                            <option value="{{ $wh->id }}">{{ $wh->name }} ({{ $wh->type }})</option>
-                        @endforeach
-                    </select>
+                    <!-- Filter Gudang (Searchable) -->
+                    <div class="relative w-64" @click.outside="filterWhDropdownOpen = false">
+                        <div class="relative flex items-center">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                            <input type="text"
+                                   x-model="filterWhSearchText"
+                                   @focus="filterWhDropdownOpen = true"
+                                   @click="filterWhDropdownOpen = true"
+                                   @input="filterWhDropdownOpen = true; if (!filterWhSearchText.trim()) { whFilter = 'ALL'; }"
+                                   placeholder="-- Semua Gudang --"
+                                   autocomplete="off"
+                                   class="w-full text-xs font-semibold bg-white border border-slate-400 rounded-xl pl-8 pr-8 py-1.5 text-slate-800 focus:ring-slate-900 focus:border-slate-900">
+                            <button type="button"
+                                    x-show="whFilter !== 'ALL' || filterWhSearchText"
+                                    x-cloak
+                                    @click="clearFilterWh()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="Reset gudang">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button"
+                                    x-show="whFilter === 'ALL' && !filterWhSearchText"
+                                    @click="filterWhDropdownOpen = !filterWhDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="filterWhDropdownOpen"
+                             x-cloak
+                             class="absolute left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 divide-y divide-slate-100">
+                            <button type="button"
+                                    @click="selectFilterWh(null)"
+                                    :class="whFilter === 'ALL' ? 'bg-purple-50 text-purple-700' : 'hover:bg-slate-50 text-slate-700'"
+                                    class="w-full text-left px-3 py-2 text-xs font-bold transition-colors cursor-pointer">
+                                -- Semua Gudang --
+                            </button>
+                            <template x-for="wh in filteredFilterWhOptions" :key="'flt-wh-' + wh.id">
+                                <button type="button"
+                                        @click="selectFilterWh(wh)"
+                                        :class="String(whFilter) === String(wh.id) ? 'bg-purple-50' : 'hover:bg-slate-50'"
+                                        class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                    <span class="text-xs font-bold text-slate-900 truncate" x-text="wh.name"></span>
+                                    <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-600" x-text="wh.type"></span>
+                                </button>
+                            </template>
+                            <template x-if="filteredFilterWhOptions.length === 0">
+                                <div class="px-3 py-4 text-center text-xs text-slate-400 italic">Gudang tidak ditemukan.</div>
+                            </template>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Search (Pojok Kanan Atas) -->
@@ -146,7 +189,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-700">
-                        <template x-for="item in filteredAdjustments" :key="item.id">
+                        <template x-for="item in paginatedAdjustments" :key="item.id">
                             <tr class="hover:bg-slate-50/80 transition-colors">
                                 <td class="py-3 px-4 font-mono font-bold text-slate-900" x-text="item.doc_number"></td>
                                 <td class="py-3 px-4 text-slate-500 whitespace-nowrap" x-text="item.date"></td>
@@ -187,6 +230,55 @@
                         </tr>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- Pagination Footer -->
+            <div x-show="filteredAdjustments.length > 0"
+                 class="px-4 py-3 border-t border-slate-200 bg-slate-50/70 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 text-slate-600 font-medium">
+                    <span>
+                        Menampilkan
+                        <strong class="text-slate-900" x-text="pageStartIndex"></strong> -
+                        <strong class="text-slate-900" x-text="pageEndIndex"></strong>
+                        dari <strong class="text-slate-900" x-text="filteredAdjustments.length.toLocaleString('id-ID')"></strong> data
+                    </span>
+                    <span class="text-slate-300">|</span>
+                    <label class="inline-flex items-center gap-1.5">
+                        <span>Baris:</span>
+                        <select x-model.number="perPage" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 focus:outline-none">
+                            <option value="10">10</option>
+                            <option value="15">15</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="flex items-center gap-1 flex-wrap">
+                    <button type="button"
+                            @click="goToPage(currentPage - 1)"
+                            :disabled="currentPage <= 1"
+                            :class="currentPage <= 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-200 cursor-pointer'"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700">
+                        Prev
+                    </button>
+                    <template x-for="p in visiblePages" :key="'adj-pg-' + p">
+                        <button type="button"
+                                @click="goToPage(p)"
+                                :class="p === currentPage ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'"
+                                class="min-w-[30px] px-2 py-1 rounded-lg border font-bold cursor-pointer"
+                                x-text="p">
+                        </button>
+                    </template>
+                    <button type="button"
+                            @click="goToPage(currentPage + 1)"
+                            :disabled="currentPage >= totalPages"
+                            :class="currentPage >= totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-200 cursor-pointer'"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700">
+                        Next
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -520,7 +612,11 @@
                 isSubmitting: false,
                 typeFilter: 'ALL',
                 whFilter: 'ALL',
+                filterWhSearchText: '',
+                filterWhDropdownOpen: false,
                 searchQuery: '',
+                currentPage: 1,
+                perPage: 15,
                 adjustments: @json($adjustments),
                 balances: @json($balances),
                 allProducts: @json($products),
@@ -704,11 +800,42 @@
                 },
 
                 init() {
+                    this.$watch('typeFilter', () => { this.currentPage = 1; });
+                    this.$watch('whFilter', () => { this.currentPage = 1; });
+                    this.$watch('searchQuery', () => { this.currentPage = 1; });
+                    this.$watch('perPage', () => { this.currentPage = 1; });
                     this.$nextTick(() => {
                         if (window.lucide) {
                             window.lucide.createIcons();
                         }
                     });
+                },
+
+                get filteredFilterWhOptions() {
+                    const list = Array.isArray(this.allWarehouses) ? this.allWarehouses : Object.values(this.allWarehouses || {});
+                    const q = String(this.filterWhSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(w =>
+                        String(w.name || '').toLowerCase().includes(q) ||
+                        String(w.type || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectFilterWh(wh) {
+                    if (!wh) {
+                        this.whFilter = 'ALL';
+                        this.filterWhSearchText = '';
+                    } else {
+                        this.whFilter = String(wh.id);
+                        this.filterWhSearchText = wh.name + ' (' + wh.type + ')';
+                    }
+                    this.filterWhDropdownOpen = false;
+                },
+
+                clearFilterWh() {
+                    this.whFilter = 'ALL';
+                    this.filterWhSearchText = '';
+                    this.filterWhDropdownOpen = true;
                 },
 
                 openModal() {
@@ -747,6 +874,46 @@
                         }
                         return true;
                     });
+                },
+
+                get totalPages() {
+                    return Math.max(1, Math.ceil(this.filteredAdjustments.length / (Number(this.perPage) || 15)));
+                },
+
+                get paginatedAdjustments() {
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    const start = (page - 1) * size;
+                    return this.filteredAdjustments.slice(start, start + size);
+                },
+
+                get pageStartIndex() {
+                    if (this.filteredAdjustments.length === 0) return 0;
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    return (page - 1) * size + 1;
+                },
+
+                get pageEndIndex() {
+                    const size = Number(this.perPage) || 15;
+                    const page = Math.min(this.currentPage, this.totalPages);
+                    return Math.min(page * size, this.filteredAdjustments.length);
+                },
+
+                get visiblePages() {
+                    const total = this.totalPages;
+                    const cur = Math.min(this.currentPage, total);
+                    const start = Math.max(1, cur - 2);
+                    const end = Math.min(total, start + 4);
+                    const adjStart = Math.max(1, end - 4);
+                    const pages = [];
+                    for (let p = adjStart; p <= end; p++) pages.push(p);
+                    return pages;
+                },
+
+                goToPage(p) {
+                    const target = Math.max(1, Math.min(this.totalPages, p));
+                    this.currentPage = target;
                 }
             }
         }
