@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\DeviceSessionGuard;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
@@ -9,10 +10,21 @@ use Spatie\Permission\Models\Permission;
 class RolePermissionController extends Controller
 {
     /**
+     * Kunci keras: Matriks Role & Hak Akses hanya boleh dibuka dan diubah oleh IT-DEV.
+     */
+    private function requireItDev(): void
+    {
+        if (!DeviceSessionGuard::isItDev(auth()->user())) {
+            abort(403, 'Akses ditolak: Pengaturan Matriks Role & Hak Akses hanya dapat diakses oleh IT-DEV.');
+        }
+    }
+
+    /**
      * Tampilan Matriks Role & Permissions
      */
     public function index()
     {
+        $this->requireItDev();
         // Pastikan seluruh permission granular (Approval, Menu Baru, Tracking, & Master) tersedia otomatis di matriks tanpa perlu seed manual
         $requiredPerms = [
             // Pusat Approval (Per Jenis)
@@ -126,6 +138,7 @@ class RolePermissionController extends Controller
      */
     public function togglePermission(Request $request)
     {
+        $this->requireItDev();
         $roleId = (int)$request->input('role_id');
         $permissionName = $request->input('permission_name');
 
@@ -164,6 +177,7 @@ class RolePermissionController extends Controller
      */
     public function toggleModule(Request $request)
     {
+        $this->requireItDev();
         $roleId = (int)$request->input('role_id');
         $permissionNames = (array)$request->input('permission_names', []);
         $action = $request->input('action', 'grant'); // 'grant' | 'revoke'
@@ -198,6 +212,7 @@ class RolePermissionController extends Controller
      */
     public function storeRole(Request $request)
     {
+        $this->requireItDev();
         $request->validate([
             'name' => 'required|string|max:100|unique:roles,name',
         ], [
@@ -226,6 +241,7 @@ class RolePermissionController extends Controller
      */
     public function updateRole(Request $request, $id)
     {
+        $this->requireItDev();
         $role = Role::findOrFail($id);
 
         $request->validate([
@@ -252,6 +268,7 @@ class RolePermissionController extends Controller
      */
     public function deleteRole($id)
     {
+        $this->requireItDev();
         $role = Role::findOrFail($id);
 
         // Proteksi Super User tidak boleh dihapus
