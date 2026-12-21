@@ -152,7 +152,7 @@ class MobileStockRequestController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'can_create_new' => $activePayload === null && $supervisor !== null && $salesWh !== null,
+                'can_create_new' => $activePayload === null && $salesWh !== null,
                 'block_reason' => $this->resolveBlockReason($activePayload, $supervisor, $salesWh),
                 'supervisor_name' => $supervisor ? (string) $supervisor->name : null,
                 'warehouse_name' => $salesWh ? (string) $salesWh->name : null,
@@ -198,7 +198,7 @@ class MobileStockRequestController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'can_create_new' => $activePayload === null && $supervisor !== null && $salesWh !== null,
+                'can_create_new' => $activePayload === null && $salesWh !== null,
                 'block_reason' => $this->resolveBlockReason($activePayload, $supervisor, $salesWh),
                 'supervisor_name' => $supervisor ? (string) $supervisor->name : null,
                 'warehouse_name' => $salesWh ? (string) $salesWh->name : null,
