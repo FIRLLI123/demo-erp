@@ -3,29 +3,7 @@
     <x-slot name="headerTitle">Pusat Persetujuan Terpadu</x-slot>
     <x-slot name="badge">Otorisasi & Kontrol</x-slot>
 
-    <div class="space-y-6" x-data="approvalCenter()">
-
-        <!-- Header Section -->
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
-            <div>
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                        Otorisasi Terpadu
-                    </span>
-                    <span class="text-xs text-slate-400">Multi-Divisi (Sales, Finance, Purchasing)</span>
-                </div>
-                <h2 class="text-xl font-bold text-slate-900 tracking-tight">Pusat Persetujuan (Approval Center)</h2>
-                <p class="text-xs text-slate-500 mt-0.5">
-                    Verifikasi otorisasi Sales Order kredit/tempo, permintaan limit plafon toko, dan Purchase Order bernilai besar.
-                </p>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
-                    <span>Role: Finance & Otorisator</span>
-                </span>
-            </div>
-        </div>
+    <div class="space-y-4" x-data="approvalCenter()">
 
         @php
             $allowedTypes = $allowedTypes ?? ['STOCK_REQUEST', 'STOCK_MOVEMENT', 'SALES_ORDER', 'CREDIT_LIMIT', 'PURCHASE_ORDER'];
@@ -94,8 +72,8 @@
             $activeMeta = $typeMetaMap[$currentType] ?? null;
         @endphp
 
-        <!-- Category Tab Cards (Klik kartu untuk berpindah jenis approval — anti salah klik!) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-{{ min(6, count($allowedTypes) + (count($allowedTypes) > 1 ? 1 : 0)) }} gap-3">
+        <!-- Category Tab Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-{{ min(6, count($allowedTypes) + (count($allowedTypes) > 1 ? 1 : 0)) }} gap-3">
             @foreach($allowedTypes as $aType)
                 @php
                     $meta = $typeMetaMap[$aType] ?? null;
@@ -103,32 +81,28 @@
                     $isActiveType = $currentType === $aType;
                 @endphp
                 <a href="{{ route('approvals.index', ['tab' => $currentTab, 'type' => $aType, 'q' => $search]) }}"
-                   class="p-4 rounded-xl border shadow-xs flex items-center justify-between transition-all cursor-pointer {{ $isActiveType ? $meta['activeCard'] : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70' }}">
+                   class="px-4 py-3 rounded-xl border shadow-xs flex items-center justify-between gap-2 transition-all cursor-pointer {{ $isActiveType ? $meta['activeCard'] : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70' }}">
                     <div class="min-w-0">
-                        <div class="flex items-center gap-1.5">
-                            <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $isActiveType ? $meta['countColor'] : 'text-slate-500' }} truncate">{{ $meta['title'] }}</p>
-                        </div>
-                        <h3 class="text-xl font-extrabold mt-1 {{ $meta['countColor'] }}">
-                            {{ $meta['count'] }} <span class="text-xs font-normal text-slate-400">{{ $meta['unit'] }}</span>
+                        <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $isActiveType ? $meta['countColor'] : 'text-slate-500' }} truncate">{{ $meta['title'] }}</p>
+                        <h3 class="text-xl font-extrabold mt-0.5 {{ $meta['countColor'] }}">
+                            {{ $meta['count'] }} <span class="text-[11px] font-normal text-slate-400">{{ $meta['unit'] }}</span>
                         </h3>
-                        <p class="text-[10px] text-slate-500 mt-0.5 truncate">{{ $meta['sub'] }}</p>
                     </div>
-                    <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border {{ $meta['iconBox'] }}">
-                        <i data-lucide="{{ $meta['icon'] }}" class="w-5 h-5"></i>
+                    <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border {{ $meta['iconBox'] }}">
+                        <i data-lucide="{{ $meta['icon'] }}" class="w-4 h-4"></i>
                     </div>
                 </a>
             @endforeach
 
             @if(count($allowedTypes) > 1)
                 <a href="{{ route('approvals.index', ['tab' => $currentTab, 'type' => 'ALL', 'q' => $search]) }}"
-                   class="p-4 rounded-xl border shadow-xs flex items-center justify-between transition-all cursor-pointer {{ $currentType === 'ALL' ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-50/70' : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70' }}">
+                   class="px-4 py-3 rounded-xl border shadow-xs flex items-center justify-between gap-2 transition-all cursor-pointer {{ $currentType === 'ALL' ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-50/70' : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/70' }}">
                     <div class="min-w-0">
-                        <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $currentType === 'ALL' ? 'text-amber-800' : 'text-slate-500' }}">Semua Jenis</p>
-                        <h3 class="text-xl font-extrabold text-slate-900 mt-1">{{ $kpi['pending_count'] }} <span class="text-xs font-normal text-slate-400">total</span></h3>
-                        <p class="text-[10px] text-amber-700 font-semibold mt-0.5">Gabungan semua izin</p>
+                        <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $currentType === 'ALL' ? 'text-amber-800' : 'text-slate-500' }}">Semua</p>
+                        <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">{{ $kpi['pending_count'] }} <span class="text-[11px] font-normal text-slate-400">total</span></h3>
                     </div>
-                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
-                        <i data-lucide="layers" class="w-5 h-5"></i>
+                    <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
+                        <i data-lucide="layers" class="w-4 h-4"></i>
                     </div>
                 </a>
             @endif
@@ -137,20 +111,20 @@
         <!-- Main Content Box -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
 
-            <!-- Banner Penanda Kategori Aktif (Mencegah salah approve antar jenis) -->
+            <!-- Penanda Kategori Aktif (Ringkas) -->
             @if($activeMeta)
-                <div class="px-5 py-2.5 border-b flex items-center justify-between gap-2 text-xs font-bold {{ $activeMeta['bannerBg'] }}">
+                <div class="px-4 py-2 border-b flex items-center justify-between gap-2 text-xs font-extrabold {{ $activeMeta['bannerBg'] }}">
                     <div class="flex items-center gap-2">
                         <i data-lucide="{{ $activeMeta['icon'] }}" class="w-4 h-4 shrink-0"></i>
-                        <span>Kategori Aktif: <strong>{{ $activeMeta['short'] }}</strong> — Seluruh baris di bawah ini khusus jenis tersebut.</span>
+                        <span>{{ $activeMeta['short'] }}</span>
                     </div>
                     <span class="text-[11px] font-mono opacity-80">{{ count($approvals) }} dokumen</span>
                 </div>
             @elseif($currentType === 'ALL')
-                <div class="px-5 py-2.5 border-b bg-amber-50 border-amber-200 text-amber-900 flex items-center justify-between gap-2 text-xs font-bold">
+                <div class="px-4 py-2 border-b bg-amber-50 border-amber-200 text-amber-900 flex items-center justify-between gap-2 text-xs font-extrabold">
                     <div class="flex items-center gap-2">
-                        <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 text-amber-600"></i>
-                        <span>Mode Gabungan (Semua Jenis) — Perhatikan badge jenis di tiap baris sebelum klik Setujui, atau klik kartu kategori di atas agar terpisah.</span>
+                        <i data-lucide="layers" class="w-4 h-4 shrink-0 text-amber-600"></i>
+                        <span>SEMUA JENIS</span>
                     </div>
                     <span class="text-[11px] font-mono opacity-80">{{ count($approvals) }} dokumen</span>
                 </div>
@@ -445,9 +419,6 @@
                                   x-text="selectedTypeLabel"></span>
                             <h4 class="text-base font-extrabold text-slate-900" 
                                 x-text="(selectedAction === 'APPROVE' ? 'Setujui ' : 'Tolak ') + selectedTypeLabel"></h4>
-                            <p class="text-xs text-slate-500 mt-0.5">
-                                Pastikan jenis dokumen dan detail di bawah ini sudah sesuai sebelum memproses:
-                            </p>
                         </div>
                     </div>
 
