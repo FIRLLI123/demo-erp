@@ -659,6 +659,164 @@ class InventoryController extends Controller
     }
 
     /**
+     * Unduh Excel (.xlsx) Referensi Daftar SKU Produk per Cluster + Contoh Format Paste SA
+     */
+    public function downloadAdjustmentSkuReference(Request $request)
+    {
+        $scope = TerritoryScope::for();
+        $clusterIds = $scope['cluster_ids'] ?? [];
+        $hasClusterCol = \Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id');
+
+        $productsQuery = DB::table('products')
+            ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
+            ->leftJoin('clusters', 'products.cluster_id', '=', 'clusters.id')
+            ->where('products.status', 'ACTIVE');
+
+        if ($hasClusterCol && !$scope['is_full_access'] && !empty($clusterIds)) {
+            $productsQuery->where(function ($q) use ($clusterIds) {
+                $q->whereIn('products.cluster_id', $clusterIds)
+                  ->orWhereNull('products.cluster_id');
+            });
+        } elseif ($hasClusterCol && !empty($scope['active_cluster_id'])) {
+            $activeCid = (int) $scope['active_cluster_id'];
+            $productsQuery->where(function ($q) use ($activeCid) {
+                $q->where('products.cluster_id', $activeCid)
+                  ->orWhereNull('products.cluster_id');
+            });
+        }
+
+        $products = $productsQuery
+            ->select(
+                'products.id',
+                'products.sku',
+                'products.name',
+                'products.uom',
+                'products.type',
+                'product_categories.name as category_name',
+                'clusters.name as cluster_name'
+            )
+            ->orderBy('products.sku')
+            ->get();
+
+        // Hitung total stok produk pada gudang-gudang di cluster aktif
+        $stockQuery = DB::table('stock_balances')
+            ->select('product_id', DB::raw('SUM(quantity) as total_qty'))
+            ->groupBy('product_id');
+        TerritoryScope::applyWarehouseScope($stockQuery, 'warehouse_id');
+        $stockByProduct = $stockQuery->pluck('total_qty', 'product_id');
+
+        $clusterLabel = 'Semua Cluster';
+        if (!empty($scope['active_cluster_id'])) {
+            $clusterLabel = DB::table('clusters')->where('id', (int) $scope['active_cluster_id'])->value('name') ?: $clusterLabel;
+        } elseif (!empty($clusterIds)) {
+            $names = DB::table('clusters')->whereIn('id', $clusterIds)->pluck('name')->all();
+            if (!empty($names)) {
+                $clusterLabel = implode(', ', $names);
+            }
+        }
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+
+        // ===== SHEET 1: DAFTAR SKU PRODUK (PER CLUSTER) =====
+        $sheet1 = $spreadsheet->getActiveSheet();
+        $sheet1->setTitle('Daftar SKU Produk');
+
+        $sheet1->setCellValue('A1', 'DAFTAR SKU PRODUK AKTIF — ' . strtoupper($clusterLabel));
+        $sheet1->mergeCells('A1:F1');
+        $sheet1->getStyle('A1')->getFont()->setBold(true)->setSize(12)->getColor()->setRGB('0F172A');
+
+        $sheet1->setCellValue('A2', 'Gunakan kolom SKU persis seperti di bawah ini untuk Copy-Paste ke form Stock Adjustment. Dicetak: ' . now()->format('d/m/Y H:i') . ' WIB');
+        $sheet1->mergeCells('A2:F2');
+        $sheet1->getStyle('A2')->getFont()->setItalic(true)->setSize(9.5)->getColor()->setRGB('475569');
+
+        $sheet1->fromArray(['SKU (WAJIB PERSIS)', 'NAMA PRODUK', 'KATEGORI', 'SATUAN', 'CLUSTER', 'TOTAL STOK CLUSTER'], null, 'A4');
+        $sheet1->getStyle('A4:F4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '1E293B']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+        $sheet1->getRowDimension(4)->setRowHeight(22);
+
+        $r = 5;
+        foreach ($products as $idx => $p) {
+            $qtyCluster = (int) ($stockByProduct[$p->id] ?? 0);
+            $sheet1->fromArray([
+                (string) $p->sku,
+                (string) $p->name,
+                (string) ($p->category_name ?: ($p->type ?: '-')),
+                (string) ($p->uom ?: 'PCS'),
+                (string) ($p->cluster_name ?: 'Global'),
+                $qtyCluster,
+            ], null, "A{$r}");
+
+            if ($idx % 2 === 1) {
+                $sheet1->getStyle("A{$r}:F{$r}")->getFill()
+                    ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                    ->getStartColor()->setRGB('F8FAFC');
+            }
+            $r++;
+        }
+
+        if ($r > 5) {
+            $last = $r - 1;
+            $sheet1->getStyle("F5:F{$last}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet1->getStyle("F5:F{$last}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
+            $sheet1->getStyle("A4:F{$last}")->getBorders()->getAllBorders()
+                ->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN)
+                ->getColor()->setRGB('E2E8F0');
+        }
+        foreach (range('A', 'F') as $col) {
+            $sheet1->getColumnDimension($col)->setAutoSize(true);
+        }
+        $sheet1->freezePane('A5');
+
+        // ===== SHEET 2: CONTOH FORMAT PASTE SA =====
+        $sheet2 = $spreadsheet->createSheet();
+        $sheet2->setTitle('Contoh Format Paste');
+
+        $sheet2->setCellValue('A1', 'CONTOH FORMAT COPY-PASTE KE STOCK ADJUSTMENT (BLOK LALU CTRL+C -> CTRL+V)');
+        $sheet2->mergeCells('A1:D1');
+        $sheet2->getStyle('A1')->getFont()->setBold(true)->setSize(11)->getColor()->setRGB('0F172A');
+
+        $sheet2->setCellValue('A3', 'FORMAT 2 KOLOM (Otomatis: angka positif = + Tambah, angka negatif = - Kurang)');
+        $sheet2->getStyle('A3')->getFont()->setBold(true)->setSize(10)->getColor()->setRGB('047857');
+        $sheet2->fromArray(['SKU', 'QTY'], null, 'A4');
+        $sheet2->getStyle('A4:B4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '059669']],
+        ]);
+        $sampleSku1 = $products->first()->sku ?? 'CONTOH-SKU-001';
+        $sampleSku2 = $products->skip(1)->first()->sku ?? 'CONTOH-SKU-002';
+        $sheet2->fromArray([$sampleSku1, 50], null, 'A5');
+        $sheet2->fromArray([$sampleSku2, -10], null, 'A6');
+
+        $sheet2->setCellValue('A9', 'FORMAT 3 KOLOM (Opsional: isi kolom TIPE dengan + / - / PLUS / MINUS)');
+        $sheet2->getStyle('A9')->getFont()->setBold(true)->setSize(10)->getColor()->setRGB('4338CA');
+        $sheet2->fromArray(['SKU', 'TIPE', 'QTY'], null, 'A10');
+        $sheet2->getStyle('A10:C10')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '4F46E5']],
+        ]);
+        $sheet2->fromArray([$sampleSku1, '+', 50], null, 'A11');
+        $sheet2->fromArray([$sampleSku2, '-', 10], null, 'A12');
+
+        foreach (range('A', 'D') as $col) {
+            $sheet2->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $spreadsheet->setActiveSheetIndex(0);
+        $safeCluster = preg_replace('/[^A-Za-z0-9_-]+/', '_', $clusterLabel);
+        $filename = "Daftar_SKU_SA_{$safeCluster}_" . now()->format('Ymd') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /**
      * Halaman Dedicated Inspeksi Detail Nomor Serial ICCID per Produk & Gudang
      */
     public function iccids(Request $request)

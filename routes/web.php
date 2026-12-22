@@ -222,6 +222,7 @@ Route::middleware(['auth', 'single.session'])->group(function () {
         Route::post('/stock-requests/{id}/reject', [\App\Http\Controllers\StockRequestController::class, 'reject'])->middleware('perm:stock_movement.create|approvals.stock_request|approvals.manage')->name('stock-requests.reject');
         Route::get('/iccids', [InventoryController::class, 'iccids'])->middleware('perm:inventory.view')->name('iccids');
         Route::get('/adjustment', [InventoryController::class, 'adjustment'])->middleware('perm:stock_opname.view|inventory.view')->name('adjustment');
+        Route::get('/adjustment/sku-reference', [InventoryController::class, 'downloadAdjustmentSkuReference'])->middleware('perm:stock_opname.view|stock_opname.create|inventory.view')->name('adjustment.sku-reference');
         Route::post('/adjustment', [InventoryController::class, 'storeAdjustment'])->middleware('perm:stock_opname.create')->name('adjustment.store');
         Route::get('/repack', [RepackController::class, 'index'])->middleware('perm:inventory.view|stock_movement.view')->name('repack');
         Route::post('/repack/store-ro', [RepackController::class, 'storeRo'])->middleware('perm:stock_opname.create|stock_movement.create')->name('repack.store-ro');

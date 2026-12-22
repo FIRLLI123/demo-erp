@@ -449,6 +449,23 @@
                                             class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer">
                                         Reset Isian
                                     </button>
+
+                                    <button type="button"
+                                            @click="togglePastePanel()"
+                                            :disabled="!formWarehouse"
+                                            :class="!formWarehouse ? 'opacity-40 cursor-not-allowed bg-slate-200 text-slate-500' : (pastePanelOpen ? 'bg-indigo-700 text-white shadow-xs' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs')"
+                                            class="px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer"
+                                            title="Paste langsung SKU & Qty dari Excel">
+                                        <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+                                        <span>Paste dari Excel</span>
+                                    </button>
+
+                                    <a href="{{ route('inventory.adjustment.sku-reference') }}"
+                                       class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1 transition-all cursor-pointer"
+                                       title="Unduh daftar SKU produk aktif per cluster (.xlsx)">
+                                        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i>
+                                        <span>Daftar SKU</span>
+                                    </a>
                                 </div>
 
                                 <!-- Search Cepat Produk -->
@@ -464,6 +481,97 @@
                                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                                     </button>
                                 </div>
+                            </div>
+
+                            <!-- 2b. Panel Paste dari Excel (Strict SKU Exact Match) -->
+                            <div x-show="pastePanelOpen && formWarehouse" x-cloak x-transition
+                                 class="p-4 rounded-2xl bg-indigo-50/70 border-2 border-indigo-200 space-y-3">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <h4 class="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+                                            <i data-lucide="clipboard-paste" class="w-4 h-4 text-indigo-600"></i>
+                                            <span>Paste dari Excel (Wajib SKU Persis)</span>
+                                        </h4>
+                                        <p class="text-[11px] text-indigo-800/80 mt-0.5">
+                                            Blok 2 kolom <code class="font-mono font-bold bg-white/80 px-1 rounded">SKU | QTY</code> (angka minus otomatis <strong>- Kurang</strong>) atau 3 kolom <code class="font-mono font-bold bg-white/80 px-1 rounded">SKU | +/- | QTY</code> di Excel, lalu <strong>Ctrl+V</strong> di bawah.
+                                        </p>
+                                    </div>
+                                    <button type="button" @click="pastePanelOpen = false" class="self-start sm:self-center text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
+                                        <i data-lucide="x" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+
+                                <textarea x-model="pasteRawText"
+                                          @input="parsePasteData()"
+                                          rows="4"
+                                          placeholder="Contoh (paste langsung dari Excel):&#10;VF-0K-BYU-FISIK-BY-U	50&#10;SP-TELKOMSEL-3GB	-10"
+                                          class="w-full text-xs font-mono bg-white border border-indigo-300 rounded-xl p-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+
+                                <!-- Ringkasan & Tabel Preview Validasi Paste -->
+                                <template x-if="pasteParsedRows.length > 0">
+                                    <div class="space-y-2.5">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                                                <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700">
+                                                    Total: <span class="font-mono" x-text="pasteParsedRows.length"></span> baris
+                                                </span>
+                                                <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+                                                    Valid: <span class="font-mono" x-text="pasteValidCount"></span>
+                                                </span>
+                                                <span x-show="pasteErrorCount > 0" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white">
+                                                    Error / Duplikat: <span class="font-mono" x-text="pasteErrorCount"></span> (Wajib diperbaiki dulu!)
+                                                </span>
+                                            </div>
+
+                                            <div class="flex items-center gap-2">
+                                                <button type="button" @click="clearPasteData()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11px] font-bold cursor-pointer">
+                                                    Bersihkan
+                                                </button>
+                                                <button type="button"
+                                                        @click="applyPasteToGrid()"
+                                                        :disabled="pasteValidCount === 0 || pasteErrorCount > 0"
+                                                        :class="(pasteValidCount === 0 || pasteErrorCount > 0) ? 'opacity-45 cursor-not-allowed bg-slate-400' : 'bg-indigo-600 hover:bg-indigo-700'"
+                                                        class="px-3.5 py-1.5 rounded-xl text-white text-[11px] font-extrabold shadow-xs transition-all cursor-pointer">
+                                                    Terapkan ke Form SA (<span x-text="pasteValidCount"></span> Item)
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="border border-indigo-200 rounded-xl overflow-hidden bg-white max-h-48 overflow-y-auto">
+                                            <table class="w-full text-left text-[11px]">
+                                                <thead class="sticky top-0 bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
+                                                    <tr>
+                                                        <th class="py-1.5 px-2.5 text-center w-12">Baris</th>
+                                                        <th class="py-1.5 px-2.5">SKU</th>
+                                                        <th class="py-1.5 px-2.5">Nama Produk</th>
+                                                        <th class="py-1.5 px-2.5 text-right">Stok</th>
+                                                        <th class="py-1.5 px-2.5 text-center">Adjust</th>
+                                                        <th class="py-1.5 px-2.5 text-right">Saldo Akhir</th>
+                                                        <th class="py-1.5 px-2.5">Status Validasi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="divide-y divide-slate-100">
+                                                    <template x-for="pr in pasteParsedRows" :key="'pr-' + pr.line">
+                                                        <tr :class="pr.valid ? 'bg-emerald-50/30' : 'bg-rose-50/80'">
+                                                            <td class="py-1.5 px-2.5 text-center font-mono text-slate-500" x-text="pr.line"></td>
+                                                            <td class="py-1.5 px-2.5 font-mono font-bold text-slate-900" x-text="pr.sku"></td>
+                                                            <td class="py-1.5 px-2.5 font-semibold text-slate-700 truncate max-w-[180px]" x-text="pr.product ? pr.product.name : '-'"></td>
+                                                            <td class="py-1.5 px-2.5 text-right font-mono text-slate-600" x-text="pr.product ? pr.stock.toLocaleString('id-ID') : '-'"></td>
+                                                            <td class="py-1.5 px-2.5 text-center font-mono font-extrabold"
+                                                                :class="pr.type === 'PLUS' ? 'text-emerald-700' : 'text-rose-600'"
+                                                                x-text="pr.qty > 0 ? ((pr.type === 'PLUS' ? '+' : '-') + pr.qty.toLocaleString('id-ID')) : '-'"></td>
+                                                            <td class="py-1.5 px-2.5 text-right font-mono font-bold text-slate-800" x-text="pr.product && pr.qty > 0 ? pr.finalStock.toLocaleString('id-ID') : '-'"></td>
+                                                            <td class="py-1.5 px-2.5">
+                                                                <span x-show="pr.valid" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Valid</span>
+                                                                <span x-show="!pr.valid" class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold text-[10px]" x-text="pr.error"></span>
+                                                            </td>
+                                                        </tr>
+                                                    </template>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </template>
                             </div>
 
                             <!-- 3. Tabel Isi Langsung Produk -->
@@ -633,6 +741,177 @@
                 defaultType: 'PLUS',
                 entries: {}, // { [productId]: { type: 'PLUS'|'MINUS', qty: number } }
 
+                // Paste dari Excel states (Strict SKU Exact Match)
+                pastePanelOpen: false,
+                pasteRawText: '',
+                pasteParsedRows: [],
+
+                get productBySkuMap() {
+                    const map = {};
+                    for (const p of this.allProducts) {
+                        const key = String(p.sku || '').trim().toUpperCase();
+                        if (key) map[key] = p;
+                    }
+                    return map;
+                },
+
+                get pasteValidCount() {
+                    return this.pasteParsedRows.filter(r => r.valid).length;
+                },
+
+                get pasteErrorCount() {
+                    return this.pasteParsedRows.filter(r => !r.valid).length;
+                },
+
+                togglePastePanel() {
+                    if (!this.formWarehouse) return;
+                    this.pastePanelOpen = !this.pastePanelOpen;
+                    if (this.pastePanelOpen && this.pasteRawText) {
+                        this.parsePasteData();
+                    }
+                    this.$nextTick(() => {
+                        if (window.lucide) window.lucide.createIcons();
+                    });
+                },
+
+                clearPasteData() {
+                    this.pasteRawText = '';
+                    this.pasteParsedRows = [];
+                },
+
+                parsePasteData() {
+                    const raw = String(this.pasteRawText || '');
+                    const lines = raw.split(/\r?\n/);
+                    const rows = [];
+                    const seenSkuLines = {};
+
+                    lines.forEach((lineStr, idx) => {
+                        const trimmed = lineStr.trim();
+                        if (!trimmed) return;
+
+                        // Pisahkan berdasarkan TAB (default Excel), fallback ; atau ,
+                        let cols = lineStr.split('\t').map(c => c.trim());
+                        if (cols.length < 2) {
+                            if (trimmed.includes(';')) {
+                                cols = trimmed.split(';').map(c => c.trim());
+                            } else if (trimmed.includes(',')) {
+                                cols = trimmed.split(',').map(c => c.trim());
+                            }
+                        }
+
+                        // Auto-skip baris header jika baris pertama berisi "SKU"
+                        const firstUpper = String(cols[0] || '').toUpperCase();
+                        if (rows.length === 0 && (firstUpper === 'SKU' || firstUpper === 'KODE_SKU' || firstUpper === 'SKU (WAJIB PERSIS)')) {
+                            return;
+                        }
+
+                        const lineNo = idx + 1;
+                        const skuRaw = String(cols[0] || '').trim();
+                        const skuKey = skuRaw.toUpperCase();
+                        const product = this.productBySkuMap[skuKey] || null;
+
+                        let type = 'PLUS';
+                        let qty = 0;
+                        let error = '';
+
+                        if (!skuRaw) {
+                            error = 'SKU kosong';
+                        } else if (!product) {
+                            error = 'SKU tidak ditemukan di master';
+                        }
+
+                        if (cols.length >= 3) {
+                            // Format 3 kolom: SKU | TIPE (+/-) | QTY
+                            const dirRaw = String(cols[1] || '').trim().toUpperCase();
+                            const qtyRaw = String(cols[2] || '').replace(/[.,\s]/g, '');
+                            if (['+', 'PLUS', 'IN', 'TAMBAH'].includes(dirRaw)) {
+                                type = 'PLUS';
+                            } else if (['-', 'MINUS', 'OUT', 'KURANG'].includes(dirRaw)) {
+                                type = 'MINUS';
+                            } else if (!error) {
+                                error = 'Tipe tidak valid (gunakan + atau -)';
+                            }
+                            const n = parseInt(qtyRaw, 10);
+                            if (isNaN(n) || n <= 0) {
+                                if (!error) error = 'Qty harus angka > 0';
+                            } else {
+                                qty = Math.abs(n);
+                            }
+                        } else if (cols.length === 2) {
+                            // Format 2 kolom: SKU | QTY (negatif = MINUS, positif = PLUS)
+                            const qtyStr = String(cols[1] || '').replace(/[.,\s]/g, '');
+                            const n = parseInt(qtyStr, 10);
+                            if (isNaN(n) || n === 0) {
+                                if (!error) error = 'Qty harus angka bulat != 0';
+                            } else if (n < 0) {
+                                type = 'MINUS';
+                                qty = Math.abs(n);
+                            } else {
+                                type = 'PLUS';
+                                qty = n;
+                            }
+                        } else {
+                            if (!error) error = 'Format kolom kurang (butuh SKU & QTY)';
+                        }
+
+                        const stock = product ? this.getProductStockInWh(product.id) : 0;
+                        const finalStock = type === 'PLUS' ? (stock + qty) : (stock - qty);
+
+                        if (!error && type === 'MINUS' && qty > stock) {
+                            error = `Stok kurang (Stok: ${stock}, Kurang: ${qty})`;
+                        }
+
+                        const rowObj = {
+                            line: lineNo,
+                            sku: skuRaw || '-',
+                            skuKey,
+                            product,
+                            stock,
+                            type,
+                            qty,
+                            finalStock,
+                            valid: !error,
+                            error,
+                        };
+
+                        if (skuKey) {
+                            if (!seenSkuLines[skuKey]) seenSkuLines[skuKey] = [];
+                            seenSkuLines[skuKey].push(rowObj);
+                        }
+                        rows.push(rowObj);
+                    });
+
+                    // Tandai semua baris dengan SKU duplikat (tidak digabung diam-diam demi keamanan)
+                    for (const [skuKey, grp] of Object.entries(seenSkuLines)) {
+                        if (grp.length > 1) {
+                            const lineNums = grp.map(r => r.line).join(', ');
+                            for (const r of grp) {
+                                r.valid = false;
+                                r.error = `Duplikat SKU (baris ${lineNums})`;
+                            }
+                        }
+                    }
+
+                    this.pasteParsedRows = rows;
+                },
+
+                applyPasteToGrid() {
+                    if (this.pasteValidCount === 0 || this.pasteErrorCount > 0) return;
+                    const updated = { ...this.entries };
+                    for (const r of this.pasteParsedRows) {
+                        if (r.valid && r.product && r.qty > 0) {
+                            updated[String(r.product.id)] = {
+                                type: r.type,
+                                qty: r.qty,
+                            };
+                        }
+                    }
+                    this.entries = updated;
+                    this.pastePanelOpen = false;
+                    this.clearPasteData();
+                    this.gridFilter = 'FILLED';
+                },
+
                 get balanceMap() {
                     const map = {};
                     if (!this.formWarehouse) return map;
@@ -659,6 +938,9 @@
                     this.formWarehouse = String(wh.id);
                     this.whSearchText = wh.name + ' (' + wh.type + ')';
                     this.whDropdownOpen = false;
+                    if (this.pastePanelOpen && this.pasteRawText) {
+                        this.parsePasteData();
+                    }
                 },
 
                 clearWarehouse() {
@@ -843,6 +1125,8 @@
                     this.entries = {};
                     this.productSearchText = '';
                     this.gridFilter = 'ALL';
+                    this.pastePanelOpen = false;
+                    this.clearPasteData();
                     this.isModalOpen = true;
                     this.$nextTick(() => {
                         if (window.lucide) {
