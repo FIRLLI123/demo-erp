@@ -19,15 +19,20 @@
                     Data principal telekomunikasi (Telkomsel), percetakan voucher fisik, dan mitra logistik pengadaan.
                 </p>
             </div>
-            @can('master.create')
-            <div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <a href="{{ route('master.export', ['entity' => 'vendors', 'q' => request('q', '')]) }}"
+                   class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>Export Excel</span>
+                </a>
+                @can('master.create')
                 <button type="button" @click="modalOpen = true" 
                         class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 transition shadow-xs flex items-center gap-1.5 cursor-pointer">
                     <i data-lucide="plus-circle" class="w-4 h-4"></i>
                     <span>Tambah Vendor Baru</span>
                 </button>
+                @endcan
             </div>
-            @endcan
         </div>
 
         <!-- 4 KPI Summary Cards -->

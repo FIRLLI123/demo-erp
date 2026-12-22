@@ -32,16 +32,21 @@
                     </button>
                 </div>
 
-                @can('master.create')
-                <div class="pb-3" x-show="activeTab === 'customers'">
+                <div class="pb-3 flex items-center gap-2" x-show="activeTab === 'customers'">
+                    <a :href="'{{ route('master.export', 'customers') }}?' + new URLSearchParams({ q: searchQuery || '', tap_id: '{{ request('tap_id', 'ALL') }}', status: '{{ request('status', 'ALL') }}' }).toString()"
+                       class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>Export Excel</span>
+                    </a>
+                    @can('master.create')
                     <button type="button" 
                             @click="createOpen = !createOpen" 
                             class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 shrink-0 cursor-pointer">
                         <i data-lucide="store" class="w-4 h-4 text-amber-400"></i>
                         <span x-text="createOpen ? 'Tutup Formulir' : '+ Tambah Toko Baru'"></span>
                     </button>
+                    @endcan
                 </div>
-                @endcan
             </div>
         </div>
 

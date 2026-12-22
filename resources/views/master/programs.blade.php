@@ -15,6 +15,12 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                <a x-show="activeTab === 'programs'"
+                   :href="'{{ route('master.export', 'programs') }}?' + new URLSearchParams({ q: searchProgram || '' }).toString()"
+                   class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>Export Excel</span>
+                </a>
                 <a x-show="activeTab === 'items'" x-cloak
                    :href="'{{ route('master.programs.template') }}' + (selectedProgramId ? '?program_id=' + selectedProgramId : '')"
                    class="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all">

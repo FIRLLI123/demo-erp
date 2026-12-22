@@ -15,14 +15,19 @@
                 <p class="text-xs text-slate-500">Kelola akun pengguna, tanda tangan digital (signature), cakupan wilayah, dan hak akses.</p>
             </div>
 
-            <div class="flex items-center gap-2">
-                @can('roles.manage')
+            <div class="flex items-center gap-2 flex-wrap">
+                <a :href="'{{ route('master.export', 'users') }}?' + new URLSearchParams({ q: (typeof searchQuery !== 'undefined' ? searchQuery : '') }).toString()"
+                   class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>Export Excel</span>
+                </a>
+                @if(\App\Services\DeviceSessionGuard::isItDev(Auth::user()))
                 <a href="{{ route('master.roles.matrix') }}" 
                    class="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer">
                     <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i>
                     <span>Atur Hak Akses Role</span>
                 </a>
-                @endcan
+                @endif
                 @can('master.create')
                 <button type="button" 
                         @click="toggleCreateForm()" 

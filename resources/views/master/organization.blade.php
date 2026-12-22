@@ -41,7 +41,8 @@
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
             
             <!-- Tab Navigation Buttons -->
-            <div class="border-b border-slate-200/80 px-6 pt-4 flex gap-6 text-xs font-bold overflow-x-auto">
+            <div class="border-b border-slate-200/80 px-6 pt-4 flex items-center justify-between gap-4 flex-wrap">
+                <div class="flex gap-6 text-xs font-bold overflow-x-auto">
                 <button @click="activeTab = 'areas'" 
                         :class="activeTab === 'areas' ? 'text-rose-600 border-b-2 border-rose-600 pb-3 font-extrabold' : 'text-slate-500 hover:text-slate-800 pb-3 cursor-pointer'">
                     1. Data Area ({{ count($areas) }})
@@ -58,6 +59,14 @@
                         :class="activeTab === 'warehouses' ? 'text-rose-600 border-b-2 border-rose-600 pb-3 font-extrabold' : 'text-slate-500 hover:text-slate-800 pb-3 cursor-pointer'">
                     4. Data Gudang / Warehouses (<span x-text="filteredWarehousesCount"></span>/{{ count($warehouses) }})
                 </button>
+                </div>
+                <div class="pb-3">
+                    <a :href="'{{ route('master.export', 'organization') }}?' + new URLSearchParams({ tab: activeTab, q: activeTab === 'areas' ? (searchArea || '') : (searchQuery || '') }).toString()"
+                       class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>Export Excel</span>
+                    </a>
+                </div>
             </div>
 
             <!-- ============================================================= -->

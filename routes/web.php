@@ -103,6 +103,7 @@ Route::middleware(['auth', 'single.session'])->group(function () {
             Route::get('/programs/template', [MasterController::class, 'downloadProgramItemsTemplate'])->name('programs.template');
         });
 
+        Route::get('/export/{entity}', [\App\Http\Controllers\MasterExportController::class, 'export'])->middleware('perm:master.view|roles.manage')->name('export');
         Route::get('/users', [MasterController::class, 'users'])->middleware('perm:master.view|roles.manage')->name('users');
         Route::get('/users/{id}/mapping', [MasterController::class, 'userMapping'])->middleware('perm:roles.manage|master.edit')->name('users.mapping');
         Route::post('/users/{id}/mapping', [MasterController::class, 'saveUserMapping'])->middleware('perm:roles.manage|master.edit')->name('users.save-mapping');

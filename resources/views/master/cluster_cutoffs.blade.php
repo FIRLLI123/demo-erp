@@ -11,7 +11,12 @@
             <h1 class="text-xl font-bold text-slate-900 tracking-tight">Pengaturan Jam Close SO</h1>
             <p class="text-xs text-slate-500 mt-1">Konfigurasi batas waktu pembuatan pesanan penjualan (Sales Order) per cluster wilayah.</p>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 flex-wrap">
+            <a href="{{ route('master.export', ['entity' => 'cutoffs', 'q' => request('q', '')]) }}"
+               class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                <span>Export Excel</span>
+            </a>
             <div class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-600">
                 <i data-lucide="clock" class="w-4 h-4 text-rose-500"></i>
                 <span>Waktu Server: <strong class="font-mono text-slate-900" id="serverClock">{{ date('H:i:s') }}</strong></span>

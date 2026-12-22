@@ -9,15 +9,21 @@
         <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
                 <h2 class="text-lg font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-                    <span>Master Produk & Harga Wilayah</span>
+                    <span>Master Data Produk</span>
                     <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 uppercase">
                         {{ $iccidEnabled ? 'ICCID ON' : 'NON-ICCID' }}
                     </span>
                 </h2>
             </div>
 
-            @can('master.create')
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+                <a x-show="activeTab === 'products'"
+                   href="{{ route('master.export', ['entity' => 'products', 'q' => request('search', request('q', '')), 'category' => request('category', 'ALL'), 'status' => request('status', 'ALL')]) }}"
+                   class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>Export Excel</span>
+                </a>
+                @can('master.create')
                 <button type="button"
                         x-show="activeTab === 'products'"
                         @click="openProductModal()"
@@ -41,8 +47,8 @@
                     <i data-lucide="plus" class="w-4 h-4 text-emerald-400"></i>
                     <span>Atur Harga Wilayah</span>
                 </button>
+                @endcan
             </div>
-            @endcan
         </div>
 
         <!-- Flash Messages -->
@@ -98,6 +104,7 @@
                 <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-200/80 text-slate-700">{{ count($productTypes) }}</span>
             </button>
 
+            {{-- Tab Harga per Cluster disembunyikan sesuai permintaan
             <button type="button"
                     @click="activeTab = 'prices'"
                     :class="activeTab === 'prices' ? 'border-rose-600 text-rose-700 bg-rose-50/50' : 'border-transparent text-slate-500 hover:text-slate-800'"
@@ -106,6 +113,7 @@
                 <span>Harga per Cluster</span>
                 <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-200/80 text-slate-700">{{ count($productPrices) }}</span>
             </button>
+            --}}
         </div>
 
         <!-- ============================================== -->
