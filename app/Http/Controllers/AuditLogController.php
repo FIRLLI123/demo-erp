@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class AuditLogController extends Controller
 {
@@ -20,33 +21,90 @@ class AuditLogController extends Controller
         $search = $request->get('q');
         $dateFilter = $request->get('date', 'ALL');     // 'ALL' | 'TODAY' | 'WEEK'
 
+        $hasUserDevices = Schema::hasTable('user_devices');
+
         $query = DB::table('activity_logs');
+        if ($hasUserDevices) {
+            $query->leftJoin('user_devices', 'activity_logs.user_id', '=', 'user_devices.user_id')
+                ->select(
+                    'activity_logs.*',
+                    'user_devices.platform as ud_platform',
+                    'user_devices.device_id as ud_device_id',
+                    'user_devices.device_brand as ud_device_brand',
+                    'user_devices.device_model as ud_device_model',
+                    'user_devices.device_name as ud_device_name',
+                    'user_devices.os_name as ud_os_name',
+                    'user_devices.os_version as ud_os_version',
+                    'user_devices.ip_address as ud_ip_address'
+                );
+        }
 
         if ($module !== 'ALL') {
-            $query->where('module', $module);
+            $query->where('activity_logs.module', $module);
         }
 
         if ($severity !== 'ALL') {
-            $query->where('severity', $severity);
+            $query->where('activity_logs.severity', $severity);
         }
 
         if ($dateFilter === 'TODAY') {
-            $query->whereDate('created_at', now()->toDateString());
+            $query->whereDate('activity_logs.created_at', now()->toDateString());
         } elseif ($dateFilter === 'WEEK') {
-            $query->where('created_at', '>=', now()->subDays(7));
+            $query->where('activity_logs.created_at', '>=', now()->subDays(7));
         }
 
         if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('user_name', 'like', "%{$search}%")
-                  ->orWhere('doc_number', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%")
-                  ->orWhere('ip_address', 'like', "%{$search}%")
-                  ->orWhere('action', 'like', "%{$search}%");
+            $query->where(function ($q) use ($search, $hasUserDevices) {
+                $q->where('activity_logs.user_name', 'like', "%{$search}%")
+                  ->orWhere('activity_logs.doc_number', 'like', "%{$search}%")
+                  ->orWhere('activity_logs.description', 'like', "%{$search}%")
+                  ->orWhere('activity_logs.ip_address', 'like', "%{$search}%")
+                  ->orWhere('activity_logs.user_agent', 'like', "%{$search}%")
+                  ->orWhere('activity_logs.action', 'like', "%{$search}%");
+                if ($hasUserDevices) {
+                    $q->orWhere('user_devices.device_id', 'like', "%{$search}%")
+                      ->orWhere('user_devices.device_brand', 'like', "%{$search}%")
+                      ->orWhere('user_devices.device_model', 'like', "%{$search}%")
+                      ->orWhere('user_devices.device_name', 'like', "%{$search}%");
+                }
             });
         }
 
-        $logs = $query->orderByDesc('created_at')->paginate(20)->withQueryString();
+        $logs = $query->orderByDesc('activity_logs.created_at')->paginate(20)->withQueryString();
+
+        // Perkaya setiap baris log dengan ringkasan Perangkat (Brand/Model/Browser), IP, dan Device ID
+        $logs->getCollection()->transform(function ($log) {
+            $uaInfo = $this->parseUserAgent((string) ($log->user_agent ?? ''));
+
+            $udPlatform = strtoupper((string) ($log->ud_platform ?? ''));
+            $isMobile = $udPlatform === 'MOBILE' || $uaInfo['is_mobile'];
+
+            // Label perangkat (Brand / Model untuk Mobile, atau Browser + OS untuk PC/Web)
+            $brandModel = trim(implode(' ', array_filter([
+                trim((string) ($log->ud_device_brand ?? '')),
+                trim((string) ($log->ud_device_model ?? '')),
+            ])));
+
+            if ($isMobile && $brandModel !== '') {
+                $osPart = trim((string) ($log->ud_os_name ?? '') . ' ' . (string) ($log->ud_os_version ?? ''));
+                $deviceLabel = $brandModel . ($osPart !== '' ? " ({$osPart})" : '');
+            } elseif (!empty($uaInfo['label'])) {
+                $deviceLabel = $uaInfo['label'];
+            } elseif (!empty($log->ud_device_name)) {
+                $deviceLabel = (string) $log->ud_device_name;
+            } elseif ($brandModel !== '') {
+                $deviceLabel = $brandModel;
+            } else {
+                $deviceLabel = trim((string) ($log->user_agent ?? '')) ?: 'Perangkat Tidak Dikenal';
+            }
+
+            $log->resolved_platform = $isMobile ? 'MOBILE' : 'WEB';
+            $log->resolved_device_label = $deviceLabel;
+            $log->resolved_ip = trim((string) ($log->ip_address ?? '')) ?: (trim((string) ($log->ud_ip_address ?? '')) ?: '-');
+            $log->resolved_device_id = trim((string) ($log->ud_device_id ?? '')) ?: '-';
+
+            return $log;
+        });
 
         // Metrik KPI Ringkas
         $kpi = [
@@ -66,6 +124,70 @@ class AuditLogController extends Controller
             'currentDate' => $dateFilter,
             'search' => $search,
         ]);
+    }
+
+    /**
+     * Ekstrak info Browser & OS yang ramah dibaca dari string User-Agent (PC / Mobile).
+     */
+    private function parseUserAgent(string $ua): array
+    {
+        $uaTrim = trim($ua);
+        if ($uaTrim === '') {
+            return ['is_mobile' => false, 'label' => ''];
+        }
+
+        // Jika sudah berbentuk label rapi (misal "Chrome 122.0 / Windows 11 Desktop" atau "Mobile App Android...")
+        if (!str_contains($uaTrim, 'Mozilla/') && !str_contains($uaTrim, 'Dart/')) {
+            $isMob = stripos($uaTrim, 'Android') !== false || stripos($uaTrim, 'Mobile') !== false || stripos($uaTrim, 'iPhone') !== false;
+            return ['is_mobile' => $isMob, 'label' => mb_substr($uaTrim, 0, 80)];
+        }
+
+        if (str_contains($uaTrim, 'Dart/')) {
+            return ['is_mobile' => true, 'label' => 'Velo Force Mobile App'];
+        }
+
+        // Deteksi Browser
+        $browser = 'Browser';
+        if (preg_match('/Edg\/([\d.]+)/i', $uaTrim, $m)) {
+            $browser = 'Edge ' . explode('.', $m[1])[0];
+        } elseif (preg_match('/OPR\/([\d.]+)/i', $uaTrim, $m)) {
+            $browser = 'Opera ' . explode('.', $m[1])[0];
+        } elseif (preg_match('/Chrome\/([\d.]+)/i', $uaTrim, $m)) {
+            $browser = 'Chrome ' . explode('.', $m[1])[0];
+        } elseif (preg_match('/Firefox\/([\d.]+)/i', $uaTrim, $m)) {
+            $browser = 'Firefox ' . explode('.', $m[1])[0];
+        } elseif (preg_match('/Version\/([\d.]+).*Safari/i', $uaTrim, $m)) {
+            $browser = 'Safari ' . explode('.', $m[1])[0];
+        }
+
+        // Deteksi OS / Perangkat
+        $os = 'Desktop PC';
+        $isMobile = false;
+        if (preg_match('/Android\s*([\d.]+)?/i', $uaTrim, $m)) {
+            $os = 'Android' . (!empty($m[1]) ? ' ' . $m[1] : '');
+            $isMobile = true;
+        } elseif (stripos($uaTrim, 'iPhone') !== false) {
+            $os = 'iPhone (iOS)';
+            $isMobile = true;
+        } elseif (stripos($uaTrim, 'iPad') !== false) {
+            $os = 'iPad (iPadOS)';
+            $isMobile = true;
+        } elseif (stripos($uaTrim, 'Windows NT 10.0') !== false) {
+            $os = 'Windows 10/11 PC';
+        } elseif (stripos($uaTrim, 'Windows NT 6.3') !== false) {
+            $os = 'Windows 8.1 PC';
+        } elseif (stripos($uaTrim, 'Windows') !== false) {
+            $os = 'Windows PC';
+        } elseif (stripos($uaTrim, 'Macintosh') !== false || stripos($uaTrim, 'Mac OS X') !== false) {
+            $os = 'macOS';
+        } elseif (stripos($uaTrim, 'Linux') !== false) {
+            $os = 'Linux PC';
+        }
+
+        return [
+            'is_mobile' => $isMobile,
+            'label' => "{$browser} • {$os}",
+        ];
     }
 
     /**

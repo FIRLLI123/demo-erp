@@ -131,7 +131,7 @@
                         <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
                             <i data-lucide="search" class="w-4 h-4"></i>
                         </div>
-                        <input type="text" name="q" value="{{ $search }}" placeholder="Cari user, dokumen, aksi, IP..."
+                        <input type="text" name="q" value="{{ $search }}" placeholder="Cari user, dokumen, aksi, IP, perangkat, Device ID..."
                                class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-500 rounded-xl pl-9 pr-3 py-2 text-slate-900 placeholder-slate-500 shadow-xs focus:outline-none transition-all">
                     </div>
                 </form>
@@ -142,9 +142,10 @@
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[10px]">
-                            <th class="py-3 px-4">Waktu & IP Address</th>
-                            <th class="py-3 px-4">Pengguna & Peran</th>
-                            <th class="py-3 px-4">Modul & Aksi</th>
+                            <th class="py-3 px-4">Waktu</th>
+                            <th class="py-3 px-4">Pengguna &amp; Peran</th>
+                            <th class="py-3 px-4">Perangkat, IP &amp; Device ID</th>
+                            <th class="py-3 px-4">Modul &amp; Aksi</th>
                             <th class="py-3 px-4">Dokumen Terkait</th>
                             <th class="py-3 px-4">Deskripsi Aktivitas</th>
                             <th class="py-3 px-4 text-center">Tingkat</th>
@@ -155,27 +156,48 @@
                         @forelse($logs as $log)
                             <tr class="hover:bg-slate-50/80 transition-colors">
                                 
-                                <!-- Waktu & IP Address -->
-                                <td class="py-3.5 px-4 whitespace-nowrap">
+                                <!-- Waktu -->
+                                <td class="py-3.5 px-4 whitespace-nowrap align-top">
                                     <span class="font-mono font-bold text-slate-900 block text-[11px]">
-                                        {{ \Carbon\Carbon::parse($log->created_at)->format('d M Y, H:i:s') }}
+                                        {{ \Carbon\Carbon::parse($log->created_at)->format('d M Y') }}
                                     </span>
-                                    <span class="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5 truncate max-w-[190px]" title="{{ $log->ip_address }} | {{ $log->user_agent }}">
-                                        <i data-lucide="globe" class="w-3 h-3 text-slate-400 shrink-0"></i>
-                                        {{ $log->ip_address ?: '-' }}
+                                    <span class="font-mono text-[10px] text-slate-500 block mt-0.5">
+                                        {{ \Carbon\Carbon::parse($log->created_at)->format('H:i:s') }} WIB
                                     </span>
                                 </td>
 
                                 <!-- Pengguna & Peran -->
-                                <td class="py-3.5 px-4 whitespace-nowrap">
+                                <td class="py-3.5 px-4 whitespace-nowrap align-top">
                                     <div class="flex items-center gap-2">
-                                        <div class="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px]">
+                                        <div class="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px] shrink-0">
                                             {{ substr($log->user_name, 0, 2) }}
                                         </div>
                                         <div>
                                             <span class="font-semibold text-slate-900 block">{{ $log->user_name }}</span>
                                             <span class="text-[10px] text-slate-500 block">{{ $log->user_role }}</span>
                                         </div>
+                                    </div>
+                                </td>
+
+                                <!-- Perangkat (Brand/Model/Browser), IP & Device ID -->
+                                <td class="py-3.5 px-4 align-top max-w-[240px]">
+                                    <div class="flex items-center gap-1.5">
+                                        @if(($log->resolved_platform ?? 'WEB') === 'MOBILE')
+                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">MOBILE</span>
+                                        @else
+                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-slate-200 text-slate-700 border border-slate-300 shrink-0">WEB</span>
+                                        @endif
+                                        <span class="font-bold text-slate-800 text-[11px] truncate" title="{{ $log->resolved_device_label }} | UA: {{ $log->user_agent }}">
+                                            {{ $log->resolved_device_label ?? '-' }}
+                                        </span>
+                                    </div>
+                                    <div class="mt-1 flex items-center gap-1 text-[10px] font-mono text-slate-600 truncate" title="IP Address: {{ $log->resolved_ip }}">
+                                        <i data-lucide="globe" class="w-3 h-3 text-slate-400 shrink-0"></i>
+                                        <span class="font-semibold">{{ $log->resolved_ip ?? '-' }}</span>
+                                    </div>
+                                    <div class="mt-0.5 flex items-center gap-1 text-[10px] font-mono text-slate-400 truncate" title="Device ID: {{ $log->resolved_device_id }}">
+                                        <i data-lucide="cpu" class="w-3 h-3 text-slate-400 shrink-0"></i>
+                                        <span>ID: {{ $log->resolved_device_id ?? '-' }}</span>
                                     </div>
                                 </td>
 
@@ -263,7 +285,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="py-12 text-center text-slate-400">
+                                <td colspan="8" class="py-12 text-center text-slate-400">
                                     <div class="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
                                         <i data-lucide="file-clock" class="w-6 h-6"></i>
                                     </div>
