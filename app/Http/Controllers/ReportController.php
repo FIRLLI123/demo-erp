@@ -412,7 +412,7 @@ class ReportController extends Controller
 
         // Server-side SQL pagination untuk tampilan Web (ringan & cepat walau jutaan baris)
         if ($perPage !== null) {
-            $agg = (clone $query)->reorder()->selectRaw("
+            $agg = (clone $query)->reorder()->select([])->selectRaw("
                 COUNT(DISTINCT sales_order_items.product_id) as total_products,
                 COUNT(DISTINCT sales_order_items.sales_order_id) as total_so,
                 COALESCE(SUM(sales_order_items.quantity), 0) as grand_qty,
@@ -770,7 +770,7 @@ class ReportController extends Controller
         if ($whId !== 'ALL' && !empty($whId)) $query->where('sales_orders.warehouse_id', $whId);
 
         if ($perPage !== null) {
-            $agg = (clone $query)->reorder()->selectRaw("
+            $agg = (clone $query)->reorder()->select([])->selectRaw("
                 COUNT(*) as total_records,
                 COALESCE(SUM(sales_orders.grand_total), 0) as total_amount,
                 SUM(CASE WHEN sales_orders.status = 'DELIVERED' THEN 1 ELSE 0 END) as total_delivered
@@ -1024,7 +1024,7 @@ class ReportController extends Controller
         }
 
         if ($perPage !== null) {
-            $agg = (clone $query)->reorder()->selectRaw("
+            $agg = (clone $query)->reorder()->select([])->selectRaw("
                 COUNT(*) as total_records,
                 COALESCE(SUM(purchase_orders.total_amount), 0) as total_amount
             ")->first();
@@ -1620,7 +1620,7 @@ class ReportController extends Controller
         }
 
         if ($perPage !== null) {
-            $agg = (clone $query)->reorder()->selectRaw("
+            $agg = (clone $query)->reorder()->select([])->selectRaw("
                 COUNT(*) as total_records,
                 COALESCE(SUM(repacks.total_amount), 0) as total_amount,
                 SUM(CASE WHEN repacks.doc_type = 'RPKOUT' THEN 1 ELSE 0 END) as total_ro_count,
@@ -1875,7 +1875,7 @@ class ReportController extends Controller
         if ($tapId !== 'ALL') $query->where('customers.tap_id', $tapId);
 
         if ($perPage !== null) {
-            $agg = (clone $query)->reorder()->selectRaw("
+            $agg = (clone $query)->reorder()->select([])->selectRaw("
                 COUNT(*) as total_records,
                 COALESCE(SUM(accounts_receivable.total_amount), 0) as total_invoice,
                 COALESCE(SUM(accounts_receivable.paid_amount), 0) as total_paid,
@@ -2184,7 +2184,7 @@ class ReportController extends Controller
         }
 
         if ($perPage !== null) {
-            $agg = (clone $query)->reorder()->selectRaw("
+            $agg = (clone $query)->reorder()->select([])->selectRaw("
                 COUNT(*) as total_records,
                 COALESCE(SUM(COALESCE(accounts_receivable.total_amount, deposits.amount)), 0) as total_deposit,
                 COALESCE(SUM(COALESCE(accounts_receivable.paid_amount, 0)), 0) as total_paid,
@@ -2480,7 +2480,7 @@ class ReportController extends Controller
         if ($tapId !== 'ALL') $query->where('customers.tap_id', $tapId);
 
         if ($perPage !== null) {
-            $agg = (clone $query)->reorder()->selectRaw("
+            $agg = (clone $query)->reorder()->select([])->selectRaw("
                 COUNT(*) as total_records,
                 COALESCE(SUM(bank_receipts.amount), 0) as total_masuk
             ")->first();
@@ -2723,12 +2723,14 @@ class ReportController extends Controller
 
         if ($perPage !== null) {
             $agg = DB::query()
-                ->fromSub(clone $query, 'stock_agg')
+                ->fromSub((clone $query)->reorder(), 'stock_agg')
                 ->selectRaw('COUNT(*) as total_records, COALESCE(SUM(opening_stock), 0) as total_opening, COALESCE(SUM(qty_in), 0) as total_in, COALESCE(SUM(qty_out), 0) as total_out')
                 ->first();
 
             $paginator = DB::query()
-                ->fromSub($query, 'stock_page')
+                ->fromSub((clone $query)->reorder(), 'stock_page')
+                ->orderBy('warehouse_name')
+                ->orderBy('product_name')
                 ->paginate($perPage)
                 ->withQueryString();
 
