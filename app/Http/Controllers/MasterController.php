@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AuditStamp;
 use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -90,10 +91,10 @@ class MasterController extends Controller
                 ->with('error', 'Cluster tidak ditemukan.');
         }
 
-        DB::table('clusters')->where('id', $id)->update([
+        DB::table('clusters')->where('id', $id)->update(AuditStamp::onUpdate('clusters', [
             'doc_code' => substr($clean, 0, 10),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.organization', ['tab' => 'clusters'])
             ->with('success', "Kode dokumen [{$cluster->name}] diperbarui menjadi {$clean}.");
@@ -116,7 +117,7 @@ class MasterController extends Controller
                 ->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk TAP tersebut.');
         }
 
-        DB::table('warehouses')->insert([
+        DB::table('warehouses')->insert(AuditStamp::onCreate('warehouses', [
             'code' => strtoupper(trim($request->code)),
             'name' => trim($request->name),
             'type' => $request->type,
@@ -126,7 +127,7 @@ class MasterController extends Controller
             'status' => $request->status ?? 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.organization', ['tab' => 'warehouses'])
             ->with('success', 'Gudang baru ' . $request->name . ' (' . strtoupper(trim($request->code)) . ') berhasil ditambahkan!');
@@ -160,7 +161,7 @@ class MasterController extends Controller
                 ->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi untuk TAP tujuan.');
         }
 
-        DB::table('warehouses')->where('id', $id)->update([
+        DB::table('warehouses')->where('id', $id)->update(AuditStamp::onUpdate('warehouses', [
             'code' => strtoupper(trim($request->code)),
             'name' => trim($request->name),
             'type' => $request->type,
@@ -169,7 +170,7 @@ class MasterController extends Controller
             'address' => $request->address ? trim($request->address) : null,
             'status' => $request->status,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.organization', ['tab' => 'warehouses'])
             ->with('success', 'Data gudang ' . $request->name . ' berhasil diperbarui!');
@@ -444,7 +445,7 @@ class MasterController extends Controller
         if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'cluster_id')) {
             $insertData['cluster_id'] = $request->filled('cluster_id') ? (int) $request->cluster_id : null;
         }
-        DB::table('products')->insert($insertData);
+        DB::table('products')->insert(AuditStamp::onCreate('products', $insertData));
 
         return redirect()->route('master.products')->with('success', "Produk [{$request->sku}] {$request->name} berhasil ditambahkan.");
     }
@@ -518,7 +519,7 @@ class MasterController extends Controller
             $updateData['cluster_id'] = $request->filled('cluster_id') ? (int) $request->cluster_id : null;
         }
 
-        DB::table('products')->where('id', $id)->update($updateData);
+        DB::table('products')->where('id', $id)->update(AuditStamp::onUpdate('products', $updateData));
 
         return redirect()->route('master.products')->with('success', "Produk [{$request->sku}] {$request->name} berhasil diperbarui.");
     }
@@ -531,14 +532,14 @@ class MasterController extends Controller
             'description' => 'nullable|string|max:255',
         ]);
 
-        DB::table('product_categories')->insert([
+        DB::table('product_categories')->insert(AuditStamp::onCreate('product_categories', [
             'code' => strtoupper(trim($request->code)),
             'name' => trim($request->name),
             'description' => $request->description,
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.products', ['tab' => 'types'])->with('success', "Tipe Produk [{$request->code}] {$request->name} berhasil ditambahkan.");
     }
@@ -552,13 +553,13 @@ class MasterController extends Controller
             'status' => 'required|in:ACTIVE,INACTIVE',
         ]);
 
-        DB::table('product_categories')->where('id', $id)->update([
+        DB::table('product_categories')->where('id', $id)->update(AuditStamp::onUpdate('product_categories', [
             'code' => strtoupper(trim($request->code)),
             'name' => trim($request->name),
             'description' => $request->description,
             'status' => $request->status,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.products', ['tab' => 'types'])->with('success', "Tipe Produk [{$request->code}] berhasil diperbarui.");
     }
@@ -597,7 +598,7 @@ class MasterController extends Controller
             return redirect()->route('master.products', ['tab' => 'prices'])->with('error', 'Akses ditolak: Wilayah yang dipilih di luar otorisasi Anda.');
         }
 
-        DB::table('product_prices')->insert([
+        DB::table('product_prices')->insert(AuditStamp::onCreate('product_prices', [
             'product_id' => $request->product_id,
             'area_id' => $areaId,
             'cluster_id' => $clusterId,
@@ -608,7 +609,7 @@ class MasterController extends Controller
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.products', ['tab' => 'prices'])->with('success', 'Setting harga wilayah berhasil ditambahkan.');
     }
@@ -643,7 +644,7 @@ class MasterController extends Controller
             return redirect()->route('master.products', ['tab' => 'prices'])->with('error', 'Akses ditolak: Wilayah yang dipilih di luar otorisasi Anda.');
         }
 
-        DB::table('product_prices')->where('id', $id)->update([
+        DB::table('product_prices')->where('id', $id)->update(AuditStamp::onUpdate('product_prices', [
             'product_id' => $request->product_id,
             'area_id' => $areaId,
             'cluster_id' => $clusterId,
@@ -653,7 +654,7 @@ class MasterController extends Controller
             'special_price' => $request->special_price ?? 0,
             'status' => $request->status,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.products', ['tab' => 'prices'])->with('success', 'Setting harga wilayah berhasil diperbarui.');
     }
@@ -870,7 +871,7 @@ class MasterController extends Controller
             }
         }
 
-        DB::table('programs')->insert([
+        DB::table('programs')->insert(AuditStamp::onCreate('programs', [
             'code' => strtoupper(trim($request->code)),
             'name' => trim($request->name),
             'area_id' => $areaId,
@@ -882,7 +883,7 @@ class MasterController extends Controller
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.programs')->with('success', "Program [{$request->code}] {$request->name} berhasil ditambahkan.");
     }
@@ -924,7 +925,7 @@ class MasterController extends Controller
             }
         }
 
-        DB::table('programs')->where('id', $id)->update([
+        DB::table('programs')->where('id', $id)->update(AuditStamp::onUpdate('programs', [
             'code' => strtoupper(trim($request->code)),
             'name' => trim($request->name),
             'area_id' => $areaId,
@@ -935,7 +936,7 @@ class MasterController extends Controller
             'description' => $request->description,
             'status' => $request->status,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.programs')->with('success', "Program [{$request->code}] berhasil diperbarui.");
     }
@@ -961,7 +962,7 @@ class MasterController extends Controller
                 ->with('error', 'Produk tersebut sudah terdaftar di program ini. Silakan edit baris yang sudah ada.');
         }
 
-        DB::table('program_items')->insert([
+        DB::table('program_items')->insert(AuditStamp::onCreate('program_items', [
             'program_id' => $request->program_id,
             'product_id' => $request->product_id,
             'price_mode' => $request->price_mode,
@@ -970,7 +971,7 @@ class MasterController extends Controller
             'notes' => $request->notes,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.programs', ['tab' => 'items', 'program_id' => $request->program_id])
             ->with('success', 'Item harga program berhasil ditambahkan.');
@@ -987,14 +988,14 @@ class MasterController extends Controller
             'notes' => 'nullable|string|max:255',
         ]);
 
-        DB::table('program_items')->where('id', $id)->update([
+        DB::table('program_items')->where('id', $id)->update(AuditStamp::onUpdate('program_items', [
             'product_id' => $request->product_id,
             'price_mode' => $request->price_mode,
             'price_value' => $request->price_value,
             'min_qty' => $request->min_qty ?? 1,
             'notes' => $request->notes,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.programs', ['tab' => 'items', 'program_id' => $request->program_id])
             ->with('success', 'Item harga program berhasil diperbarui.');
@@ -1110,13 +1111,13 @@ class MasterController extends Controller
             'type_desc' => 'nullable|string|max:150',
         ]);
 
-        DB::table('sales_types')->insert([
+        DB::table('sales_types')->insert(AuditStamp::onCreate('sales_types', [
             'type_name' => trim($request->type_name),
             'type_desc' => $request->type_desc ? trim($request->type_desc) : null,
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.sales-team', ['tab' => 'types'])
             ->with('success', 'Tipe sales baru "' . $request->type_name . '" berhasil ditambahkan!');
@@ -1130,12 +1131,12 @@ class MasterController extends Controller
             'status' => 'required|in:ACTIVE,INACTIVE',
         ]);
 
-        DB::table('sales_types')->where('id', $id)->update([
+        DB::table('sales_types')->where('id', $id)->update(AuditStamp::onUpdate('sales_types', [
             'type_name' => trim($request->type_name),
             'type_desc' => $request->type_desc ? trim($request->type_desc) : null,
             'status' => $request->status,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.sales-team', ['tab' => 'types'])
             ->with('success', 'Tipe sales "' . $request->type_name . '" berhasil diperbarui!');
@@ -1164,13 +1165,13 @@ class MasterController extends Controller
             'level_desc' => 'nullable|string|max:100',
         ]);
 
-        DB::table('sales_levels')->insert([
+        DB::table('sales_levels')->insert(AuditStamp::onCreate('sales_levels', [
             'level_name' => strtoupper(trim($request->level_name)),
             'level_desc' => $request->level_desc ? strtoupper(trim($request->level_desc)) : null,
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.sales-team', ['tab' => 'levels'])
             ->with('success', 'Level sales baru "' . strtoupper(trim($request->level_name)) . '" berhasil ditambahkan!');
@@ -1184,12 +1185,12 @@ class MasterController extends Controller
             'status' => 'required|in:ACTIVE,INACTIVE',
         ]);
 
-        DB::table('sales_levels')->where('id', $id)->update([
+        DB::table('sales_levels')->where('id', $id)->update(AuditStamp::onUpdate('sales_levels', [
             'level_name' => strtoupper(trim($request->level_name)),
             'level_desc' => $request->level_desc ? strtoupper(trim($request->level_desc)) : null,
             'status' => $request->status,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.sales-team', ['tab' => 'levels'])
             ->with('success', 'Level sales "' . strtoupper(trim($request->level_name)) . '" berhasil diperbarui!');
@@ -1264,7 +1265,7 @@ class MasterController extends Controller
 
         DB::beginTransaction();
         try {
-            $salesId = DB::table('sales')->insertGetId([
+            $salesId = DB::table('sales')->insertGetId(AuditStamp::onCreate('sales', [
                 'tap_id' => $request->tap_id,
                 'code' => $salesCode,
                 'name' => $request->name,
@@ -1282,7 +1283,7 @@ class MasterController extends Controller
                 'status' => 'ACTIVE',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Buat otomatis Gudang Kanvas Sales Motor untuk sales ini (pastikan kode unik)
             $whNum = $salesId;
@@ -1291,7 +1292,7 @@ class MasterController extends Controller
                 $whNum++;
                 $whCode = 'WHS-' . str_pad($whNum, 2, '0', STR_PAD_LEFT);
             }
-            DB::table('warehouses')->insert([
+            DB::table('warehouses')->insert(AuditStamp::onCreate('warehouses', [
                 'tap_id' => $request->tap_id,
                 'sales_id' => $salesId,
                 'code' => $whCode,
@@ -1300,7 +1301,7 @@ class MasterController extends Controller
                 'status' => 'ACTIVE',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->route('master.sales-team')->with('success', "Sales [{$salesCode}] {$request->name} berhasil didaftarkan dan Gudang Kanvas Motor otomatis dibentuk.");
@@ -1369,14 +1370,14 @@ class MasterController extends Controller
             }
         }
 
-        DB::table('sales')->where('id', $id)->update($updateData);
+        DB::table('sales')->where('id', $id)->update(AuditStamp::onUpdate('sales', $updateData));
 
         // Jika sebelumnya SPV dan diubah ke level lain ATAU dipindahkan ke TAP lain, lepas relasi supervisor_id bawahannya
         if ($current && strtoupper((string) $current->sales_level) === 'SPV' && ($salesLevel !== 'SPV' || (int) $current->tap_id !== (int) $request->tap_id)) {
-            DB::table('sales')->where('supervisor_id', $id)->update([
+            DB::table('sales')->where('supervisor_id', $id)->update(AuditStamp::onUpdate('sales', [
                 'supervisor_id' => null,
                 'updated_at' => now(),
-            ]);
+            ]));
         }
 
         return redirect()->route('master.sales-team')->with('success', "Data Sales [{$request->name}] berhasil diperbarui.");
@@ -1421,10 +1422,10 @@ class MasterController extends Controller
                 ->where('sales_level', 'SALES')
                 ->where('supervisor_id', (int) $id)
                 ->where('tap_id', '!=', $spvTapId)
-                ->update([
+                ->update(AuditStamp::onUpdate('sales', [
                     'supervisor_id' => null,
                     'updated_at' => now(),
-                ]);
+                ]));
 
             // 2. Lepas sales 1-TAP yang sebelumnya dipegang SPV ini tetapi tidak dicentang lagi
             $unassignQuery = TerritoryScope::applyTapScope(
@@ -1437,10 +1438,10 @@ class MasterController extends Controller
             if (!empty($selectedIds)) {
                 $unassignQuery->whereNotIn('id', $selectedIds);
             }
-            $unassignQuery->update([
+            $unassignQuery->update(AuditStamp::onUpdate('sales', [
                 'supervisor_id' => null,
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // 3. Assign sales yang dicentang ke SPV ini (WAJIB level SALES & 1 TAP dengan SPV)
             $assignedCount = 0;
@@ -1451,10 +1452,10 @@ class MasterController extends Controller
                         ->where('tap_id', $spvTapId)
                         ->whereIn('id', $selectedIds),
                     'sales.tap_id'
-                )->update([
+                )->update(AuditStamp::onUpdate('sales', [
                     'supervisor_id' => (int) $id,
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 $assignedCount = TerritoryScope::applyTapScope(
                     DB::table('sales')
@@ -1538,10 +1539,10 @@ class MasterController extends Controller
 
                 DB::table('sales')
                     ->where('id', $sid)
-                    ->update([
+                    ->update(AuditStamp::onUpdate('sales', [
                         'supervisor_id' => $spvId,
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 $updatedCount++;
             }
 
@@ -1754,12 +1755,12 @@ class MasterController extends Controller
 
         if ($isPrimary) {
             // Unset primary nomor lain milik customer ini
-            DB::table('customer_rs_numbers')->where('customer_id', $customerId)->update(['is_primary' => false]);
+            DB::table('customer_rs_numbers')->where('customer_id', $customerId)->update(AuditStamp::onUpdate('customer_rs_numbers', ['is_primary' => false]));
             // Sinkron ke customers.nomor_rs
-            DB::table('customers')->where('id', $customerId)->update(['nomor_rs' => $request->rs_number, 'updated_at' => now()]);
+            DB::table('customers')->where('id', $customerId)->update(AuditStamp::onUpdate('customers', ['nomor_rs' => $request->rs_number, 'updated_at' => now()]));
         }
 
-        $id = DB::table('customer_rs_numbers')->insertGetId([
+        $id = DB::table('customer_rs_numbers')->insertGetId(AuditStamp::onCreate('customer_rs_numbers', [
             'customer_id' => $customerId,
             'rs_number' => $request->rs_number,
             'rs_name' => $request->rs_name ?: 'Chip RS #' . ($existingCount + 1),
@@ -1769,7 +1770,7 @@ class MasterController extends Controller
             'notes' => $request->notes,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         $rsItem = DB::table('customer_rs_numbers')->where('id', $id)->first();
 
@@ -1802,17 +1803,17 @@ class MasterController extends Controller
             return response()->json(['success' => false, 'message' => 'Data chip RS tidak ditemukan.'], 404);
         }
 
-        DB::table('customer_rs_numbers')->where('id', $id)->update([
+        DB::table('customer_rs_numbers')->where('id', $id)->update(AuditStamp::onUpdate('customer_rs_numbers', [
             'rs_number' => $request->rs_number,
             'rs_name' => $request->rs_name,
             'chip_type' => $request->chip_type ?: 'ALL',
             'status' => $request->status,
             'notes' => $request->notes,
             'updated_at' => now(),
-        ]);
+        ]));
 
         if ($rsItem->is_primary) {
-            DB::table('customers')->where('id', $rsItem->customer_id)->update(['nomor_rs' => $request->rs_number, 'updated_at' => now()]);
+            DB::table('customers')->where('id', $rsItem->customer_id)->update(AuditStamp::onUpdate('customers', ['nomor_rs' => $request->rs_number, 'updated_at' => now()]));
         }
 
         if ($request->wantsJson() || $request->ajax()) {
@@ -1836,11 +1837,11 @@ class MasterController extends Controller
         }
 
         // Reset semua nomor RS milik customer ini
-        DB::table('customer_rs_numbers')->where('customer_id', $rsItem->customer_id)->update(['is_primary' => false]);
+        DB::table('customer_rs_numbers')->where('customer_id', $rsItem->customer_id)->update(AuditStamp::onUpdate('customer_rs_numbers', ['is_primary' => false]));
         // Set item ini jadi primary
-        DB::table('customer_rs_numbers')->where('id', $id)->update(['is_primary' => true, 'updated_at' => now()]);
+        DB::table('customer_rs_numbers')->where('id', $id)->update(AuditStamp::onUpdate('customer_rs_numbers', ['is_primary' => true, 'updated_at' => now()]));
         // Sinkron ke customers.nomor_rs
-        DB::table('customers')->where('id', $rsItem->customer_id)->update(['nomor_rs' => $rsItem->rs_number, 'updated_at' => now()]);
+        DB::table('customers')->where('id', $rsItem->customer_id)->update(AuditStamp::onUpdate('customers', ['nomor_rs' => $rsItem->rs_number, 'updated_at' => now()]));
 
         return response()->json([
             'success' => true,
@@ -1872,8 +1873,8 @@ class MasterController extends Controller
         if ($wasPrimary) {
             $nextRs = DB::table('customer_rs_numbers')->where('customer_id', $customerId)->first();
             if ($nextRs) {
-                DB::table('customer_rs_numbers')->where('id', $nextRs->id)->update(['is_primary' => true]);
-                DB::table('customers')->where('id', $customerId)->update(['nomor_rs' => $nextRs->rs_number]);
+                DB::table('customer_rs_numbers')->where('id', $nextRs->id)->update(AuditStamp::onUpdate('customer_rs_numbers', ['is_primary' => true]));
+                DB::table('customers')->where('id', $customerId)->update(AuditStamp::onUpdate('customers', ['nomor_rs' => $nextRs->rs_number]));
             }
         }
 
@@ -1921,7 +1922,7 @@ class MasterController extends Controller
         $isConsignment = $request->has('is_consignment') ? $request->boolean('is_consignment') : true;
         $digiposId = $isDigipos ? ($request->digipos_id ?: 'DGP-' . rand(100000, 999999)) : null;
 
-        DB::table('customers')->insert([
+        DB::table('customers')->insert(AuditStamp::onCreate('customers', [
             'tap_id' => $request->tap_id,
             'sales_id' => $request->sales_id,
             'code' => $customerCode,
@@ -1948,7 +1949,7 @@ class MasterController extends Controller
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.customers')->with('success', "Outlet / Toko [{$customerCode}] {$request->name} berhasil ditambahkan ke database.");
     }
@@ -1992,7 +1993,7 @@ class MasterController extends Controller
                 $customerCode = 'CST-' . str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
             }
 
-            $customerId = DB::table('customers')->insertGetId([
+            $customerId = DB::table('customers')->insertGetId(AuditStamp::onCreate('customers', [
                 'tap_id' => (int) $reqRow->tap_id,
                 'sales_id' => (int) $reqRow->sales_id,
                 'code' => $customerCode,
@@ -2018,11 +2019,11 @@ class MasterController extends Controller
                 'status' => 'ACTIVE',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Jika nomor RS diisi, masukkan juga ke customer_rs_numbers sebagai RS utama
             if (!empty($reqRow->nomor_rs) && Schema::hasTable('customer_rs_numbers')) {
-                DB::table('customer_rs_numbers')->insert([
+                DB::table('customer_rs_numbers')->insert(AuditStamp::onCreate('customer_rs_numbers', [
                     'customer_id' => $customerId,
                     'rs_number' => $reqRow->nomor_rs,
                     'rs_name' => 'RS Utama',
@@ -2032,7 +2033,7 @@ class MasterController extends Controller
                     'notes' => 'Dari pengajuan mobile ' . $reqRow->request_code,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
             }
 
             // Jika admin mengisi hari PJP saat approve, langsung daftarkan ke customer_pjps
@@ -2043,13 +2044,13 @@ class MasterController extends Controller
                     ->where('day', $hariPjp)
                     ->exists();
                 if (!$existsPjp) {
-                    DB::table('customer_pjps')->insert([
+                    DB::table('customer_pjps')->insert(AuditStamp::onCreate('customer_pjps', [
                         'sales_id' => (int) $reqRow->sales_id,
                         'customer_id' => $customerId,
                         'day' => $hariPjp,
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 }
             }
 
@@ -2194,7 +2195,7 @@ class MasterController extends Controller
         $isConsignment = $request->has('is_consignment') ? $request->boolean('is_consignment') : true;
         $digiposId = $isDigipos ? ($request->digipos_id ?: null) : null;
 
-        DB::table('customers')->where('id', $id)->update([
+        DB::table('customers')->where('id', $id)->update(AuditStamp::onUpdate('customers', [
             'name' => $request->name,
             'tap_id' => $request->tap_id,
             'sales_id' => $request->sales_id,
@@ -2219,7 +2220,7 @@ class MasterController extends Controller
             'credit_limit' => $request->credit_limit !== null ? (float) $request->credit_limit : 0,
             'status' => $request->status,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.customers')->with('success', "Data Outlet / Toko [{$request->name}] berhasil diperbarui.");
     }
@@ -2499,7 +2500,7 @@ class MasterController extends Controller
 
         $signaturePath = $this->handleSignatureUpload($request);
 
-        $userId = DB::table('users')->insertGetId([
+        $userId = DB::table('users')->insertGetId(AuditStamp::onCreate('users', [
             'name' => $request->name,
             'email' => $request->email,
             'password' => bcrypt($request->password),
@@ -2512,13 +2513,13 @@ class MasterController extends Controller
             'is_active' => 1,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         if ($request->sales_id) {
-            DB::table('sales')->where('id', $request->sales_id)->update([
+            DB::table('sales')->where('id', $request->sales_id)->update(AuditStamp::onUpdate('sales', [
                 'user_id' => $userId,
                 'updated_at' => now()
-            ]);
+            ]));
         }
 
         // Sinkronisasi Spatie Role
@@ -2566,13 +2567,13 @@ class MasterController extends Controller
             $updateData['password'] = bcrypt($request->password);
         }
 
-        DB::table('users')->where('id', $id)->update($updateData);
+        DB::table('users')->where('id', $id)->update(AuditStamp::onUpdate('users', $updateData));
 
         if ($request->sales_id) {
-            DB::table('sales')->where('id', $request->sales_id)->update([
+            DB::table('sales')->where('id', $request->sales_id)->update(AuditStamp::onUpdate('sales', [
                 'user_id' => $id,
                 'updated_at' => now()
-            ]);
+            ]));
         }
 
         // Sinkronisasi Spatie Role
@@ -2767,11 +2768,11 @@ class MasterController extends Controller
         $isHo = $request->input('is_ho_readonly') == '1';
 
         // 1. Update status akun pengguna
-        DB::table('users')->where('id', $id)->update([
+        DB::table('users')->where('id', $id)->update(AuditStamp::onUpdate('users', [
             'has_full_access' => $hasFullAccess ? 1 : 0,
             'is_ho_readonly' => $isHo ? 1 : 0,
             'updated_at' => now(),
-        ]);
+        ]));
 
         // 2. Bersihkan riwayat mapping lama di tabel tunggal
         DB::table('user_has_areas_clusters_taps_warehouses')->where('user_id', $id)->delete();
@@ -2944,7 +2945,7 @@ class MasterController extends Controller
             'balance' => 'required|numeric|min:0',
         ]);
 
-        DB::table('company_banks')->insert([
+        DB::table('company_banks')->insert(AuditStamp::onCreate('company_banks', [
             'bank_name' => $request->bank_name,
             'account_number' => $request->account_number ?: 'KAS-' . strtoupper(substr(uniqid(), -4)),
             'account_holder' => $request->account_holder,
@@ -2954,7 +2955,7 @@ class MasterController extends Controller
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.banks')->with('success', "Rekening [{$request->bank_name} - {$request->account_holder}] berhasil ditambahkan.");
     }
@@ -3043,7 +3044,7 @@ class MasterController extends Controller
         $nextNum = DB::table('vendors')->count() + 1;
         $code = 'VDR-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
 
-        DB::table('vendors')->insert([
+        DB::table('vendors')->insert(AuditStamp::onCreate('vendors', [
             'code' => $code,
             'name' => $request->name,
             'category' => $request->category,
@@ -3054,7 +3055,7 @@ class MasterController extends Controller
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.vendors')->with('success', "Vendor [{$code} - {$request->name}] berhasil didaftarkan.");
     }
@@ -3124,7 +3125,7 @@ class MasterController extends Controller
             'description' => 'nullable|string',
         ]);
 
-        DB::table('price_profiles')->insert([
+        DB::table('price_profiles')->insert(AuditStamp::onCreate('price_profiles', [
             'code' => strtoupper($request->code),
             'name' => $request->name,
             'segment' => $request->segment,
@@ -3134,7 +3135,7 @@ class MasterController extends Controller
             'status' => 'ACTIVE',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('master.price-profiles')->with('success', "Skema harga [{$request->code} - {$request->name}] berhasil ditambahkan.");
     }
@@ -3214,10 +3215,10 @@ class MasterController extends Controller
             $isActive = ($newVal === 'ACTIVE');
         }
 
-        DB::table($config['table'])->where('id', $id)->update([
+        DB::table($config['table'])->where('id', $id)->update(AuditStamp::onUpdate($config['table'], [
             $statusCol => $newVal,
             'updated_at' => now(),
-        ]);
+        ]));
 
         // Catat jejak audit log jika tabel activity_logs ada
         if (\Illuminate\Support\Facades\Schema::hasTable('activity_logs')) {
@@ -3374,7 +3375,7 @@ class MasterController extends Controller
             return redirect()->back()->with('error', 'Toko ini sudah terdaftar pada jadwal hari tersebut untuk sales terpilih.');
         }
 
-        DB::table('customer_pjps')->insert([
+        DB::table('customer_pjps')->insert(AuditStamp::onCreate('customer_pjps', [
             'sales_id' => $request->sales_id,
             'customer_id' => $request->customer_id,
             'day' => $request->day,
@@ -3382,7 +3383,7 @@ class MasterController extends Controller
             'notes' => $request->notes ? trim($request->notes) : null,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->back()->with('success', 'Jadwal kunjungan baru berhasil ditambahkan.');
     }
@@ -3437,7 +3438,7 @@ class MasterController extends Controller
             return redirect()->back()->with('error', 'Jadwal untuk Sales, Outlet, dan Hari tersebut sudah ada!');
         }
 
-        DB::table('customer_pjps')->where('id', $id)->update($updateData);
+        DB::table('customer_pjps')->where('id', $id)->update(AuditStamp::onUpdate('customer_pjps', $updateData));
 
         return redirect()->back()->with('success', 'Jadwal kunjungan PJP berhasil diperbarui.');
     }
@@ -3801,7 +3802,7 @@ class MasterController extends Controller
             $insertBatch = [];
             $now = now();
             foreach ($validRows as $row) {
-                $insertBatch[] = [
+                $insertBatch[] = AuditStamp::onCreate('customer_pjps', [
                     'sales_id' => $row['sales_id'],
                     'customer_id' => $row['customer_id'],
                     'day' => $row['day'],
@@ -3809,7 +3810,7 @@ class MasterController extends Controller
                     'notes' => $row['notes'] ?: null,
                     'created_at' => $now,
                     'updated_at' => $now,
-                ];
+                ]);
             }
 
             foreach (array_chunk($insertBatch, 200) as $chunk) {
@@ -4276,13 +4277,13 @@ class MasterController extends Controller
                 ];
 
                 if ($existing) {
-                    DB::table('program_items')->where('id', $existing->id)->update($payload);
+                    DB::table('program_items')->where('id', $existing->id)->update(AuditStamp::onUpdate('program_items', $payload));
                     $updated++;
                 } else {
                     $payload['program_id'] = $programId;
                     $payload['product_id'] = $productId;
                     $payload['created_at'] = now();
-                    DB::table('program_items')->insert($payload);
+                    DB::table('program_items')->insert(AuditStamp::onCreate('program_items', $payload));
                     $inserted++;
                 }
             }

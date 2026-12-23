@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Cluster;
 use App\Models\ClusterSoCutoff;
+use App\Services\AuditStamp;
 use App\Services\OrderCutoffService;
 use App\Services\TerritoryScope;
 use Carbon\Carbon;
@@ -99,14 +100,21 @@ class ClusterCutoffController extends Controller
             $closeTime .= ':00';
         }
 
-        ClusterSoCutoff::updateOrCreate(
-            ['cluster_id' => $cluster->id],
-            [
-                'close_time' => $closeTime,
-                'is_active' => $isActive,
-                'notes' => $request->input('notes'),
-            ]
-        );
+        $cutoff = ClusterSoCutoff::firstOrNew(['cluster_id' => $cluster->id]);
+        $isNew = !$cutoff->exists;
+        $cutoff->fill([
+            'close_time' => $closeTime,
+            'is_active' => $isActive,
+            'notes' => $request->input('notes'),
+        ]);
+        $actor = AuditStamp::actorName();
+        if ($isNew && AuditStamp::hasColumn('cluster_so_cutoffs', 'created_by')) {
+            $cutoff->created_by = $actor;
+        }
+        if (AuditStamp::hasColumn('cluster_so_cutoffs', 'updated_by')) {
+            $cutoff->updated_by = $actor;
+        }
+        $cutoff->save();
 
         return redirect()->route('master.cluster-cutoffs.index')
             ->with('success', "Pengaturan jam close untuk {$cluster->name} berhasil disimpan.");
@@ -127,30 +135,34 @@ class ClusterCutoffController extends Controller
 
         $today = Carbon::today()->toDateString();
 
-        $cutoff = ClusterSoCutoff::firstOrCreate(
-            ['cluster_id' => $cluster->id],
-            [
-                'close_time' => '17:00:00',
-                'is_active' => true,
-            ]
-        );
+        $cutoff = ClusterSoCutoff::firstOrNew(['cluster_id' => $cluster->id]);
+        $isNew = !$cutoff->exists;
+        if ($isNew) {
+            $cutoff->close_time = '17:00:00';
+            $cutoff->is_active = true;
+        }
 
         // Jika saat ini force closed pada hari ini, maka buka kembali
-        if ($cutoff->is_force_closed && $cutoff->force_closed_date && $cutoff->force_closed_date->format('Y-m-d') === $today) {
-            $cutoff->update([
-                'is_force_closed' => false,
-                'force_closed_date' => null,
-            ]);
+        if (!$isNew && $cutoff->is_force_closed && $cutoff->force_closed_date && $cutoff->force_closed_date->format('Y-m-d') === $today) {
+            $cutoff->is_force_closed = false;
+            $cutoff->force_closed_date = null;
             $msg = "Order untuk {$cluster->name} dibuka kembali hari ini.";
         } else {
             // Tutup paksa hari ini
-            $cutoff->update([
-                'is_force_closed' => true,
-                'force_closed_date' => $today,
-                'notes' => $request->input('notes', 'Pemesanan hari ini telah ditutup oleh Administrator.'),
-            ]);
+            $cutoff->is_force_closed = true;
+            $cutoff->force_closed_date = $today;
+            $cutoff->notes = $request->input('notes', 'Pemesanan hari ini telah ditutup oleh Administrator.');
             $msg = "Order untuk {$cluster->name} berhasil ditutup untuk hari ini (akan otomatis buka besok).";
         }
+
+        $actor = AuditStamp::actorName();
+        if ($isNew && AuditStamp::hasColumn('cluster_so_cutoffs', 'created_by')) {
+            $cutoff->created_by = $actor;
+        }
+        if (AuditStamp::hasColumn('cluster_so_cutoffs', 'updated_by')) {
+            $cutoff->updated_by = $actor;
+        }
+        $cutoff->save();
 
         return redirect()->route('master.cluster-cutoffs.index')->with('success', $msg);
     }

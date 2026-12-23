@@ -412,13 +412,13 @@ class MasterExportController extends Controller
         $tapId = trim((string) $request->input('tap_id', 'ALL'));
         $search = trim((string) $request->input('search', $request->input('q', '')));
 
-        $query = DB::table('sales_pjps')
-            ->join('sales', 'sales_pjps.sales_id', '=', 'sales.id')
-            ->join('customers', 'sales_pjps.customer_id', '=', 'customers.id')
+        $query = DB::table('customer_pjps')
+            ->join('sales', 'customer_pjps.sales_id', '=', 'sales.id')
+            ->join('customers', 'customer_pjps.customer_id', '=', 'customers.id')
             ->leftJoin('taps', 'sales.tap_id', '=', 'taps.id')
             ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
             ->select(
-                'sales_pjps.*',
+                'customer_pjps.*',
                 'sales.code as sales_code',
                 'sales.name as sales_name',
                 'customers.code as customer_code',
@@ -431,10 +431,10 @@ class MasterExportController extends Controller
         TerritoryScope::applyTapScope($query, 'sales.tap_id');
 
         if ($salesId !== '' && $salesId !== 'ALL' && is_numeric($salesId)) {
-            $query->where('sales_pjps.sales_id', (int) $salesId);
+            $query->where('customer_pjps.sales_id', (int) $salesId);
         }
         if ($day !== '' && $day !== 'ALL') {
-            $query->where('sales_pjps.day', $day);
+            $query->where('customer_pjps.day', $day);
         }
         if ($tapId !== '' && $tapId !== 'ALL' && is_numeric($tapId)) {
             $query->where('sales.tap_id', (int) $tapId);
@@ -445,10 +445,10 @@ class MasterExportController extends Controller
                 ->orWhere('customers.code', 'like', $like)
                 ->orWhere('sales.name', 'like', $like)
                 ->orWhere('sales.code', 'like', $like)
-                ->orWhere('sales_pjps.notes', 'like', $like));
+                ->orWhere('customer_pjps.notes', 'like', $like));
         }
 
-        $rows = $query->orderBy('sales.name')->orderBy('sales_pjps.day')->orderBy('customers.name')->get()->values()->map(fn ($r, $i) => [
+        $rows = $query->orderBy('sales.name')->orderBy('customer_pjps.day')->orderBy('customers.name')->get()->values()->map(fn ($r, $i) => [
             $i + 1,
             $r->sales_code ?? '-',
             $r->sales_name ?? '-',
@@ -543,15 +543,15 @@ class MasterExportController extends Controller
 
         $query = DB::table('clusters')
             ->leftJoin('areas', 'clusters.area_id', '=', 'areas.id')
-            ->leftJoin('cluster_cutoffs', 'clusters.id', '=', 'cluster_cutoffs.cluster_id')
+            ->leftJoin('cluster_so_cutoffs', 'clusters.id', '=', 'cluster_so_cutoffs.cluster_id')
             ->select(
                 'clusters.code as cluster_code',
                 'clusters.name as cluster_name',
                 'areas.name as area_name',
-                'cluster_cutoffs.cutoff_time',
-                'cluster_cutoffs.is_force_closed',
-                'cluster_cutoffs.is_active',
-                'cluster_cutoffs.notes'
+                'cluster_so_cutoffs.close_time',
+                'cluster_so_cutoffs.is_force_closed',
+                'cluster_so_cutoffs.is_active',
+                'cluster_so_cutoffs.notes'
             )
             ->orderBy('clusters.name');
 
@@ -569,7 +569,7 @@ class MasterExportController extends Controller
             $r->cluster_code ?? '-',
             $r->cluster_name ?? '-',
             $r->area_name ?? '-',
-            $r->cutoff_time ? substr((string) $r->cutoff_time, 0, 5) . ' WIB' : '17:00 WIB',
+            $r->close_time ? substr((string) $r->close_time, 0, 5) . ' WIB' : '17:00 WIB',
             !empty($r->is_force_closed) ? 'DITUTUP PAKSA' : 'NORMAL',
             ($r->is_active ?? 1) ? 'AKTIF' : 'NONAKTIF',
             $r->notes ?? '-',
