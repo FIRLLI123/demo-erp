@@ -61,11 +61,17 @@ class ReportController extends Controller
             'warehouses.id'
         )->get();
 
-        $data = $this->getReportData($reportType, $startDate, $endDate, $tapId, $warehouseId, $format, $areaId, $clusterId);
+        $perPage = (int) $request->input('per_page', 25);
+        if (!in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 25;
+        }
+
+        $data = $this->getReportData($reportType, $startDate, $endDate, $tapId, $warehouseId, $format, $areaId, $clusterId, $perPage);
 
         return view('reports.index', [
             'reportType' => $reportType,
             'format' => $format,
+            'perPage' => $perPage,
             'docType' => $docType,
             'depositType' => $depositType,
             'arStatus' => $arStatus,
@@ -303,21 +309,21 @@ class ReportController extends Controller
         ]);
     }
 
-    private function getReportData($type, $start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '')
+    private function getReportData($type, $start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '', ?int $perPage = null)
     {
         switch ($type) {
             case 'PO_GR':
-                return $this->getPoGrData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
+                return $this->getPoGrData($start, $end, $tapId, $whId, $format, $areaId, $clusterId, $perPage);
             case 'SM':
-                return $this->getSmData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
+                return $this->getSmData($start, $end, $tapId, $whId, $format, $areaId, $clusterId, $perPage);
             case 'REPACK':
-                return $this->getRepackData($start, $end, $whId, $format, $areaId, $clusterId, $tapId, request()->input('doc_type', 'ALL'));
+                return $this->getRepackData($start, $end, $whId, $format, $areaId, $clusterId, $tapId, request()->input('doc_type', 'ALL'), $perPage);
             case 'SALES':
-                return $this->getSalesData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
+                return $this->getSalesData($start, $end, $tapId, $whId, $format, $areaId, $clusterId, $perPage);
             case 'SALES_SUMMARY':
-                return $this->getSalesSummaryData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
+                return $this->getSalesSummaryData($start, $end, $tapId, $whId, $format, $areaId, $clusterId, $perPage);
             case 'AR':
-                return $this->getArData($start, $end, $tapId, $format);
+                return $this->getArData($start, $end, $tapId, $format, $perPage);
             case 'DEPOSIT':
                 return $this->getDepositData(
                     $start,
@@ -327,18 +333,19 @@ class ReportController extends Controller
                     $areaId,
                     $clusterId,
                     request()->input('deposit_type', 'ALL'),
-                    request()->input('ar_status', 'ALL')
+                    request()->input('ar_status', 'ALL'),
+                    $perPage
                 );
             case 'CASH_BANK':
-                return $this->getCashBankData($start, $end, $tapId, $format);
+                return $this->getCashBankData($start, $end, $tapId, $format, $perPage);
             case 'STOCK':
-                return $this->getStockData($start, $end, $tapId, $whId);
+                return $this->getStockData($start, $end, $tapId, $whId, $perPage);
             default:
-                return $this->getSalesData($start, $end, $tapId, $whId, $format, $areaId, $clusterId);
+                return $this->getSalesData($start, $end, $tapId, $whId, $format, $areaId, $clusterId, $perPage);
         }
     }
 
-    private function getSalesSummaryData($start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '')
+    private function getSalesSummaryData($start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '', ?int $perPage = null)
     {
         $excludedStatuses = ['VOID', 'CANCELLED', 'REJECTED'];
 
@@ -401,6 +408,126 @@ class ReportController extends Controller
         }
         if (!empty($whId) && $whId !== 'ALL') {
             $query->where('sales_orders.warehouse_id', $whId);
+        }
+
+        // Server-side SQL pagination untuk tampilan Web (ringan & cepat walau jutaan baris)
+        if ($perPage !== null) {
+            $agg = (clone $query)->reorder()->selectRaw("
+                COUNT(DISTINCT sales_order_items.product_id) as total_products,
+                COUNT(DISTINCT sales_order_items.sales_order_id) as total_so,
+                COALESCE(SUM(sales_order_items.quantity), 0) as grand_qty,
+                COALESCE(SUM(COALESCE(sales_order_items.subtotal, sales_order_items.quantity * sales_order_items.unit_price)), 0) as grand_sales,
+                COALESCE(SUM(sales_order_items.quantity * COALESCE(products.cost_price, 0)), 0) as grand_cost
+            ")->first();
+
+            $groupedSub = (clone $query)->reorder()->select(
+                'sales_order_items.product_id',
+                'products.sku',
+                'products.name as product_name',
+                'products.type as raw_type',
+                'products.uom',
+                'product_categories.name as category_name',
+                DB::raw('COUNT(DISTINCT sales_order_items.sales_order_id) as so_count'),
+                DB::raw('SUM(sales_order_items.quantity) as total_qty'),
+                DB::raw('SUM(COALESCE(sales_order_items.subtotal, sales_order_items.quantity * sales_order_items.unit_price)) as total_sales'),
+                DB::raw('SUM(sales_order_items.quantity * COALESCE(products.cost_price, 0)) as total_cost')
+            )->groupBy(
+                'sales_order_items.product_id',
+                'products.sku',
+                'products.name',
+                'products.type',
+                'products.uom',
+                'product_categories.name'
+            );
+
+            $paginator = DB::query()
+                ->fromSub($groupedSub, 'ss')
+                ->orderByDesc('total_sales')
+                ->orderByDesc('total_qty')
+                ->paginate($perPage)
+                ->withQueryString();
+
+            $pageProductIds = $paginator->getCollection()->pluck('product_id')->map(fn ($v) => (int) $v)->all();
+            $detailsByProduct = [];
+            if (!empty($pageProductIds)) {
+                $pageRawItems = (clone $query)
+                    ->whereIn('sales_order_items.product_id', $pageProductIds)
+                    ->orderByDesc('sales_orders.order_date')
+                    ->orderByDesc('sales_orders.id')
+                    ->get();
+
+                foreach ($pageRawItems as $it) {
+                    $pid = (int) $it->product_id;
+                    $qty = (int) $it->quantity;
+                    $unitPrice = (float) $it->unit_price;
+                    $subtotal = (float) ($it->subtotal ?? ($qty * $unitPrice));
+                    $unitCost = (float) ($it->product_cost_price ?? 0);
+                    $costTotal = $qty * $unitCost;
+                    $detailsByProduct[$pid][] = (object) [
+                        'order_date' => $it->order_date,
+                        'so_number' => $it->so_number,
+                        'so_status' => $it->so_status,
+                        'customer_name' => $it->customer_name,
+                        'customer_code' => $it->customer_code,
+                        'sales_name' => $it->sales_name,
+                        'tap_name' => $it->tap_name,
+                        'warehouse_name' => $it->warehouse_name,
+                        'quantity' => $qty,
+                        'unit_price' => $unitPrice,
+                        'subtotal' => $subtotal,
+                        'unit_cost' => $unitCost,
+                        'cost_total' => $costTotal,
+                        'margin' => $subtotal - $costTotal,
+                    ];
+                }
+            }
+
+            $paginator->getCollection()->transform(function ($g) use ($detailsByProduct) {
+                $pid = (int) $g->product_id;
+                $totalQty = (int) $g->total_qty;
+                $totalSales = (float) $g->total_sales;
+                $totalCost = (float) $g->total_cost;
+                $totalMargin = $totalSales - $totalCost;
+
+                return (object) [
+                    'product_id' => $pid,
+                    'sku' => (string) ($g->sku ?? '-'),
+                    'product_name' => (string) ($g->product_name ?? '-'),
+                    'type_label' => trim((string) ($g->category_name ?: $g->raw_type ?: '-')),
+                    'uom' => (string) ($g->uom ?: 'PCS'),
+                    'so_count' => (int) $g->so_count,
+                    'total_qty' => $totalQty,
+                    'total_sales' => $totalSales,
+                    'total_cost' => $totalCost,
+                    'total_margin' => $totalMargin,
+                    'avg_price' => $totalQty > 0 ? ($totalSales / $totalQty) : 0,
+                    'margin_pct' => $totalSales > 0 ? (($totalMargin / $totalSales) * 100) : 0,
+                    'details' => $detailsByProduct[$pid] ?? [],
+                ];
+            });
+
+            $grandSales = (float) ($agg->grand_sales ?? 0);
+            $grandCost = (float) ($agg->grand_cost ?? 0);
+            $grandMargin = $grandSales - $grandCost;
+
+            return [
+                'title' => $format === 'detailed'
+                    ? 'Laporan Summary Penjualan Per Item (Detail Transaksi)'
+                    : 'Laporan Summary Penjualan Per Item (Rekap Header)',
+                'headers' => [],
+                'rows' => [],
+                'excel_summary' => [],
+                'records' => $paginator,
+                'summary' => [
+                    'total_records' => (int) ($agg->total_products ?? 0),
+                    'total_so' => (int) ($agg->total_so ?? 0),
+                    'total_qty' => (int) ($agg->grand_qty ?? 0),
+                    'total_amount' => $grandSales,
+                    'total_cost' => $grandCost,
+                    'total_margin' => $grandMargin,
+                    'margin_pct' => $grandSales > 0 ? (($grandMargin / $grandSales) * 100) : 0,
+                ],
+            ];
         }
 
         $rawItems = $query
@@ -590,7 +717,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function getSalesData($start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '')
+    private function getSalesData($start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '', ?int $perPage = null)
     {
         $query = DB::table('sales_orders')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
@@ -641,6 +768,59 @@ class ReportController extends Controller
         }
         if ($tapId !== 'ALL' && !empty($tapId)) $query->where('sales_orders.tap_id', $tapId);
         if ($whId !== 'ALL' && !empty($whId)) $query->where('sales_orders.warehouse_id', $whId);
+
+        if ($perPage !== null) {
+            $agg = (clone $query)->reorder()->selectRaw("
+                COUNT(*) as total_records,
+                COALESCE(SUM(sales_orders.grand_total), 0) as total_amount,
+                SUM(CASE WHEN sales_orders.status = 'DELIVERED' THEN 1 ELSE 0 END) as total_delivered
+            ")->first();
+
+            $soIdSub = (clone $query)->reorder()->select('sales_orders.id');
+            $totalQtyAll = (int) DB::table('sales_order_items')->whereIn('sales_order_id', $soIdSub)->sum('quantity');
+
+            $paginator = $query->paginate($perPage)->withQueryString();
+            $soIds = $paginator->getCollection()->pluck('id')->all();
+
+            $itemsBySo = [];
+            if (!empty($soIds)) {
+                $soItems = DB::table('sales_order_items')
+                    ->join('products', 'sales_order_items.product_id', '=', 'products.id')
+                    ->whereIn('sales_order_items.sales_order_id', $soIds)
+                    ->select(
+                        'sales_order_items.*',
+                        'products.sku',
+                        'products.name as product_name',
+                        'products.type as product_type',
+                        'products.tracking_method'
+                    )
+                    ->get();
+
+                foreach ($soItems as $item) {
+                    $itemsBySo[$item->sales_order_id][] = $item;
+                }
+            }
+
+            $paginator->getCollection()->transform(function ($so) use ($itemsBySo) {
+                $so->items = $itemsBySo[$so->id] ?? [];
+                $so->total_qty = collect($so->items)->sum('quantity');
+                return $so;
+            });
+
+            return [
+                'title' => 'Laporan Rekapitulasi Penjualan & Pengiriman Barang (SO - GD - AR)',
+                'headers' => [],
+                'records' => $paginator,
+                'rows' => [],
+                'summary' => [
+                    'total_records' => (int) ($agg->total_records ?? 0),
+                    'total_amount' => (float) ($agg->total_amount ?? 0),
+                    'total_qty' => $totalQtyAll,
+                    'total_delivered' => (int) ($agg->total_delivered ?? 0),
+                ],
+                'excel_summary' => [],
+            ];
+        }
 
         $records = $query->get();
 
@@ -790,7 +970,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function getPoGrData($start, $end, $tapId, $whId = 'ALL', $format = 'summary', $areaId = '', $clusterId = '')
+    private function getPoGrData($start, $end, $tapId, $whId = 'ALL', $format = 'summary', $areaId = '', $clusterId = '', ?int $perPage = null)
     {
         $query = DB::table('purchase_orders')
             ->join('taps', 'purchase_orders.tap_id', '=', 'taps.id')
@@ -841,6 +1021,81 @@ class ReportController extends Controller
                     });
                 }
             });
+        }
+
+        if ($perPage !== null) {
+            $agg = (clone $query)->reorder()->selectRaw("
+                COUNT(*) as total_records,
+                COALESCE(SUM(purchase_orders.total_amount), 0) as total_amount
+            ")->first();
+
+            $poIdSub = (clone $query)->reorder()->select('purchase_orders.id');
+            $totalPoQtyAll = (int) DB::table('purchase_order_items')->whereIn('purchase_order_id', $poIdSub)->sum('quantity');
+
+            $grIdSub = (clone $query)->reorder()->whereNotNull('goods_receipts.id')->select('goods_receipts.id');
+            $totalGrQtyAll = (int) DB::table('goods_receipt_items')->whereIn('goods_receipt_id', $grIdSub)->sum('quantity_received');
+
+            $paginator = $query->paginate($perPage)->withQueryString();
+            $pageCol = $paginator->getCollection();
+            $poIds = $pageCol->pluck('id')->all();
+            $grIds = $pageCol->pluck('gr_id')->filter()->unique()->all();
+
+            $itemsByPo = [];
+            if (!empty($poIds)) {
+                $poItems = DB::table('purchase_order_items')
+                    ->join('products', 'purchase_order_items.product_id', '=', 'products.id')
+                    ->whereIn('purchase_order_items.purchase_order_id', $poIds)
+                    ->select(
+                        'purchase_order_items.*',
+                        'products.sku',
+                        'products.name as product_name',
+                        'products.type as product_type'
+                    )
+                    ->get();
+
+                $grItemsMap = [];
+                if (!empty($grIds)) {
+                    $rawGrItems = DB::table('goods_receipt_items')
+                        ->whereIn('goods_receipt_id', $grIds)
+                        ->select('goods_receipt_id', 'product_id', 'quantity_received')
+                        ->get();
+                    foreach ($rawGrItems as $gi) {
+                        $grItemsMap[$gi->goods_receipt_id][$gi->product_id] = (int) $gi->quantity_received;
+                    }
+                }
+
+                foreach ($poItems as $item) {
+                    $parentPo = $pageCol->firstWhere('id', $item->purchase_order_id);
+                    $grId = $parentPo->gr_id ?? null;
+                    $item->quantity_received = ($grId && isset($grItemsMap[$grId][$item->product_id]))
+                        ? $grItemsMap[$grId][$item->product_id]
+                        : 0;
+                    $itemsByPo[$item->purchase_order_id][] = $item;
+                }
+            }
+
+            $paginator->getCollection()->transform(function ($po) use ($itemsByPo) {
+                $po->items = $itemsByPo[$po->id] ?? [];
+                $po->total_po_qty = collect($po->items)->sum('quantity');
+                $po->total_gr_qty = collect($po->items)->sum('quantity_received');
+                $po->vendor_display = $po->vendor_name ?: ($po->supplier_name ?: 'Vendor Utama');
+                return $po;
+            });
+
+            return [
+                'title' => 'Laporan Rekapitulasi Pengadaan Barang & Penerimaan Fisik (PO - GR)',
+                'headers' => [],
+                'records' => $paginator,
+                'rows' => [],
+                'format' => $format,
+                'summary' => [
+                    'total_records' => (int) ($agg->total_records ?? 0),
+                    'total_amount' => (float) ($agg->total_amount ?? 0),
+                    'total_po_qty' => $totalPoQtyAll,
+                    'total_gr_qty' => $totalGrQtyAll,
+                ],
+                'excel_summary' => [],
+            ];
         }
 
         $records = $query->get();
@@ -1046,7 +1301,7 @@ class ReportController extends Controller
         }
     }
 
-    private function getSmData($start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '')
+    private function getSmData($start, $end, $tapId, $whId, $format = 'summary', $areaId = '', $clusterId = '', ?int $perPage = null)
     {
         $query = DB::table('stock_movements')
             ->join('warehouses as sw', 'stock_movements.source_warehouse_id', '=', 'sw.id')
@@ -1112,6 +1367,54 @@ class ReportController extends Controller
                 $q->where('stock_movements.source_warehouse_id', $whId)
                   ->orWhere('stock_movements.destination_warehouse_id', $whId);
             });
+        }
+
+        if ($perPage !== null) {
+            $totalRecords = (int) (clone $query)->reorder()->count();
+            $smIdSub = (clone $query)->reorder()->select('stock_movements.id');
+            $totalPcs = (int) DB::table('stock_movement_items')->whereIn('stock_movement_id', $smIdSub)->sum('quantity');
+
+            $paginator = $query->paginate($perPage)->withQueryString();
+            $smIds = $paginator->getCollection()->pluck('id')->all();
+
+            $itemsBySm = [];
+            if (!empty($smIds)) {
+                $items = DB::table('stock_movement_items')
+                    ->join('products', 'stock_movement_items.product_id', '=', 'products.id')
+                    ->whereIn('stock_movement_items.stock_movement_id', $smIds)
+                    ->select(
+                        'stock_movement_items.*',
+                        'products.name as product_name',
+                        'products.sku',
+                        'products.type as product_type',
+                        'products.tracking_method'
+                    )
+                    ->get();
+                foreach ($items as $item) {
+                    $itemsBySm[$item->stock_movement_id][] = $item;
+                }
+            }
+
+            $paginator->getCollection()->transform(function ($sm) use ($itemsBySm) {
+                $sm->items = $itemsBySm[$sm->id] ?? [];
+                $sm->total_qty = collect($sm->items)->sum('quantity');
+                $sm->creator_display = $sm->creator_name ?: 'Petugas Gudang';
+                return $sm;
+            });
+
+            return [
+                'title' => 'Laporan Rekapitulasi Transfer & Mutasi Antar Gudang (SM)',
+                'headers' => [],
+                'rows' => [],
+                'records' => $paginator,
+                'format' => $format,
+                'summary' => [
+                    'total_records' => $totalRecords,
+                    'total_amount' => $totalPcs,
+                    'total_qty' => $totalPcs,
+                ],
+                'excel_summary' => [],
+            ];
         }
 
         $records = $query->get();
@@ -1285,7 +1588,7 @@ class ReportController extends Controller
         }
     }
 
-    private function getRepackData($start, $end, $whId, $format = 'summary', $areaId = '', $clusterId = '', $tapId = 'ALL', $docType = 'ALL')
+    private function getRepackData($start, $end, $whId, $format = 'summary', $areaId = '', $clusterId = '', $tapId = 'ALL', $docType = 'ALL', ?int $perPage = null)
     {
         $query = DB::table('repacks')
             ->join('warehouses', 'repacks.warehouse_id', '=', 'warehouses.id')
@@ -1314,6 +1617,77 @@ class ReportController extends Controller
             $query->where('repacks.doc_type', 'RPKOUT');
         } elseif ($docType === 'RPKIN') {
             $query->where('repacks.doc_type', 'RPKIN');
+        }
+
+        if ($perPage !== null) {
+            $agg = (clone $query)->reorder()->selectRaw("
+                COUNT(*) as total_records,
+                COALESCE(SUM(repacks.total_amount), 0) as total_amount,
+                SUM(CASE WHEN repacks.doc_type = 'RPKOUT' THEN 1 ELSE 0 END) as total_ro_count,
+                SUM(CASE WHEN repacks.doc_type = 'RPKIN' THEN 1 ELSE 0 END) as total_ri_count,
+                COALESCE(SUM(CASE WHEN repacks.doc_type = 'RPKOUT' THEN repacks.total_amount ELSE 0 END), 0) as total_ro_amount,
+                COALESCE(SUM(CASE WHEN repacks.doc_type = 'RPKIN' THEN repacks.total_amount ELSE 0 END), 0) as total_ri_amount
+            ")->first();
+
+            $roIdSub = (clone $query)->reorder()->where('repacks.doc_type', 'RPKOUT')->select('repacks.id');
+            $riIdSub = (clone $query)->reorder()->where('repacks.doc_type', 'RPKIN')->select('repacks.id');
+
+            $totalComp1Qty = (int) DB::table('repack_items as ri')
+                ->whereIn('ri.repack_id', $roIdSub)
+                ->whereRaw("ri.id = (SELECT MIN(r2.id) FROM repack_items r2 WHERE r2.repack_id = ri.repack_id AND r2.item_type = 'INPUT')")
+                ->sum('ri.quantity');
+
+            $totalOutputQty = (int) DB::table('repack_items as ri')
+                ->whereIn('ri.repack_id', $riIdSub)
+                ->whereRaw("ri.id = (SELECT MIN(r2.id) FROM repack_items r2 WHERE r2.repack_id = ri.repack_id AND r2.item_type = 'OUTPUT')")
+                ->sum('ri.quantity');
+
+            $paginator = $query->paginate($perPage)->withQueryString();
+            $repackIds = $paginator->getCollection()->pluck('id')->all();
+
+            $itemsByRepack = [];
+            if (!empty($repackIds)) {
+                $items = DB::table('repack_items')
+                    ->join('products', 'repack_items.product_id', '=', 'products.id')
+                    ->whereIn('repack_items.repack_id', $repackIds)
+                    ->select(
+                        'repack_items.*',
+                        'products.name as product_name',
+                        'products.sku',
+                        'products.type as product_type',
+                        'products.tracking_method'
+                    )
+                    ->orderBy('repack_items.id')
+                    ->get();
+
+                foreach ($items as $item) {
+                    $itemsByRepack[$item->repack_id][] = $item;
+                }
+            }
+
+            $paginator->getCollection()->transform(function ($r) use ($itemsByRepack) {
+                $r->items = $itemsByRepack[$r->id] ?? [];
+                return $r;
+            });
+
+            return [
+                'title' => 'Laporan Rekapitulasi Konversi Repack (RO & RI)',
+                'headers' => [],
+                'records' => $paginator,
+                'rows' => [],
+                'format' => $format,
+                'summary' => [
+                    'total_records' => (int) ($agg->total_records ?? 0),
+                    'total_ro_count' => (int) ($agg->total_ro_count ?? 0),
+                    'total_ri_count' => (int) ($agg->total_ri_count ?? 0),
+                    'total_comp1_qty' => $totalComp1Qty,
+                    'total_output_qty' => $totalOutputQty,
+                    'total_ro_amount' => (float) ($agg->total_ro_amount ?? 0),
+                    'total_ri_amount' => (float) ($agg->total_ri_amount ?? 0),
+                    'total_amount' => (float) ($agg->total_amount ?? 0),
+                ],
+                'excel_summary' => [],
+            ];
         }
 
         $records = $query->get();
@@ -1474,7 +1848,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function getArData($start, $end, $tapId = 'ALL', $format = 'summary')
+    private function getArData($start, $end, $tapId = 'ALL', $format = 'summary', ?int $perPage = null)
     {
         $query = DB::table('accounts_receivable')
             ->join('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
@@ -1499,6 +1873,82 @@ class ReportController extends Controller
 
         TerritoryScope::applyTapScope($query, 'customers.tap_id');
         if ($tapId !== 'ALL') $query->where('customers.tap_id', $tapId);
+
+        if ($perPage !== null) {
+            $agg = (clone $query)->reorder()->selectRaw("
+                COUNT(*) as total_records,
+                COALESCE(SUM(accounts_receivable.total_amount), 0) as total_invoice,
+                COALESCE(SUM(accounts_receivable.paid_amount), 0) as total_paid,
+                COALESCE(SUM(accounts_receivable.balance_amount), 0) as total_sisa
+            ")->first();
+
+            $paginator = $query->paginate($perPage)->withQueryString();
+            $pageCol = $paginator->getCollection();
+            $arIds = $pageCol->pluck('id')->all();
+            $soIds = $pageCol->pluck('sales_order_id')->filter()->unique()->all();
+
+            $itemsBySo = [];
+            if (!empty($soIds)) {
+                $soItems = DB::table('sales_order_items')
+                    ->join('products', 'sales_order_items.product_id', '=', 'products.id')
+                    ->whereIn('sales_order_items.sales_order_id', $soIds)
+                    ->select(
+                        'sales_order_items.*',
+                        'products.sku',
+                        'products.name as product_name',
+                        'products.type as product_type'
+                    )
+                    ->orderBy('sales_order_items.id')
+                    ->get();
+
+                foreach ($soItems as $item) {
+                    $itemsBySo[$item->sales_order_id][] = $item;
+                }
+            }
+
+            $paymentsByAr = [];
+            if (!empty($arIds)) {
+                $allocations = DB::table('payment_allocations')
+                    ->join('payments', 'payment_allocations.payment_id', '=', 'payments.id')
+                    ->whereIn('payment_allocations.accounts_receivable_id', $arIds)
+                    ->select(
+                        'payment_allocations.*',
+                        'payments.doc_number as ttk_number',
+                        'payments.payment_date',
+                        'payments.payment_method',
+                        'payments.cashier_name',
+                        'payments.status as payment_status'
+                    )
+                    ->orderBy('payments.payment_date')
+                    ->orderBy('payments.id')
+                    ->get();
+
+                foreach ($allocations as $alloc) {
+                    $paymentsByAr[$alloc->accounts_receivable_id][] = $alloc;
+                }
+            }
+
+            $paginator->getCollection()->transform(function ($r) use ($itemsBySo, $paymentsByAr) {
+                $r->items = $itemsBySo[$r->sales_order_id] ?? [];
+                $r->payments = $paymentsByAr[$r->id] ?? [];
+                return $r;
+            });
+
+            return [
+                'title' => 'Laporan Rekapitulasi Piutang Toko / Outlet (Account Receivable - AR)',
+                'headers' => [],
+                'records' => $paginator,
+                'rows' => [],
+                'format' => $format,
+                'summary' => [
+                    'total_records' => (int) ($agg->total_records ?? 0),
+                    'total_amount' => (float) ($agg->total_sisa ?? 0),
+                    'total_invoice' => (float) ($agg->total_invoice ?? 0),
+                    'total_paid' => (float) ($agg->total_paid ?? 0),
+                ],
+                'excel_summary' => [],
+            ];
+        }
 
         $records = $query->get();
 
@@ -1679,7 +2129,7 @@ class ReportController extends Controller
         }
     }
 
-    private function getDepositData($start, $end, $tapId = 'ALL', $format = 'summary', $areaId = '', $clusterId = '', $depositType = 'ALL', $arStatus = 'ALL')
+    private function getDepositData($start, $end, $tapId = 'ALL', $format = 'summary', $areaId = '', $clusterId = '', $depositType = 'ALL', $arStatus = 'ALL', ?int $perPage = null)
     {
         $query = DB::table('deposits')
             ->join('customers', 'deposits.customer_id', '=', 'customers.id')
@@ -1731,6 +2181,67 @@ class ReportController extends Controller
             $query->where('accounts_receivable.balance_amount', '>', 0);
         } elseif ($arStatus === 'PAID') {
             $query->where('accounts_receivable.status', 'PAID');
+        }
+
+        if ($perPage !== null) {
+            $agg = (clone $query)->reorder()->selectRaw("
+                COUNT(*) as total_records,
+                COALESCE(SUM(COALESCE(accounts_receivable.total_amount, deposits.amount)), 0) as total_deposit,
+                COALESCE(SUM(COALESCE(accounts_receivable.paid_amount, 0)), 0) as total_paid,
+                COALESCE(SUM(COALESCE(accounts_receivable.balance_amount, deposits.amount)), 0) as total_sisa,
+                COALESCE(SUM(CASE WHEN deposits.deposit_type = 'LA' THEN COALESCE(accounts_receivable.total_amount, deposits.amount) ELSE 0 END), 0) as total_la,
+                COALESCE(SUM(CASE WHEN deposits.deposit_type != 'LA' THEN COALESCE(accounts_receivable.total_amount, deposits.amount) ELSE 0 END), 0) as total_finpay
+            ")->first();
+
+            $paginator = $query->paginate($perPage)->withQueryString();
+            $arIds = $paginator->getCollection()->pluck('ar_id')->filter()->unique()->values()->all();
+
+            $paymentsByAr = [];
+            if (!empty($arIds)) {
+                $allocations = DB::table('payment_allocations')
+                    ->join('payments', 'payment_allocations.payment_id', '=', 'payments.id')
+                    ->whereIn('payment_allocations.accounts_receivable_id', $arIds)
+                    ->select(
+                        'payment_allocations.*',
+                        'payments.doc_number as ttk_number',
+                        'payments.payment_date',
+                        'payments.payment_method',
+                        'payments.cashier_name',
+                        'payments.status as payment_status'
+                    )
+                    ->orderBy('payments.payment_date')
+                    ->orderBy('payments.id')
+                    ->get();
+
+                foreach ($allocations as $alloc) {
+                    $paymentsByAr[$alloc->accounts_receivable_id][] = $alloc;
+                }
+            }
+
+            $paginator->getCollection()->transform(function ($r) use ($paymentsByAr) {
+                $r->payments = $r->ar_id ? ($paymentsByAr[$r->ar_id] ?? []) : [];
+                return $r;
+            });
+
+            $totalDeposit = (float) ($agg->total_deposit ?? 0);
+
+            return [
+                'title' => 'Laporan Deposit Saldo Outlet (LA & FINPAY)',
+                'headers' => [],
+                'records' => $paginator,
+                'rows' => [],
+                'format' => $format,
+                'summary' => [
+                    'total_records' => (int) ($agg->total_records ?? 0),
+                    'total_amount' => $totalDeposit,
+                    'total_invoice' => $totalDeposit,
+                    'total_paid' => (float) ($agg->total_paid ?? 0),
+                    'total_outstanding' => (float) ($agg->total_sisa ?? 0),
+                    'total_la' => (float) ($agg->total_la ?? 0),
+                    'total_finpay' => (float) ($agg->total_finpay ?? 0),
+                ],
+                'excel_summary' => [],
+            ];
         }
 
         $records = $query->get();
@@ -1948,7 +2459,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function getCashBankData($start, $end, $tapId = 'ALL', $format = 'summary')
+    private function getCashBankData($start, $end, $tapId = 'ALL', $format = 'summary', ?int $perPage = null)
     {
         $query = DB::table('bank_receipts')
             ->join('payments', 'bank_receipts.payment_id', '=', 'payments.id')
@@ -1967,6 +2478,59 @@ class ReportController extends Controller
 
         TerritoryScope::applyTapScope($query, 'customers.tap_id');
         if ($tapId !== 'ALL') $query->where('customers.tap_id', $tapId);
+
+        if ($perPage !== null) {
+            $agg = (clone $query)->reorder()->selectRaw("
+                COUNT(*) as total_records,
+                COALESCE(SUM(bank_receipts.amount), 0) as total_masuk
+            ")->first();
+
+            $paginator = $query->paginate($perPage)->withQueryString();
+            $paymentIds = $paginator->getCollection()->pluck('payment_id')->filter()->unique()->all();
+
+            $allocationsByPayment = [];
+            if (!empty($paymentIds)) {
+                $allocs = DB::table('payment_allocations')
+                    ->join('accounts_receivable', 'payment_allocations.accounts_receivable_id', '=', 'accounts_receivable.id')
+                    ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
+                    ->whereIn('payment_allocations.payment_id', $paymentIds)
+                    ->select(
+                        'payment_allocations.*',
+                        'accounts_receivable.doc_number as ar_number',
+                        'accounts_receivable.invoice_date as ar_date',
+                        'accounts_receivable.due_date as ar_due_date',
+                        'accounts_receivable.total_amount as ar_total_amount',
+                        'accounts_receivable.paid_amount as ar_paid_amount',
+                        'accounts_receivable.balance_amount as ar_balance_amount',
+                        'accounts_receivable.status as ar_status',
+                        DB::raw('COALESCE(sales_orders.doc_number, accounts_receivable.ref_doc_number) as so_number')
+                    )
+                    ->orderBy('accounts_receivable.id')
+                    ->get();
+
+                foreach ($allocs as $al) {
+                    $allocationsByPayment[$al->payment_id][] = $al;
+                }
+            }
+
+            $paginator->getCollection()->transform(function ($r) use ($allocationsByPayment) {
+                $r->allocations = $allocationsByPayment[$r->payment_id] ?? [];
+                return $r;
+            });
+
+            return [
+                'title' => 'Laporan Rekapitulasi Penerimaan Kas & Bank (TTK Multi-AR & BBM)',
+                'headers' => [],
+                'records' => $paginator,
+                'rows' => [],
+                'format' => $format,
+                'summary' => [
+                    'total_records' => (int) ($agg->total_records ?? 0),
+                    'total_amount' => (float) ($agg->total_masuk ?? 0),
+                ],
+                'excel_summary' => [],
+            ];
+        }
 
         $records = $query->get();
 
@@ -2117,7 +2681,7 @@ class ReportController extends Controller
      * Laporan Mutasi Stok Ringkas (Stok Awal | Masuk IN | Keluar OUT | Stok Akhir)
      * Dihitung akurat dari buku besar `stock_mutations` dan dikunci oleh TerritoryScope.
      */
-    private function getStockData($start, $end, $tapId, $whId)
+    private function getStockData($start, $end, $tapId, $whId, ?int $perPage = null)
     {
         $query = DB::table('stock_mutations')
             ->join('warehouses', 'stock_mutations.warehouse_id', '=', 'warehouses.id')
@@ -2156,6 +2720,47 @@ class ReportController extends Controller
 
         if ($tapId !== 'ALL') $query->where('warehouses.tap_id', $tapId);
         if ($whId !== 'ALL') $query->where('stock_mutations.warehouse_id', $whId);
+
+        if ($perPage !== null) {
+            $agg = DB::query()
+                ->fromSub(clone $query, 'stock_agg')
+                ->selectRaw('COUNT(*) as total_records, COALESCE(SUM(opening_stock), 0) as total_opening, COALESCE(SUM(qty_in), 0) as total_in, COALESCE(SUM(qty_out), 0) as total_out')
+                ->first();
+
+            $paginator = DB::query()
+                ->fromSub($query, 'stock_page')
+                ->paginate($perPage)
+                ->withQueryString();
+
+            $paginator->getCollection()->transform(function ($r) {
+                $r->opening_stock = (int) $r->opening_stock;
+                $r->qty_in = (int) $r->qty_in;
+                $r->qty_out = (int) $r->qty_out;
+                $r->closing_stock = $r->opening_stock + $r->qty_in - $r->qty_out;
+                return $r;
+            });
+
+            $totalOpening = (int) ($agg->total_opening ?? 0);
+            $totalIn = (int) ($agg->total_in ?? 0);
+            $totalOut = (int) ($agg->total_out ?? 0);
+            $totalClosing = $totalOpening + $totalIn - $totalOut;
+
+            return [
+                'title' => 'Laporan Mutasi Stok Ringkas (Stok Awal - Masuk - Keluar - Stok Akhir)',
+                'headers' => [],
+                'records' => $paginator,
+                'rows' => [],
+                'summary' => [
+                    'total_records' => (int) ($agg->total_records ?? 0),
+                    'total_amount' => $totalClosing,
+                    'total_opening' => $totalOpening,
+                    'total_in' => $totalIn,
+                    'total_out' => $totalOut,
+                    'total_closing' => $totalClosing,
+                ],
+                'excel_summary' => [],
+            ];
+        }
 
         $records = $query->get()->map(function ($r) {
             $r->opening_stock = (int) $r->opening_stock;

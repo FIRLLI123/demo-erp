@@ -19,55 +19,55 @@
         <!-- PILIHAN MODUL LAPORAN (TABS PILLS)             -->
         <!-- ============================================== -->
         <div class="mb-6 bg-white p-2 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 overflow-x-auto">
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'SALES'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'SALES'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'SALES' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="shopping-bag" class="w-4 h-4"></i>
                 <span>1. Penjualan (SO & GD)</span>
             </a>
 
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'SALES_SUMMARY'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'SALES_SUMMARY'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'SALES_SUMMARY' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
                 <span>Summary Penjualan</span>
             </a>
 
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'PO_GR'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'PO_GR'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'PO_GR' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="truck" class="w-4 h-4"></i>
                 <span>2. Pengadaan (PO & GR)</span>
             </a>
 
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'SM'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'SM'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'SM' ? 'bg-cyan-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
                 <span>3. Mutasi Gudang (SM)</span>
             </a>
 
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'REPACK'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'REPACK'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'REPACK' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="repeat" class="w-4 h-4"></i>
                 <span>4. Repack (RO & RI)</span>
             </a>
 
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'AR'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'AR'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'AR' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="receipt" class="w-4 h-4"></i>
                 <span>5. Piutang Usaha (AR)</span>
             </a>
 
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'DEPOSIT'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'DEPOSIT'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'DEPOSIT' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="wallet" class="w-4 h-4"></i>
                 <span>Deposit (LA &amp; Finpay)</span>
             </a>
 
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'CASH_BANK'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'CASH_BANK'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'CASH_BANK' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="landmark" class="w-4 h-4"></i>
                 <span>6. Kas & Bank (TTK & BBM)</span>
             </a>
 
-            <a href="{{ route('reports.index', array_merge(request()->all(), ['type' => 'STOCK'])) }}"
+            <a href="{{ route('reports.index', array_merge(request()->except('page'), ['type' => 'STOCK'])) }}"
                class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all {{ $reportType === 'STOCK' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100' }}">
                 <i data-lucide="boxes" class="w-4 h-4"></i>
                 <span>7. Mutasi Stok (Awal/In/Out/Akhir)</span>
@@ -81,6 +81,7 @@
              x-data="reportFilterComponent()">
             <form method="GET" action="{{ route('reports.index') }}" class="space-y-4">
                 <input type="hidden" name="type" value="{{ $reportType }}">
+                <input type="hidden" name="per_page" value="{{ $perPage ?? 25 }}">
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-{{ in_array($reportType, ['REPACK', 'DEPOSIT', 'SALES', 'SALES_SUMMARY']) ? '6' : '5' }} gap-3.5 items-end">
                     <!-- 1. SINGLE-FIELD SMART DATE RANGE PICKER -->
@@ -2393,6 +2394,35 @@
                     </table>
                 @endif
             </div>
+
+            @if($records instanceof \Illuminate\Pagination\LengthAwarePaginator && $records->total() > 0)
+                <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                        <span>
+                            Menampilkan <strong class="text-slate-900">{{ number_format($records->firstItem() ?? 0, 0, ',', '.') }}</strong>
+                            – <strong class="text-slate-900">{{ number_format($records->lastItem() ?? 0, 0, ',', '.') }}</strong>
+                            dari <strong class="text-slate-900">{{ number_format($records->total(), 0, ',', '.') }}</strong> data
+                        </span>
+                        <form method="GET" action="{{ route('reports.index') }}" class="inline-flex items-center gap-1.5">
+                            @foreach(request()->except(['per_page', 'page']) as $k => $v)
+                                @if(!is_array($v))
+                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                                @endif
+                            @endforeach
+                            <label class="text-[11px] font-semibold text-slate-500">Baris:</label>
+                            <select name="per_page" onchange="this.form.submit()"
+                                    class="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-800 focus:outline-none focus:border-rose-500 cursor-pointer">
+                                @foreach([10, 25, 50, 100] as $opt)
+                                    <option value="{{ $opt }}" {{ (int) ($perPage ?? 25) === $opt ? 'selected' : '' }}>{{ $opt }} / hal</option>
+                                @endforeach
+                            </select>
+                        </form>
+                    </div>
+                    <div class="overflow-x-auto">
+                        {{ $records->onEachSide(1)->links() }}
+                    </div>
+                </div>
+            @endif
         </div>
 
     </div>
