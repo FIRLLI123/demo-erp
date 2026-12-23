@@ -1083,7 +1083,7 @@
                 iccidEnabled: @json($iccidEnabled),
                 isSubmittingRo: false,
                 isSubmittingRi: false,
-                comp1ManualQty: 100,
+                comp1ManualQty: 0,
 
                 // RO Form States
                 allWarehouses: @json($warehouses ?? []),
@@ -1126,7 +1126,7 @@
                 comp2SearchText: '',
                 comp2DropdownOpen: false,
                 comp2Cost: 0,
-                comp2Qty: 1000,
+                comp2Qty: 0,
 
                 // RI Form States
                 selectedRoDocNumber: '',
