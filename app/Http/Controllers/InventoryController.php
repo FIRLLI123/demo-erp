@@ -344,7 +344,7 @@ class InventoryController extends Controller
         DB::beginTransaction();
         try {
             $docNum = \App\Services\DocumentNumberService::generate('SM', 'stock_movements', ['warehouse_id' => $mainWh->id], date('Y-m-d'));
-            $smId = DB::table('stock_movements')->insertGetId([
+            $smId = DB::table('stock_movements')->insertGetId(\App\Services\AuditStamp::onCreateTx('stock_movements', [
                 'doc_type' => 'SM',
                 'doc_number' => $docNum,
                 'source_warehouse_id' => $mainWh->id,
@@ -354,15 +354,15 @@ class InventoryController extends Controller
                 'notes' => 'Alokasi stok kanvas harian ke sales motor',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
-            DB::table('stock_movement_items')->insert([
+            DB::table('stock_movement_items')->insert(\App\Services\AuditStamp::onCreateTx('stock_movement_items', [
                 'stock_movement_id' => $smId,
                 'product_id' => $prod->id,
                 'quantity' => 50,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Deduct source and add to destination
             DB::table('stock_balances')->where('warehouse_id', $mainWh->id)->where('product_id', $prod->id)->decrement('quantity', 50);
@@ -370,7 +370,7 @@ class InventoryController extends Controller
 
             // Record in Stock Mutations Ledger (OUT from MAIN)
             $balMain = DB::table('stock_balances')->where('warehouse_id', $mainWh->id)->where('product_id', $prod->id)->value('quantity') ?? 0;
-            DB::table('stock_mutations')->insert([
+            DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                 'date' => date('Y-m-d'),
                 'warehouse_id' => $mainWh->id,
                 'product_id' => $prod->id,
@@ -382,11 +382,11 @@ class InventoryController extends Controller
                 'notes' => "Mutasi keluar ke {$slsWh->name}",
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Record in Stock Mutations Ledger (IN to SALES)
             $balSls = DB::table('stock_balances')->where('warehouse_id', $slsWh->id)->where('product_id', $prod->id)->value('quantity') ?? 0;
-            DB::table('stock_mutations')->insert([
+            DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                 'date' => date('Y-m-d'),
                 'warehouse_id' => $slsWh->id,
                 'product_id' => $prod->id,
@@ -398,7 +398,7 @@ class InventoryController extends Controller
                 'notes' => "Penerimaan mutasi dari {$mainWh->name}",
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->back()->with('success', "Mutasi Stok [{$docNum}] berhasil! 50 pcs dipindahkan & kartu stok dicatat.");
@@ -605,7 +605,7 @@ class InventoryController extends Controller
                     $hasMinus = true;
                 }
 
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $adjDate,
                     'warehouse_id' => $warehouseId,
                     'product_id' => $productId,
@@ -617,7 +617,7 @@ class InventoryController extends Controller
                     'notes' => "[Penyesuaian Fisik " . ($type === 'PLUS' ? '+' : '-') . "] {$notes}",
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ]));
 
                 $totalItems++;
             }

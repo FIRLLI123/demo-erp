@@ -2054,7 +2054,7 @@ class MasterController extends Controller
                 }
             }
 
-            DB::table('customer_requests')->where('id', (int) $id)->update([
+            DB::table('customer_requests')->where('id', (int) $id)->update(AuditStamp::onUpdateTx('customer_requests', [
                 'status' => 'APPROVED',
                 'approved_customer_id' => $customerId,
                 'approved_credit_limit' => $creditLimit,
@@ -2063,7 +2063,7 @@ class MasterController extends Controller
                 'reviewed_by_name' => $reviewer?->name ?? 'Admin',
                 'reviewed_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             if (Schema::hasTable('sales_activities')) {
                 $salesUserId = (int) (DB::table('users')->where('sales_id', (int) $reqRow->sales_id)->value('id') ?? ($reviewer?->id ?? 1));
@@ -2126,14 +2126,14 @@ class MasterController extends Controller
         $reason = trim((string) $request->input('rejection_reason'));
         $reviewer = auth()->user();
 
-        DB::table('customer_requests')->where('id', (int) $id)->update([
+        DB::table('customer_requests')->where('id', (int) $id)->update(AuditStamp::onUpdateTx('customer_requests', [
             'status' => 'REJECTED',
             'rejection_reason' => $reason,
             'reviewed_by' => $reviewer?->id,
             'reviewed_by_name' => $reviewer?->name ?? 'Admin',
             'reviewed_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         if (Schema::hasTable('sales_activities')) {
             $salesUserId = (int) (DB::table('users')->where('sales_id', (int) $reqRow->sales_id)->value('id') ?? ($reviewer?->id ?? 1));

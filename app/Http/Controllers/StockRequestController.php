@@ -242,7 +242,7 @@ class StockRequestController extends Controller
             $smNotes = "Quick SM dari Request Stok [{$srq->doc_number}] (ACC SPV: {$srq->spv_action_by_name})"
                 . ($adminNotes !== '' ? " | {$adminNotes}" : '');
 
-            $smId = DB::table('stock_movements')->insertGetId([
+            $smId = DB::table('stock_movements')->insertGetId(\App\Services\AuditStamp::onCreateTx('stock_movements', [
                 'doc_type' => 'SM',
                 'doc_number' => $smNumber,
                 'source_warehouse_id' => $sourceWhId,
@@ -253,7 +253,7 @@ class StockRequestController extends Controller
                 'created_by' => auth()->id(),
                 'created_at' => $now,
                 'updated_at' => $now,
-            ]);
+            ]));
 
             $totalQty = 0;
 
@@ -280,7 +280,7 @@ class StockRequestController extends Controller
                     ->update(['quantity' => $newSrcQty, 'updated_at' => $now]);
 
                 // Mutasi OUT di Gudang Sumber
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $todayStr,
                     'warehouse_id' => $sourceWhId,
                     'product_id' => $it->product_id,
@@ -292,7 +292,7 @@ class StockRequestController extends Controller
                     'notes' => "Kirim Cepat SM dari Request [{$srq->doc_number}] ke {$destWh->name}",
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ]));
 
                 // Tambah Saldo Gudang Tujuan (Gudang Sales)
                 $destBalRow = DB::table('stock_balances')
@@ -319,7 +319,7 @@ class StockRequestController extends Controller
                 }
 
                 // Mutasi IN di Gudang Sales
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $todayStr,
                     'warehouse_id' => $destWh->id,
                     'product_id' => $it->product_id,
@@ -331,20 +331,20 @@ class StockRequestController extends Controller
                     'notes' => "Penerimaan Cepat SM dari {$sourceWh->name} (Request [{$srq->doc_number}])",
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ]));
 
                 // Detail item SM
-                DB::table('stock_movement_items')->insert([
+                DB::table('stock_movement_items')->insert(\App\Services\AuditStamp::onCreateTx('stock_movement_items', [
                     'stock_movement_id' => $smId,
                     'product_id' => $it->product_id,
                     'quantity' => $qty,
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ]));
             }
 
             // 3. Update status stock_requests -> SENT
-            DB::table('stock_requests')->where('id', $srq->id)->update([
+            DB::table('stock_requests')->where('id', $srq->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_requests', [
                 'status' => 'SENT',
                 'source_warehouse_id' => $sourceWhId,
                 'stock_movement_id' => $smId,
@@ -353,7 +353,7 @@ class StockRequestController extends Controller
                 'admin_action_at' => $now,
                 'admin_notes' => $adminNotes !== '' ? $adminNotes : null,
                 'updated_at' => $now,
-            ]);
+            ]));
 
             // 4. Kirim notifikasi ke Sales (info)
             $salesUserId = (int) (DB::table('users')->where('sales_id', $srq->sales_id)->value('id') ?? 0);
@@ -378,13 +378,13 @@ class StockRequestController extends Controller
                     ->where('approval_type', 'STOCK_REQUEST')
                     ->where('reference_id', $srq->id)
                     ->where('status', 'PENDING')
-                    ->update([
+                    ->update(\App\Services\AuditStamp::onUpdateTx('approvals', [
                         'status' => 'APPROVED',
                         'approver_name' => $adminName,
                         'approver_notes' => "Dikirim via {$smNumber} dari {$sourceWh->name} ({$totalQty} pcs).",
                         'action_date' => $now,
                         'updated_at' => $now,
-                    ]);
+                    ]));
             }
 
             DB::commit();
@@ -431,14 +431,14 @@ class StockRequestController extends Controller
 
         DB::beginTransaction();
         try {
-            DB::table('stock_requests')->where('id', $srq->id)->update([
+            DB::table('stock_requests')->where('id', $srq->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_requests', [
                 'status' => 'REJECTED_ADMIN',
                 'admin_action_by' => auth()->id(),
                 'admin_action_by_name' => $adminName,
                 'admin_action_at' => $now,
                 'admin_notes' => $reason,
                 'updated_at' => $now,
-            ]);
+            ]));
 
             // Notif ke Sales (info)
             $salesUserId = (int) (DB::table('users')->where('sales_id', $srq->sales_id)->value('id') ?? 0);
@@ -482,13 +482,13 @@ class StockRequestController extends Controller
                     ->where('approval_type', 'STOCK_REQUEST')
                     ->where('reference_id', $srq->id)
                     ->where('status', 'PENDING')
-                    ->update([
+                    ->update(\App\Services\AuditStamp::onUpdateTx('approvals', [
                         'status' => 'REJECTED',
                         'approver_name' => $adminName,
                         'approver_notes' => $reason,
                         'action_date' => $now,
                         'updated_at' => $now,
-                    ]);
+                    ]));
             }
 
             DB::commit();

@@ -884,7 +884,7 @@ class MobileOrderController extends Controller
 
         $now = now();
 
-        $checkinId = DB::table('sales_checkins')->insertGetId([
+        $checkinId = DB::table('sales_checkins')->insertGetId(\App\Services\AuditStamp::onCreateTx('sales_checkins', [
             'user_id' => $user->id,
             'sales_id' => $sales->id,
             'tap_id' => $sales->tap_id,
@@ -902,7 +902,7 @@ class MobileOrderController extends Controller
             'notes' => $notes,
             'created_at' => $now,
             'updated_at' => $now,
-        ]);
+        ], $user));
 
         $coordInfo = ($lat !== null && $lng !== null)
             ? sprintf('GPS %.5f, %.5f', $lat, $lng)
@@ -990,14 +990,14 @@ class MobileOrderController extends Controller
 
         DB::table('sales_checkins')
             ->where('id', $openRow->id)
-            ->update([
+            ->update(\App\Services\AuditStamp::onUpdateTx('sales_checkins', [
                 'status' => 'CHECKED_OUT',
                 'checkout_at' => $now,
                 'checkout_lat' => $lat,
                 'checkout_lng' => $lng,
                 'checkout_accuracy' => $acc,
                 'updated_at' => $now,
-            ]);
+            ], $user));
 
         self::logSalesActivity([
             'user_id' => $user->id,
@@ -1591,10 +1591,10 @@ class MobileOrderController extends Controller
             if (Schema::hasColumn('sales_orders', 'program_id')) {
                 $soInsert['program_id'] = $selectedProgram ? $selectedProgram->id : null;
             }
-            $soId = DB::table('sales_orders')->insertGetId($soInsert);
+            $soId = DB::table('sales_orders')->insertGetId(\App\Services\AuditStamp::onCreateTx('sales_orders', $soInsert, $user));
 
             foreach ($preparedItems as $item) {
-                DB::table('sales_order_items')->insert([
+                DB::table('sales_order_items')->insert(\App\Services\AuditStamp::onCreateTx('sales_order_items', [
                     'sales_order_id' => $soId,
                     'product_id' => $item['product_id'],
                     'quantity' => $item['quantity'],
@@ -1602,13 +1602,13 @@ class MobileOrderController extends Controller
                     'subtotal' => $item['subtotal'],
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
             }
 
             // 7. Terbitkan Dokumen 2: Good Delivery / Surat Jalan (GD)
             $gdNumber = \App\Services\DocumentNumberService::generate('GD', 'goods_deliveries', $docContext, $todayStr);
 
-            $gdId = DB::table('goods_deliveries')->insertGetId([
+            $gdId = DB::table('goods_deliveries')->insertGetId(\App\Services\AuditStamp::onCreateTx('goods_deliveries', [
                 'doc_type' => 'GD',
                 'doc_number' => $gdNumber,
                 'ref_doc_type' => 'SO',
@@ -1622,13 +1622,13 @@ class MobileOrderController extends Controller
                 'notes' => "Penyerahan langsung barang kanvas ({$soNumber}) via Velo Force Mobile",
                 'created_at' => $now,
                 'updated_at' => $now,
-            ]);
+            ], $user));
 
             // 8. Terbitkan Dokumen 3: Accounts Receivable / Faktur Piutang (AR)
             $arNumber = \App\Services\DocumentNumberService::generate('AR', 'accounts_receivable', $docContext, $todayStr);
 
             $dueDateStr = Carbon::today()->addDays(7)->toDateString();
-            $arId = DB::table('accounts_receivable')->insertGetId([
+            $arId = DB::table('accounts_receivable')->insertGetId(\App\Services\AuditStamp::onCreateTx('accounts_receivable', [
                 'doc_type' => 'AR',
                 'ar_category' => 'FISIK',
                 'deposit_type' => null,
@@ -1648,7 +1648,7 @@ class MobileOrderController extends Controller
                 'status' => 'UNPAID',
                 'created_at' => $now,
                 'updated_at' => $now,
-            ]);
+            ], $user));
 
             // 9. Potong Saldo Stok Gudang Sales & Catat Kartu Stok (OUT)
             foreach ($preparedItems as &$item) {
@@ -1662,7 +1662,7 @@ class MobileOrderController extends Controller
                         'updated_at' => $now,
                     ]);
 
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $todayStr,
                     'warehouse_id' => $warehouse->id,
                     'product_id' => $item['product_id'],
@@ -1674,17 +1674,17 @@ class MobileOrderController extends Controller
                     'notes' => "Penjualan Kanvas Mobile ({$soNumber}) ke {$customer->name}",
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
             }
             unset($item);
 
             // 10. Tautkan SO ke sesi Check-in & Catat Log Aktivitas Sales (Tab Notifikasi)
             DB::table('sales_checkins')
                 ->where('id', $activeCheckin->id)
-                ->update([
+                ->update(\App\Services\AuditStamp::onUpdateTx('sales_checkins', [
                     'sales_order_id' => $soId,
                     'updated_at' => $now,
-                ]);
+                ], $user));
 
             $rpFormatted = 'Rp ' . number_format($grandTotal, 0, ',', '.');
             self::logSalesActivity([

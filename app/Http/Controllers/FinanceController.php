@@ -571,7 +571,7 @@ class FinanceController extends Controller
                 $customerId = $primaryAr->customer_id;
             }
 
-            $paymentId = DB::table('payments')->insertGetId([
+            $paymentId = DB::table('payments')->insertGetId(\App\Services\AuditStamp::onCreateTx('payments', [
                 'doc_type' => 'TTK',
                 'payment_category' => $paymentCategory,
                 'deposit_type' => $depositType,
@@ -589,7 +589,7 @@ class FinanceController extends Controller
                 'notes' => $notes,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // 2. Terbitkan Dokumen Bukti Bank Masuk (BBM) HANYA untuk Non-Tunai
             // Jika TUNAI (CASH), BBM Tunai diterbitkan terpisah pada saat kas disetorkan ke bank
@@ -603,7 +603,7 @@ class FinanceController extends Controller
                 $finalBankName = $bankName;
                 $finalAccountNum = $accountNumber;
 
-                DB::table('bank_receipts')->insert([
+                DB::table('bank_receipts')->insert(\App\Services\AuditStamp::onCreateTx('bank_receipts', [
                     'doc_type' => 'BBM',
                     'doc_number' => $bbmNum,
                     'receipt_type' => $receiptType,
@@ -617,7 +617,7 @@ class FinanceController extends Controller
                     'status' => 'VERIFIED',
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
             }
 
             // 3. Simpan Alokasi Pembayaran Multi-AR dan Update Saldo AR
@@ -638,7 +638,7 @@ class FinanceController extends Controller
                 }
 
                 // Catat detail alokasi
-                DB::table('payment_allocations')->insert([
+                DB::table('payment_allocations')->insert(\App\Services\AuditStamp::onCreateTx('payment_allocations', [
                     'payment_id' => $paymentId,
                     'accounts_receivable_id' => $ar->id,
                     'amount' => $payAmt,
@@ -646,15 +646,15 @@ class FinanceController extends Controller
                     'balance_after' => $newBalance,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 // Update saldo AR
-                DB::table('accounts_receivable')->where('id', $ar->id)->update([
+                DB::table('accounts_receivable')->where('id', $ar->id)->update(\App\Services\AuditStamp::onUpdateTx('accounts_receivable', [
                     'paid_amount' => $newPaid,
                     'balance_amount' => $newBalance,
                     'status' => $newStatus,
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 // Jika AR sudah lunas dan terhubung ke SO, periksa apakah SO bisa di-complete
                 if ($newStatus === 'PAID' && $ar->sales_order_id) {
@@ -664,10 +664,10 @@ class FinanceController extends Controller
                         ->exists();
 
                     if (!$hasUnpaidSibling) {
-                        DB::table('sales_orders')->where('id', $ar->sales_order_id)->update([
+                        DB::table('sales_orders')->where('id', $ar->sales_order_id)->update(\App\Services\AuditStamp::onUpdateTx('sales_orders', [
                             'status' => 'COMPLETED',
                             'updated_at' => now(),
-                        ]);
+                        ]));
                     }
                 }
             }
@@ -735,7 +735,7 @@ class FinanceController extends Controller
             foreach ($payments as $payment) {
                 $bbmNum = \App\Services\DocumentNumberService::generate('BBM', 'bank_receipts', ['tap_id' => $payment->tap_id], $receiptDate);
 
-                DB::table('bank_receipts')->insert([
+                DB::table('bank_receipts')->insert(\App\Services\AuditStamp::onCreateTx('bank_receipts', [
                     'doc_type' => 'BBM',
                     'doc_number' => $bbmNum,
                     'receipt_type' => 'TUNAI',
@@ -749,7 +749,7 @@ class FinanceController extends Controller
                     'status' => 'VERIFIED',
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 $createdBbmList[] = $bbmNum;
                 $totalDepositAmount += (float)$payment->amount;
@@ -838,10 +838,10 @@ class FinanceController extends Controller
 
         DB::beginTransaction();
         try {
-            DB::table('bank_receipts')->where('id', $id)->update([
+            DB::table('bank_receipts')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('bank_receipts', [
                 'status' => 'VOID',
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->route('finance.index', ['tab' => 'BBM'])
@@ -898,21 +898,21 @@ class FinanceController extends Controller
                     $newBalance = (float)$ar->total_amount - $newPaid;
                     $newStatus = $newPaid <= 0 ? 'UNPAID' : 'PARTIAL';
 
-                    DB::table('accounts_receivable')->where('id', $ar->id)->update([
+                    DB::table('accounts_receivable')->where('id', $ar->id)->update(\App\Services\AuditStamp::onUpdateTx('accounts_receivable', [
                         'paid_amount' => $newPaid,
                         'balance_amount' => $newBalance,
                         'status' => $newStatus,
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 }
             }
 
             // 2. Ubah status TTK menjadi VOID
-            DB::table('payments')->where('id', $id)->update([
+            DB::table('payments')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('payments', [
                 'status' => 'VOID',
                 'notes' => trim(($payment->notes ? $payment->notes . ' | ' : '') . 'DIBATALKAN (VOID) pada ' . now()->format('d/m/Y H:i')),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->route('finance.index', ['tab' => 'PAYMENTS'])

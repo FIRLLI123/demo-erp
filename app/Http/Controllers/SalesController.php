@@ -406,7 +406,7 @@ class SalesController extends Controller
             }
 
             // Simpan Header SO
-            $soId = DB::table('sales_orders')->insertGetId([
+            $soId = DB::table('sales_orders')->insertGetId(\App\Services\AuditStamp::onCreateTx('sales_orders', [
                 'doc_type' => 'SO',
                 'doc_number' => $docNumber,
                 'tap_id' => $sales->tap_id,
@@ -422,11 +422,11 @@ class SalesController extends Controller
                 'notes' => $notes,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Simpan Items SO
             foreach ($preparedItems as $item) {
-                DB::table('sales_order_items')->insert([
+                DB::table('sales_order_items')->insert(\App\Services\AuditStamp::onCreateTx('sales_order_items', [
                     'sales_order_id' => $soId,
                     'product_id' => $item['product_id'],
                     'quantity' => $item['quantity'],
@@ -434,7 +434,7 @@ class SalesController extends Controller
                     'subtotal' => $item['subtotal'],
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
             }
 
             // Kunci status serial ICCID menjadi RESERVED untuk SO ini (jika fitur ICCID aktif)
@@ -451,7 +451,7 @@ class SalesController extends Controller
 
             // Catat pengajuan SO ke tabel approvals agar muncul di Pusat Persetujuan
             $customer = DB::table('customers')->where('id', $customerId)->first();
-            DB::table('approvals')->insert([
+            DB::table('approvals')->insert(\App\Services\AuditStamp::onCreateTx('approvals', [
                 'approval_type' => 'SALES_ORDER',
                 'doc_number' => $docNumber,
                 'reference_id' => $soId,
@@ -464,7 +464,7 @@ class SalesController extends Controller
                 'status' => 'PENDING',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             \App\Http\Controllers\Api\MobileOrderController::logSalesActivity([
                 'user_id' => $sales->user_id ?: (auth()->id() ?? 0),
@@ -498,10 +498,10 @@ class SalesController extends Controller
             return redirect()->back()->with('error', 'Akses ditolak: Dokumen SO berada di luar wilayah wewenang Anda!');
         }
 
-        DB::table('sales_orders')->where('id', $id)->update([
+        DB::table('sales_orders')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('sales_orders', [
             'status' => 'APPROVED',
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->back()->with('success', "Sales Order [{$so->doc_number}] telah disetujui Finance! Gudang siap memproses pengiriman barang (Sending Good).");
     }
@@ -519,10 +519,10 @@ class SalesController extends Controller
 
         DB::beginTransaction();
         try {
-            DB::table('sales_orders')->where('id', $id)->update([
+            DB::table('sales_orders')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('sales_orders', [
                 'status' => 'REJECTED',
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Lepas ICCID yang sempat di-reserve kembali jadi AVAILABLE jika fitur ICCID aktif
             if ($iccidEnabled) {
@@ -618,7 +618,7 @@ class SalesController extends Controller
                         ]);
 
                     // Catat mutasi pembatalan (IN kembali)
-                    DB::table('stock_mutations')->insert([
+                    DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                         'date' => date('Y-m-d'),
                         'warehouse_id' => $so->warehouse_id,
                         'product_id' => $item->product_id,
@@ -630,7 +630,7 @@ class SalesController extends Controller
                         'notes' => "Pengembalian stok dari VOID SO ({$so->doc_number}) & GD (" . ($gd->doc_number ?? '-') . ")",
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 }
 
                 // Hapus data GD atau tandai CANCELLED
@@ -662,11 +662,11 @@ class SalesController extends Controller
             }
 
             // 4. Update status SO menjadi VOID
-            DB::table('sales_orders')->where('id', $id)->update([
+            DB::table('sales_orders')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('sales_orders', [
                 'status' => 'VOID',
                 'notes' => trim(($so->notes ? $so->notes . ' | ' : '') . 'DIBATALKAN (VOID) pada ' . now()->format('d/m/Y H:i')),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->back()->with('success', "Sales Order [{$so->doc_number}] berhasil di-VOID (Dibatalkan). Stok barang dan limit kredit customer telah dipulihkan.");
@@ -699,7 +699,7 @@ class SalesController extends Controller
             // 1. Terbitkan Dokumen Good Delivery (GD)
             $gdNum = \App\Services\DocumentNumberService::generate('GD', 'goods_deliveries', ['tap_id' => $so->tap_id, 'warehouse_id' => $so->warehouse_id], date('Y-m-d'));
 
-            DB::table('goods_deliveries')->insert([
+            DB::table('goods_deliveries')->insert(\App\Services\AuditStamp::onCreateTx('goods_deliveries', [
                 'doc_type' => 'GD',
                 'doc_number' => $gdNum,
                 'ref_doc_type' => 'SO',
@@ -713,12 +713,12 @@ class SalesController extends Controller
                 'notes' => 'Pengiriman fisik barang selesai kepada customer',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // 2. Terbitkan Dokumen Piutang / Invoice (AR)
             $arNum = \App\Services\DocumentNumberService::generate('AR', 'accounts_receivable', ['tap_id' => $so->tap_id, 'warehouse_id' => $so->warehouse_id], date('Y-m-d'));
 
-            DB::table('accounts_receivable')->insert([
+            DB::table('accounts_receivable')->insert(\App\Services\AuditStamp::onCreateTx('accounts_receivable', [
                 'doc_type' => 'AR',
                 'ar_category' => 'FISIK',
                 'deposit_type' => null,
@@ -738,7 +738,7 @@ class SalesController extends Controller
                 'status' => 'UNPAID',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // 3. Potong Stok Gudang & Catat Kartu Stok (OUT)
             foreach ($soItems as $item) {
@@ -757,7 +757,7 @@ class SalesController extends Controller
                     ]);
 
                 // Mutasi OUT GD
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => date('Y-m-d'),
                     'warehouse_id' => $so->warehouse_id,
                     'product_id' => $item->product_id,
@@ -769,7 +769,7 @@ class SalesController extends Controller
                     'notes' => "Pengiriman Penjualan ({$so->doc_number}) ke {$customer->name}",
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
             }
 
             // 4. Ubah status ICCID dari RESERVED menjadi SOLD jika fitur ICCID aktif
@@ -787,10 +787,10 @@ class SalesController extends Controller
             }
 
             // 5. Update Status SO menjadi DELIVERED
-            DB::table('sales_orders')->where('id', $id)->update([
+            DB::table('sales_orders')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('sales_orders', [
                 'status' => 'DELIVERED',
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->route('sales.index')->with('success', "Sending Good Sukses! Surat Jalan [{$gdNum}] dan Tagihan Piutang [{$arNum}] otomatis terbentuk.");
@@ -881,7 +881,7 @@ class SalesController extends Controller
                 ];
             }
 
-            $srId = DB::table('sales_returns')->insertGetId([
+            $srId = DB::table('sales_returns')->insertGetId(\App\Services\AuditStamp::onCreateTx('sales_returns', [
                 'doc_type' => 'SR',
                 'doc_number' => $docNumber,
                 'ref_doc_type' => 'AR',
@@ -895,10 +895,10 @@ class SalesController extends Controller
                 'notes' => $notes,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             foreach ($preparedReturnItems as $pItem) {
-                DB::table('sales_return_items')->insert([
+                DB::table('sales_return_items')->insert(\App\Services\AuditStamp::onCreateTx('sales_return_items', [
                     'sales_return_id' => $srId,
                     'product_id' => $pItem['product_id'],
                     'quantity' => $pItem['quantity'],
@@ -906,7 +906,7 @@ class SalesController extends Controller
                     'subtotal' => $pItem['subtotal'],
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 // Kembalikan stok ke gudang asal (IN)
                 $currStock = DB::table('stock_balances')
@@ -924,7 +924,7 @@ class SalesController extends Controller
                     ]);
 
                 // Catat mutasi IN di Buku Kartu Stok
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $returnDate,
                     'warehouse_id' => $so->warehouse_id,
                     'product_id' => $pItem['product_id'],
@@ -936,7 +936,7 @@ class SalesController extends Controller
                     'notes' => "Sales Retur ({$docNumber}) dari {$so->doc_number}",
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
             }
 
             // Potong piutang customer di AR jika ada
@@ -944,11 +944,11 @@ class SalesController extends Controller
                 $newBalance = max(0, (float)$ar->balance_amount - $totalReturnAmount);
                 $newStatus = $newBalance <= 0 ? 'PAID' : ($ar->paid_amount > 0 ? 'PARTIAL' : 'UNPAID');
 
-                DB::table('accounts_receivable')->where('id', $ar->id)->update([
+                DB::table('accounts_receivable')->where('id', $ar->id)->update(\App\Services\AuditStamp::onUpdateTx('accounts_receivable', [
                     'balance_amount' => $newBalance,
                     'status' => $newStatus,
                     'updated_at' => now(),
-                ]);
+                ]));
             }
 
             DB::commit();

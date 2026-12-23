@@ -229,12 +229,12 @@ class DepositController extends Controller
             }
 
             $voidNote = 'DIBATALKAN (VOID) oleh ' . (auth()->user()->name ?? 'Admin') . ' pada ' . now()->format('d/m/Y H:i');
-            DB::table('deposits')->where('id', $deposit->id)->update([
+            DB::table('deposits')->where('id', $deposit->id)->update(\App\Services\AuditStamp::onUpdateTx('deposits', [
                 'status' => 'VOID',
                 'notes' => trim(($deposit->notes ? $deposit->notes . ' | ' : '') . $voidNote),
                 'updated_by' => auth()->id(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->back()->with('success', "Transaksi Deposit [{$deposit->doc_number}] berhasil di-VOID dan Faktur AR belum lunas terkait telah dibatalkan.");

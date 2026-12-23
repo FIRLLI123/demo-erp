@@ -318,7 +318,7 @@ class StockMovementController extends Controller
             // Generate No Dokumen SM (mengikuti cluster gudang asal / pembuat)
             $docNumber = \App\Services\DocumentNumberService::generate('SM', 'stock_movements', ['warehouse_id' => $sourceWhId], $movementDate);
 
-            $smId = DB::table('stock_movements')->insertGetId([
+            $smId = DB::table('stock_movements')->insertGetId(\App\Services\AuditStamp::onCreateTx('stock_movements', [
                 'doc_type' => 'SM',
                 'doc_number' => $docNumber,
                 'source_warehouse_id' => $sourceWhId,
@@ -329,7 +329,7 @@ class StockMovementController extends Controller
                 'created_by' => auth()->id(),
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             $totalSmQty = 0;
             $totalSmAmount = 0;
@@ -366,7 +366,7 @@ class StockMovementController extends Controller
                         ->update(['quantity' => $newSourceBalance, 'updated_at' => now()]);
 
                     // Catat Kartu Stok OUT pada gudang asal
-                    DB::table('stock_mutations')->insert([
+                    DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                         'date' => $movementDate,
                         'warehouse_id' => $sourceWhId,
                         'product_id' => $productId,
@@ -378,7 +378,7 @@ class StockMovementController extends Controller
                         'notes' => "Transfer Keluar SM ke {$destWh->name} (Menunggu Approval Penerima)",
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ]));
 
                 } else {
                     // TRACKING METHOD: ICCID
@@ -450,7 +450,7 @@ class StockMovementController extends Controller
                         ->update(['quantity' => $newSourceBalance, 'updated_at' => now()]);
 
                     // Catat Kartu Stok (OUT)
-                    DB::table('stock_mutations')->insert([
+                    DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                         'date' => $movementDate,
                         'warehouse_id' => $sourceWhId,
                         'product_id' => $productId,
@@ -462,7 +462,7 @@ class StockMovementController extends Controller
                         'notes' => "Transfer Keluar SM {$actualQty} ICCID ke {$destWh->name} (Menunggu Approval)",
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 }
 
                 $totalSmQty += $requestedQty;
@@ -470,18 +470,18 @@ class StockMovementController extends Controller
                 $totalSmAmount += ($requestedQty * $costPrice);
 
                 // Simpan item movement
-                DB::table('stock_movement_items')->insert([
+                DB::table('stock_movement_items')->insert(\App\Services\AuditStamp::onCreateTx('stock_movement_items', [
                     'stock_movement_id' => $smId,
                     'product_id' => $productId,
                     'quantity' => $requestedQty,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
             }
 
             // Catat pengajuan ke Pusat Persetujuan (Approvals) untuk Gudang Penerima
             $requestorUser = auth()->user();
-            DB::table('approvals')->insert([
+            DB::table('approvals')->insert(\App\Services\AuditStamp::onCreateTx('approvals', [
                 'approval_type' => 'STOCK_MOVEMENT',
                 'doc_number' => $docNumber,
                 'reference_id' => $smId,
@@ -494,7 +494,7 @@ class StockMovementController extends Controller
                 'status' => 'PENDING',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Notifikasi Mobile untuk Sales penerima jika tujuan adalah gudang SALES
             if (strtoupper((string) ($destWh->type ?? '')) === 'SALES' && !empty($destWh->sales_id) && \Illuminate\Support\Facades\Schema::hasTable('sales_activities')) {
@@ -938,7 +938,7 @@ class StockMovementController extends Controller
 
                 $docNumber = \App\Services\DocumentNumberService::generate('SM', 'stock_movements', ['warehouse_id' => $sourceWhId], $movementDate);
 
-                $smId = DB::table('stock_movements')->insertGetId([
+                $smId = DB::table('stock_movements')->insertGetId(\App\Services\AuditStamp::onCreateTx('stock_movements', [
                     'doc_type' => 'SM',
                     'doc_number' => $docNumber,
                     'source_warehouse_id' => $sourceWhId,
@@ -949,7 +949,7 @@ class StockMovementController extends Controller
                     'created_by' => auth()->id(),
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 $batchDocQty = 0;
                 $batchDocAmount = 0;
@@ -974,7 +974,7 @@ class StockMovementController extends Controller
                         ]);
 
                     // Catat mutasi OUT di gudang asal
-                    DB::table('stock_mutations')->insert([
+                    DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                         'date' => $movementDate,
                         'warehouse_id' => $sourceWhId,
                         'product_id' => $productId,
@@ -986,16 +986,16 @@ class StockMovementController extends Controller
                         'notes' => "Transfer Keluar SM Multi {$qty} pcs ke {$destWh->name} (Menunggu Approval)",
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ]));
 
                     // Insert movement items
-                    DB::table('stock_movement_items')->insert([
+                    DB::table('stock_movement_items')->insert(\App\Services\AuditStamp::onCreateTx('stock_movement_items', [
                         'stock_movement_id' => $smId,
                         'product_id' => $productId,
                         'quantity' => $qty,
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ]));
 
                     $prodObj = $allProducts->get($productId);
                     $cPrice = (float)($prodObj->cost_price ?? 0);
@@ -1005,7 +1005,7 @@ class StockMovementController extends Controller
                 }
 
                 // Catat ke approvals untuk Gudang Penerima
-                DB::table('approvals')->insert([
+                DB::table('approvals')->insert(\App\Services\AuditStamp::onCreateTx('approvals', [
                     'approval_type' => 'STOCK_MOVEMENT',
                     'doc_number' => $docNumber,
                     'reference_id' => $smId,
@@ -1018,7 +1018,7 @@ class StockMovementController extends Controller
                     'status' => 'PENDING',
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 // Notifikasi Mobile untuk Sales penerima jika tujuan adalah gudang SALES
                 if (strtoupper((string) ($destWh->type ?? '')) === 'SALES' && !empty($destWh->sales_id) && \Illuminate\Support\Facades\Schema::hasTable('sales_activities')) {

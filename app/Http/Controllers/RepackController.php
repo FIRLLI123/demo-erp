@@ -319,7 +319,7 @@ class RepackController extends Controller
             // Generate No Dokumen RO
             $docNumber = \App\Services\DocumentNumberService::generate('RO', 'repacks', ['warehouse_id' => $warehouseId], $repackDate, ['doc_type' => 'RPKOUT']);
 
-            $repackId = DB::table('repacks')->insertGetId([
+            $repackId = DB::table('repacks')->insertGetId(\App\Services\AuditStamp::onCreateTx('repacks', [
                 'doc_type' => 'RPKOUT',
                 'doc_number' => $docNumber,
                 'warehouse_id' => $warehouseId,
@@ -329,11 +329,11 @@ class RepackController extends Controller
                 'notes' => $notes,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Insert 2 items input ke repack_items
             DB::table('repack_items')->insert([
-                [
+                \App\Services\AuditStamp::onCreateTx('repack_items', [
                     'repack_id' => $repackId,
                     'product_id' => $comp1Id,
                     'item_type' => 'INPUT',
@@ -342,8 +342,8 @@ class RepackController extends Controller
                     'subtotal' => $subtotal1,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ],
-                [
+                ]),
+                \App\Services\AuditStamp::onCreateTx('repack_items', [
                     'repack_id' => $repackId,
                     'product_id' => $comp2Id,
                     'item_type' => 'INPUT',
@@ -352,7 +352,7 @@ class RepackController extends Controller
                     'subtotal' => $subtotal2,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]
+                ])
             ]);
 
             // Update status ICCID menjadi RESERVED jika fitur ICCID aktif
@@ -384,7 +384,7 @@ class RepackController extends Controller
 
             // Catat Kartu Stok (OUT)
             DB::table('stock_mutations')->insert([
-                [
+                \App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $repackDate,
                     'warehouse_id' => $warehouseId,
                     'product_id' => $comp1Id,
@@ -396,8 +396,8 @@ class RepackController extends Controller
                     'notes' => "Komponen Fisik Repack Out ({$docNumber})",
                     'created_at' => now(),
                     'updated_at' => now(),
-                ],
-                [
+                ]),
+                \App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $repackDate,
                     'warehouse_id' => $warehouseId,
                     'product_id' => $comp2Id,
@@ -409,7 +409,7 @@ class RepackController extends Controller
                     'notes' => "Komponen Saldo Bulk Repack Out ({$docNumber})",
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]
+                ])
             ]);
 
             DB::commit();
@@ -473,7 +473,7 @@ class RepackController extends Controller
             // Generate No Dokumen RI
             $docNumber = \App\Services\DocumentNumberService::generate('RI', 'repacks', ['warehouse_id' => $ro->warehouse_id], $repackDate, ['doc_type' => 'RPKIN']);
 
-            $riId = DB::table('repacks')->insertGetId([
+            $riId = DB::table('repacks')->insertGetId(\App\Services\AuditStamp::onCreateTx('repacks', [
                 'doc_type' => 'RPKIN',
                 'doc_number' => $docNumber,
                 'ref_doc_type' => 'RPKOUT',
@@ -485,10 +485,10 @@ class RepackController extends Controller
                 'notes' => $notes,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Insert item output ke repack_items
-            DB::table('repack_items')->insert([
+            DB::table('repack_items')->insert(\App\Services\AuditStamp::onCreateTx('repack_items', [
                 'repack_id' => $riId,
                 'product_id' => $outputProductId,
                 'item_type' => 'OUTPUT',
@@ -497,13 +497,13 @@ class RepackController extends Controller
                 'subtotal' => $totalAmount,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Update status RO menjadi COMPLETED
-            DB::table('repacks')->where('id', $ro->id)->update([
+            DB::table('repacks')->where('id', $ro->id)->update(\App\Services\AuditStamp::onUpdateTx('repacks', [
                 'status' => 'COMPLETED',
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // Konversi unit ICCID jika fitur ICCID aktif
             if ($iccidEnabled) {
@@ -543,7 +543,7 @@ class RepackController extends Controller
             }
 
             // Catat Kartu Stok (IN)
-            DB::table('stock_mutations')->insert([
+            DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                 'date' => $repackDate,
                 'warehouse_id' => $ro->warehouse_id,
                 'product_id' => $outputProductId,
@@ -555,7 +555,7 @@ class RepackController extends Controller
                 'notes' => "Hasil Repack In dari {$ro->doc_number} (Nilai: Rp " . number_format($totalAmount, 0, ',', '.') . ")",
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->route('inventory.repack')->with('success', "Dokumen {$docNumber} berhasil diterbitkan! {$outputQty} unit {$outProd->name} (Total Nilai: Rp " . number_format($totalAmount, 0, ',', '.') . ") resmi masuk ke stok gudang.");
@@ -642,7 +642,7 @@ class RepackController extends Controller
                         ]);
                     }
 
-                    DB::table('stock_mutations')->insert([
+                    DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                         'date' => $todayStr,
                         'warehouse_id' => $repack->warehouse_id,
                         'product_id' => $item->product_id,
@@ -654,7 +654,7 @@ class RepackController extends Controller
                         'notes' => "Void RO {$repack->doc_number} ({$reason}) oleh {$userName}",
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 }
 
                 if ($iccidEnabled) {
@@ -667,11 +667,11 @@ class RepackController extends Controller
                         ]);
                 }
 
-                DB::table('repacks')->where('id', $repack->id)->update([
+                DB::table('repacks')->where('id', $repack->id)->update(\App\Services\AuditStamp::onUpdateTx('repacks', [
                     'status' => 'VOID',
                     'notes' => $updatedNotes,
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 DB::commit();
                 return redirect()->route('inventory.repack')->with('success', "Dokumen RO {$repack->doc_number} berhasil di-VOID! Seluruh stok bahan telah dikembalikan ke gudang.");
@@ -715,7 +715,7 @@ class RepackController extends Controller
                         ->where('id', $balRow->id)
                         ->update(['quantity' => $newQty, 'updated_at' => now()]);
 
-                    DB::table('stock_mutations')->insert([
+                    DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                         'date' => $todayStr,
                         'warehouse_id' => $repack->warehouse_id,
                         'product_id' => $item->product_id,
@@ -727,15 +727,15 @@ class RepackController extends Controller
                         'notes' => "Void RI {$repack->doc_number} ({$reason}) oleh {$userName}",
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 }
 
                 // Ubah status RI menjadi VOID
-                DB::table('repacks')->where('id', $repack->id)->update([
+                DB::table('repacks')->where('id', $repack->id)->update(\App\Services\AuditStamp::onUpdateTx('repacks', [
                     'status' => 'VOID',
                     'notes' => $updatedNotes,
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 // Buka kembali RO referensi menjadi OPEN agar bisa di-RI ulang atau di-Void RO
                 if (!empty($repack->ref_doc_number)) {
@@ -745,10 +745,10 @@ class RepackController extends Controller
                         ->first();
 
                     if ($refRo && $refRo->status !== 'VOID') {
-                        DB::table('repacks')->where('id', $refRo->id)->update([
+                        DB::table('repacks')->where('id', $refRo->id)->update(\App\Services\AuditStamp::onUpdateTx('repacks', [
                             'status' => 'OPEN',
                             'updated_at' => now(),
-                        ]);
+                        ]));
 
                         if ($iccidEnabled) {
                             $origComp1 = DB::table('repack_items')

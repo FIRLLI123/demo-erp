@@ -351,7 +351,7 @@ class MobileStockMovementController extends Controller
                 $todayStr
             );
 
-            $smId = DB::table('stock_movements')->insertGetId([
+            $smId = DB::table('stock_movements')->insertGetId(\App\Services\AuditStamp::onCreateTx('stock_movements', [
                 'doc_type' => 'SM',
                 'doc_number' => $docNumber,
                 'source_warehouse_id' => (int) $sourceWh->id,
@@ -362,7 +362,7 @@ class MobileStockMovementController extends Controller
                 'created_by' => (int) $user->id,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ], $user));
 
             $totalQty = 0;
             $totalAmount = 0.0;
@@ -390,15 +390,15 @@ class MobileStockMovementController extends Controller
                     ->where('id', $bal->id)
                     ->update(['quantity' => $newSrcQty, 'updated_at' => now()]);
 
-                DB::table('stock_movement_items')->insert([
+                DB::table('stock_movement_items')->insert(\App\Services\AuditStamp::onCreateTx('stock_movement_items', [
                     'stock_movement_id' => $smId,
                     'product_id' => $pid,
                     'quantity' => $qty,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ], $user));
 
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $todayStr,
                     'warehouse_id' => (int) $sourceWh->id,
                     'product_id' => $pid,
@@ -410,7 +410,7 @@ class MobileStockMovementController extends Controller
                     'notes' => "Transfer ke {$targetSales->name} (Menunggu Approval)",
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ], $user));
 
                 $totalQty += $qty;
                 $totalAmount += $qty * (float) ($prod->cost_price ?? 0);
@@ -421,7 +421,7 @@ class MobileStockMovementController extends Controller
 
             // Wajib masuk antrean Pusat Persetujuan Web (Approval Admin di Dashboard)
             if (Schema::hasTable('approvals')) {
-                DB::table('approvals')->insert([
+                DB::table('approvals')->insert(\App\Services\AuditStamp::onCreateTx('approvals', [
                     'approval_type' => 'STOCK_MOVEMENT',
                     'doc_number' => $docNumber,
                     'reference_id' => $smId,
@@ -434,7 +434,7 @@ class MobileStockMovementController extends Controller
                     'status' => 'PENDING',
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ], $user));
             }
 
             // Notifikasi info untuk Sales Penerima (stok masuk setelah di-approve Admin di Dashboard)
@@ -548,7 +548,7 @@ class MobileStockMovementController extends Controller
                     ]);
                 }
 
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $todayStr,
                     'warehouse_id' => (int) $destWh->id,
                     'product_id' => (int) $it->product_id,
@@ -560,13 +560,13 @@ class MobileStockMovementController extends Controller
                     'notes' => "Diterima oleh {$sales->name} via Mobile",
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ], $user));
             }
 
-            DB::table('stock_movements')->where('id', $sm->id)->update([
+            DB::table('stock_movements')->where('id', $sm->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_movements', [
                 'status' => 'COMPLETED',
                 'updated_at' => now(),
-            ]);
+            ], $user));
 
             // Sinkronkan status di tabel approvals Web
             if (Schema::hasTable('approvals')) {
@@ -574,13 +574,13 @@ class MobileStockMovementController extends Controller
                     ->where('approval_type', 'STOCK_MOVEMENT')
                     ->where('reference_id', $sm->id)
                     ->where('status', 'PENDING')
-                    ->update([
+                    ->update(\App\Services\AuditStamp::onUpdateTx('approvals', [
                         'status' => 'APPROVED',
                         'approver_name' => (string) ($sales->name ?: $user->name),
                         'approver_notes' => 'Diterima oleh Sales via Mobile.',
                         'action_date' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ], $user));
             }
 
             // Notifikasi untuk penerima & pengirim (jika pengirim adalah sales)
@@ -673,24 +673,24 @@ class MobileStockMovementController extends Controller
             $totalQty = $this->returnStockToSource($sm, $todayStr, 'SM_REJECT', "Ditolak {$sales->name}: {$reason}");
 
             $newNotes = trim(($sm->notes ? $sm->notes . ' | ' : '') . "[DITOLAK {$sales->name}: {$reason}]");
-            DB::table('stock_movements')->where('id', $sm->id)->update([
+            DB::table('stock_movements')->where('id', $sm->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_movements', [
                 'status' => 'REJECTED',
                 'notes' => $newNotes,
                 'updated_at' => now(),
-            ]);
+            ], $user));
 
             if (Schema::hasTable('approvals')) {
                 DB::table('approvals')
                     ->where('approval_type', 'STOCK_MOVEMENT')
                     ->where('reference_id', $sm->id)
                     ->where('status', 'PENDING')
-                    ->update([
+                    ->update(\App\Services\AuditStamp::onUpdateTx('approvals', [
                         'status' => 'REJECTED',
                         'approver_name' => (string) ($sales->name ?: $user->name),
                         'approver_notes' => "Ditolak Sales via Mobile: {$reason}",
                         'action_date' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ], $user));
             }
 
             $this->logSalesActivity(
@@ -769,24 +769,24 @@ class MobileStockMovementController extends Controller
             $totalQty = $this->returnStockToSource($sm, $todayStr, 'SM_CANCEL', "Dibatalkan pengirim ({$sales->name})");
 
             $newNotes = trim(($sm->notes ? $sm->notes . ' | ' : '') . "[DIBATALKAN oleh {$sales->name}]");
-            DB::table('stock_movements')->where('id', $sm->id)->update([
+            DB::table('stock_movements')->where('id', $sm->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_movements', [
                 'status' => 'CANCELLED',
                 'notes' => $newNotes,
                 'updated_at' => now(),
-            ]);
+            ], $user));
 
             if (Schema::hasTable('approvals')) {
                 DB::table('approvals')
                     ->where('approval_type', 'STOCK_MOVEMENT')
                     ->where('reference_id', $sm->id)
                     ->where('status', 'PENDING')
-                    ->update([
+                    ->update(\App\Services\AuditStamp::onUpdateTx('approvals', [
                         'status' => 'REJECTED',
                         'approver_name' => (string) ($sales->name ?: $user->name),
                         'approver_notes' => 'Dibatalkan oleh Sales pengirim via Mobile.',
                         'action_date' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ], $user));
             }
 
             $this->logSalesActivity(
@@ -847,7 +847,7 @@ class MobileStockMovementController extends Controller
                 ]);
             }
 
-            DB::table('stock_mutations')->insert([
+            DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                 'date' => $todayStr,
                 'warehouse_id' => (int) $sm->source_warehouse_id,
                 'product_id' => (int) $it->product_id,
@@ -859,7 +859,7 @@ class MobileStockMovementController extends Controller
                 'notes' => $note,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
         }
 
         return $totalQty;

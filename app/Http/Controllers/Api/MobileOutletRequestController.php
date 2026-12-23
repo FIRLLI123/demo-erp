@@ -281,7 +281,7 @@ class MobileOutletRequestController extends Controller
             }
             $requestCode = $basePrefix . str_pad((string) $nextSeq, 5, '0', STR_PAD_LEFT);
 
-            $reqId = DB::table('customer_requests')->insertGetId([
+            $reqId = DB::table('customer_requests')->insertGetId(\App\Services\AuditStamp::onCreateTx('customer_requests', [
                 'request_code' => $requestCode,
                 'tap_id' => (int) $sales->tap_id,
                 'sales_id' => (int) $sales->id,
@@ -304,7 +304,7 @@ class MobileOutletRequestController extends Controller
                 'status' => 'PENDING',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ], $user));
 
             if (Schema::hasTable('sales_activities')) {
                 DB::table('sales_activities')->insert([

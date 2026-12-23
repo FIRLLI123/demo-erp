@@ -377,7 +377,7 @@ class ApprovalController extends Controller
             $destName = $srq->dest_warehouse_name ?: 'Gudang Sales';
             $notesPart = !empty($srq->notes) ? " • Catatan: {$srq->notes}" : '';
 
-            DB::table('approvals')->insert([
+            DB::table('approvals')->insert(\App\Services\AuditStamp::onCreateTx('approvals', [
                 'approval_type' => 'STOCK_REQUEST',
                 'doc_number' => $srq->doc_number,
                 'reference_id' => $srq->id,
@@ -390,7 +390,7 @@ class ApprovalController extends Controller
                 'status' => 'PENDING',
                 'created_at' => $srq->created_at ?: $now,
                 'updated_at' => $now,
-            ]);
+            ]));
         }
     }
 
@@ -492,26 +492,26 @@ class ApprovalController extends Controller
         DB::beginTransaction();
         try {
             // 1. Update status tabel approvals
-            DB::table('approvals')->where('id', $approval->id)->update([
+            DB::table('approvals')->where('id', $approval->id)->update(\App\Services\AuditStamp::onUpdateTx('approvals', [
                 'status' => $action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
                 'approver_name' => $approverName,
                 'approver_notes' => $notes,
                 'action_date' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             // 2. Cascade update ke entitas terkait
             if ($approval->approval_type === 'SALES_ORDER' && $approval->reference_id) {
                 if ($action === 'APPROVE') {
-                    DB::table('sales_orders')->where('id', $approval->reference_id)->update([
+                    DB::table('sales_orders')->where('id', $approval->reference_id)->update(\App\Services\AuditStamp::onUpdateTx('sales_orders', [
                         'status' => 'APPROVED',
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 } else {
-                    DB::table('sales_orders')->where('id', $approval->reference_id)->update([
+                    DB::table('sales_orders')->where('id', $approval->reference_id)->update(\App\Services\AuditStamp::onUpdateTx('sales_orders', [
                         'status' => 'REJECTED',
                         'updated_at' => now(),
-                    ]);
+                    ]));
 
                     // Lepas reservasi serial ICCID
                     $so = DB::table('sales_orders')->where('id', $approval->reference_id)->first();
@@ -545,10 +545,10 @@ class ApprovalController extends Controller
 
                 if ($action === 'APPROVE') {
                     // Update status SM menjadi COMPLETED
-                    DB::table('stock_movements')->where('id', $sm->id)->update([
+                    DB::table('stock_movements')->where('id', $sm->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_movements', [
                         'status' => 'COMPLETED',
                         'updated_at' => now(),
-                    ]);
+                    ]));
 
                     // MASUKKAN STOK KE GUDANG TUJUAN (GR RECEIPT)
                     foreach ($smItems as $it) {
@@ -580,7 +580,7 @@ class ApprovalController extends Controller
                             }
 
                             // Catat Kartu Stok IN di gudang tujuan
-                            DB::table('stock_mutations')->insert([
+                            DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                                 'date' => now()->format('Y-m-d'),
                                 'warehouse_id' => $sm->destination_warehouse_id,
                                 'product_id' => $it->product_id,
@@ -592,7 +592,7 @@ class ApprovalController extends Controller
                                 'notes' => "Terima SM Masuk dari {$sourceWh->name} (Disetujui {$approverName})",
                                 'created_at' => now(),
                                 'updated_at' => now(),
-                            ]);
+                            ]));
                         } else {
                             // Update unit ICCID yang IN_TRANSIT menjadi AVAILABLE di gudang tujuan
                             DB::table('iccid_units')
@@ -630,7 +630,7 @@ class ApprovalController extends Controller
                             }
 
                             // Catat Kartu Stok IN
-                            DB::table('stock_mutations')->insert([
+                            DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                                 'date' => now()->format('Y-m-d'),
                                 'warehouse_id' => $sm->destination_warehouse_id,
                                 'product_id' => $it->product_id,
@@ -642,7 +642,7 @@ class ApprovalController extends Controller
                                 'notes' => "Terima SM {$it->quantity} ICCID dari {$sourceWh->name} (Disetujui {$approverName})",
                                 'created_at' => now(),
                                 'updated_at' => now(),
-                            ]);
+                            ]));
                         }
                     }
 
@@ -651,11 +651,11 @@ class ApprovalController extends Controller
                 } else {
                     // JIKA REJECT SM: Kembalikan stok ke gudang asal (Rollback)
                     $rejectNote = trim(($sm->notes ? $sm->notes . ' | ' : '') . "[DITOLAK Admin {$approverName}: {$notes}]");
-                    DB::table('stock_movements')->where('id', $sm->id)->update([
+                    DB::table('stock_movements')->where('id', $sm->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_movements', [
                         'status' => 'REJECTED',
                         'notes' => $rejectNote,
                         'updated_at' => now(),
-                    ]);
+                    ]));
 
                     foreach ($smItems as $it) {
                         $prod = DB::table('products')->where('id', $it->product_id)->first();
@@ -684,7 +684,7 @@ class ApprovalController extends Controller
                         }
 
                         // Catat pembatalan / rollback mutasi masuk kembali ke asal
-                        DB::table('stock_mutations')->insert([
+                        DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                             'date' => now()->format('Y-m-d'),
                             'warehouse_id' => $sm->source_warehouse_id,
                             'product_id' => $it->product_id,
@@ -696,7 +696,7 @@ class ApprovalController extends Controller
                             'notes' => "Pengembalian SM (Ditolak Admin {$approverName}: {$notes})",
                             'created_at' => now(),
                             'updated_at' => now(),
-                        ]);
+                        ]));
 
                         if ($isIccidTracking) {
                             DB::table('iccid_units')
@@ -720,22 +720,22 @@ class ApprovalController extends Controller
             } elseif ($approval->approval_type === 'CREDIT_LIMIT' && $approval->reference_id) {
                 if ($action === 'APPROVE') {
                     // Update credit_limit pelanggan
-                    DB::table('customers')->where('id', $approval->reference_id)->update([
+                    DB::table('customers')->where('id', $approval->reference_id)->update(\App\Services\AuditStamp::onUpdate('customers', [
                         'credit_limit' => $approval->requested_amount,
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 }
             } elseif ($approval->approval_type === 'PURCHASE_ORDER' && $approval->reference_id) {
                 if ($action === 'APPROVE') {
-                    DB::table('purchase_orders')->where('id', $approval->reference_id)->update([
+                    DB::table('purchase_orders')->where('id', $approval->reference_id)->update(\App\Services\AuditStamp::onUpdateTx('purchase_orders', [
                         'status' => 'APPROVED',
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 } else {
-                    DB::table('purchase_orders')->where('id', $approval->reference_id)->update([
+                    DB::table('purchase_orders')->where('id', $approval->reference_id)->update(\App\Services\AuditStamp::onUpdateTx('purchase_orders', [
                         'status' => 'CANCELLED',
                         'updated_at' => now(),
-                    ]);
+                    ]));
                 }
             }
 

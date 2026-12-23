@@ -261,7 +261,7 @@ class ProcurementController extends Controller
                 return redirect()->back()->with('error', 'Item produk tidak valid!');
             }
 
-            $poId = DB::table('purchase_orders')->insertGetId([
+            $poId = DB::table('purchase_orders')->insertGetId(\App\Services\AuditStamp::onCreateTx('purchase_orders', [
                 'doc_type' => 'PO',
                 'doc_number' => $docNumber,
                 'tap_id' => $tapId,
@@ -274,14 +274,14 @@ class ProcurementController extends Controller
                 'created_by' => Auth::id() ?? 1,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             foreach ($preparedItems as $item) {
-                DB::table('purchase_order_items')->insert(array_merge($item, [
+                DB::table('purchase_order_items')->insert(\App\Services\AuditStamp::onCreateTx('purchase_order_items', array_merge($item, [
                     'purchase_order_id' => $poId,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]));
+                ])));
             }
 
             DB::commit();
@@ -318,11 +318,11 @@ class ProcurementController extends Controller
         $reason = trim((string) $request->input('void_reason', 'Dibatalkan (VOID) oleh pengguna'));
         $updatedNotes = trim(($po->notes ? $po->notes . ' | ' : '') . "[VOID: {$reason}]");
 
-        DB::table('purchase_orders')->where('id', $id)->update([
+        DB::table('purchase_orders')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('purchase_orders', [
             'status' => 'CANCELLED',
             'notes' => $updatedNotes,
             'updated_at' => now(),
-        ]);
+        ]));
 
         return redirect()->route('procurement.index')->with('success', "Dokumen PO [{$po->doc_number}] berhasil di-VOID (Dibatalkan).");
     }
@@ -482,7 +482,7 @@ class ProcurementController extends Controller
             $grNumber = \App\Services\DocumentNumberService::generate('GR', 'goods_receipts', ['tap_id' => $po->tap_id, 'warehouse_id' => $targetWh->id], $receivedDate);
 
             // 1. Create Goods Receipt Header
-            $grId = DB::table('goods_receipts')->insertGetId([
+            $grId = DB::table('goods_receipts')->insertGetId(\App\Services\AuditStamp::onCreateTx('goods_receipts', [
                 'doc_type' => 'GR',
                 'doc_number' => $grNumber,
                 'ref_doc_type' => 'PO',
@@ -498,17 +498,17 @@ class ProcurementController extends Controller
                 'received_by' => Auth::id() ?? 1,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
 
             foreach ($poItems as $item) {
                 // Insert GR item detail
-                DB::table('goods_receipt_items')->insert([
+                DB::table('goods_receipt_items')->insert(\App\Services\AuditStamp::onCreateTx('goods_receipt_items', [
                     'goods_receipt_id' => $grId,
                     'product_id' => $item->product_id,
                     'quantity_received' => $item->quantity,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]);
+                ]));
 
                 $iccidsToRecord = [];
                 if ($iccidEnabled && $item->tracking_method === 'ICCID') {
@@ -570,10 +570,10 @@ class ProcurementController extends Controller
             }
 
             // 3. Update PO status to RECEIVED
-            DB::table('purchase_orders')->where('id', $id)->update([
+            DB::table('purchase_orders')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('purchase_orders', [
                 'status' => 'RECEIVED',
                 'updated_at' => now(),
-            ]);
+            ]));
 
             DB::commit();
             return redirect()->route('procurement.index')->with('success', "Dokumen [{$grNumber}] terbit! Stok resmi tercatat di {$targetWh->name} & buku mutasi diperbarui.");

@@ -281,7 +281,7 @@ class MobileStockRequestController extends Controller
                 $todayStr
             );
 
-            $reqId = DB::table('stock_requests')->insertGetId([
+            $reqId = DB::table('stock_requests')->insertGetId(\App\Services\AuditStamp::onCreateTx('stock_requests', [
                 'doc_type' => 'SRQ',
                 'doc_number' => $docNumber,
                 'tap_id' => $tapId ?: null,
@@ -295,16 +295,16 @@ class MobileStockRequestController extends Controller
                 'created_by' => $user->id ?? null,
                 'created_at' => $now,
                 'updated_at' => $now,
-            ]);
+            ], $user));
 
             foreach ($preparedItems as $it) {
-                DB::table('stock_request_items')->insert([
+                DB::table('stock_request_items')->insert(\App\Services\AuditStamp::onCreateTx('stock_request_items', [
                     'stock_request_id' => $reqId,
                     'product_id' => $it['product_id'],
                     'quantity' => $it['quantity'],
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
             }
 
             $itemSummary = $this->buildItemSummaryText($preparedItems);
@@ -312,7 +312,7 @@ class MobileStockRequestController extends Controller
 
             // Sinkronkan ke Pusat Persetujuan Web (/approvals) agar ikut badge notif & bisa diproses langsung
             if (\Illuminate\Support\Facades\Schema::hasTable('approvals')) {
-                DB::table('approvals')->insert([
+                DB::table('approvals')->insert(\App\Services\AuditStamp::onCreateTx('approvals', [
                     'approval_type' => 'STOCK_REQUEST',
                     'doc_number' => $docNumber,
                     'reference_id' => $reqId,
@@ -325,7 +325,7 @@ class MobileStockRequestController extends Controller
                     'status' => 'PENDING',
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
             }
 
             // Notif ke Sales (langsung antre ke Admin Gudang tanpa SPV)
@@ -423,24 +423,24 @@ class MobileStockRequestController extends Controller
 
         DB::beginTransaction();
         try {
-            DB::table('stock_requests')->where('id', $row->id)->update([
+            DB::table('stock_requests')->where('id', $row->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_requests', [
                 'supervisor_id' => $supervisorId,
                 'request_date' => Carbon::today()->toDateString(),
                 'status' => 'APPROVED_SPV',
                 'resubmit_count' => $newResubmitCount,
                 'notes' => $notes !== '' ? $notes : null,
                 'updated_at' => $now,
-            ]);
+            ], $user));
 
             DB::table('stock_request_items')->where('stock_request_id', $row->id)->delete();
             foreach ($preparedItems as $it) {
-                DB::table('stock_request_items')->insert([
+                DB::table('stock_request_items')->insert(\App\Services\AuditStamp::onCreateTx('stock_request_items', [
                     'stock_request_id' => $row->id,
                     'product_id' => $it['product_id'],
                     'quantity' => $it['quantity'],
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
             }
 
             $itemSummary = $this->buildItemSummaryText($preparedItems);
@@ -455,7 +455,7 @@ class MobileStockRequestController extends Controller
                     ->first();
                 $descText = "Request Stok (Revisi #{$newResubmitCount}) {$totalReqQty} pcs ({$itemSummary})" . ($notes !== '' ? " • Catatan: {$notes}" : '');
                 if ($existingApp) {
-                    DB::table('approvals')->where('id', $existingApp->id)->update([
+                    DB::table('approvals')->where('id', $existingApp->id)->update(\App\Services\AuditStamp::onUpdateTx('approvals', [
                         'requested_amount' => $totalReqQty,
                         'description' => $descText,
                         'status' => 'PENDING',
@@ -463,10 +463,10 @@ class MobileStockRequestController extends Controller
                         'approver_notes' => null,
                         'action_date' => null,
                         'updated_at' => $now,
-                    ]);
+                    ], $user));
                 } else {
                     $destWhName = DB::table('warehouses')->where('id', $row->destination_warehouse_id)->value('name') ?? 'Gudang Sales';
-                    DB::table('approvals')->insert([
+                    DB::table('approvals')->insert(\App\Services\AuditStamp::onCreateTx('approvals', [
                         'approval_type' => 'STOCK_REQUEST',
                         'doc_number' => $row->doc_number,
                         'reference_id' => $row->id,
@@ -479,7 +479,7 @@ class MobileStockRequestController extends Controller
                         'status' => 'PENDING',
                         'created_at' => $now,
                         'updated_at' => $now,
-                    ]);
+                    ], $user));
                 }
             }
 
@@ -547,23 +547,23 @@ class MobileStockRequestController extends Controller
         }
 
         $now = now();
-        DB::table('stock_requests')->where('id', $row->id)->update([
+        DB::table('stock_requests')->where('id', $row->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_requests', [
             'status' => 'CANCELLED',
             'updated_at' => $now,
-        ]);
+        ], $user));
 
         if (\Illuminate\Support\Facades\Schema::hasTable('approvals')) {
             DB::table('approvals')
                 ->where('approval_type', 'STOCK_REQUEST')
                 ->where('reference_id', $row->id)
                 ->where('status', 'PENDING')
-                ->update([
+                ->update(\App\Services\AuditStamp::onUpdateTx('approvals', [
                     'status' => 'REJECTED',
                     'approver_name' => (string) ($sales->name ?? 'Sales'),
                     'approver_notes' => 'Dibatalkan oleh Sales via Mobile.',
                     'action_date' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
         }
 
         MobileOrderController::logSalesActivity([
@@ -690,14 +690,14 @@ class MobileStockRequestController extends Controller
         DB::beginTransaction();
         try {
             if ($action === 'APPROVE') {
-                DB::table('stock_requests')->where('id', $row->id)->update([
+                DB::table('stock_requests')->where('id', $row->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_requests', [
                     'status' => 'APPROVED_SPV',
                     'spv_action_by' => $spv->id,
                     'spv_action_by_name' => $spv->name,
                     'spv_action_at' => $now,
                     'spv_notes' => $notes !== '' ? $notes : null,
                     'updated_at' => $now,
-                ]);
+                ], $spvUser));
 
                 // Notif ke Sales (info)
                 MobileOrderController::logSalesActivity([
@@ -733,14 +733,14 @@ class MobileStockRequestController extends Controller
 
                 $msg = "Request Stok [{$row->doc_number}] dari {$salesName} berhasil DISETUJUI dan diteruskan ke Admin Inventory.";
             } else {
-                DB::table('stock_requests')->where('id', $row->id)->update([
+                DB::table('stock_requests')->where('id', $row->id)->update(\App\Services\AuditStamp::onUpdateTx('stock_requests', [
                     'status' => 'REJECTED_SPV',
                     'spv_action_by' => $spv->id,
                     'spv_action_by_name' => $spv->name,
                     'spv_action_at' => $now,
                     'spv_notes' => $notes,
                     'updated_at' => $now,
-                ]);
+                ], $spvUser));
 
                 // Notif ke Sales (info + alasan tolak)
                 MobileOrderController::logSalesActivity([

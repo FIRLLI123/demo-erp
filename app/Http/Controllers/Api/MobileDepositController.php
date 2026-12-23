@@ -252,7 +252,7 @@ class MobileDepositController extends Controller
                     ['deposit_type' => $depositType]
                 );
 
-                $depositId = DB::table('deposits')->insertGetId([
+                $depositId = DB::table('deposits')->insertGetId(\App\Services\AuditStamp::onCreateTx('deposits', [
                     'doc_type' => $docPrefix,
                     'doc_number' => $depositNumber,
                     'deposit_type' => $depositType,
@@ -270,13 +270,13 @@ class MobileDepositController extends Controller
                     'created_by' => $user->id ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
 
                 // 2. Terbitkan Faktur Piutang AR Deposit terpisah (DEPLA/... untuk LA, DEPFP/... untuk FINPAY)
                 $arPrefix = $depositType === 'FINPAY' ? 'DEPFP' : 'DEPLA';
                 $arNumber = DocumentNumberService::generate($arPrefix, 'accounts_receivable', $docContext, $todayStr);
 
-                $arId = DB::table('accounts_receivable')->insertGetId([
+                $arId = DB::table('accounts_receivable')->insertGetId(\App\Services\AuditStamp::onCreateTx('accounts_receivable', [
                     'doc_type' => $arPrefix,
                     'ar_category' => 'DEPOSIT',
                     'deposit_type' => $depositType,
@@ -296,7 +296,7 @@ class MobileDepositController extends Controller
                     'status' => 'UNPAID',
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
 
                 // 3. Catat ke Log Aktivitas Sales
                 MobileOrderController::logSalesActivity([

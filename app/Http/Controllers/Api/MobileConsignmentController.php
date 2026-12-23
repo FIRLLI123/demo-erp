@@ -494,7 +494,7 @@ class MobileConsignmentController extends Controller
             }
             $photoPath = "consignment-photos/{$monthDir}/{$fileName}";
 
-            $consignmentId = DB::table('consignments')->insertGetId([
+            $consignmentId = DB::table('consignments')->insertGetId(\App\Services\AuditStamp::onCreateTx('consignments', [
                 'doc_number' => $knNumber,
                 'consignment_date' => $todayStr,
                 'consignment_datetime' => $now,
@@ -514,10 +514,10 @@ class MobileConsignmentController extends Controller
                 'created_by' => (int) ($user->id ?? 0),
                 'created_at' => $now,
                 'updated_at' => $now,
-            ]);
+            ], $user));
 
             foreach ($prepared as $item) {
-                DB::table('consignment_items')->insert([
+                DB::table('consignment_items')->insert(\App\Services\AuditStamp::onCreateTx('consignment_items', [
                     'consignment_id' => $consignmentId,
                     'product_id' => $item['product_id'],
                     'qty_consigned' => $item['quantity'],
@@ -526,7 +526,7 @@ class MobileConsignmentController extends Controller
                     'unit_price' => $item['unit_price'],
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
 
                 $newStock = max(0, $item['stock_before'] - $item['quantity']);
                 DB::table('stock_balances')
@@ -536,7 +536,7 @@ class MobileConsignmentController extends Controller
                         'updated_at' => $now,
                     ]);
 
-                DB::table('stock_mutations')->insert([
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $todayStr,
                     'warehouse_id' => (int) $warehouse->id,
                     'product_id' => $item['product_id'],
@@ -548,7 +548,7 @@ class MobileConsignmentController extends Controller
                     'notes' => "Titip Konsinyasi ({$knNumber}) ke {$customer->name}",
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
             }
 
             MobileOrderController::logSalesActivity([
@@ -831,11 +831,11 @@ class MobileConsignmentController extends Controller
 
                 DB::table('consignment_items')
                     ->where('id', $it->id)
-                    ->update([
+                    ->update(\App\Services\AuditStamp::onUpdateTx('consignment_items', [
                         'qty_sold' => $qtySold,
                         'qty_returned' => $qtyRet,
                         'updated_at' => $now,
-                    ]);
+                    ], $user));
 
                 if ($qtySold > 0) {
                     $normalPrice = $this->resolveProductUnitPrice($pid, (float) ($it->selling_price ?? $it->unit_price), $allActivePrices, $territory);
@@ -911,10 +911,10 @@ class MobileConsignmentController extends Controller
                 if (Schema::hasColumn('sales_orders', 'program_id')) {
                     $soInsert['program_id'] = $selectedProgram ? $selectedProgram->id : null;
                 }
-                $soId = DB::table('sales_orders')->insertGetId($soInsert);
+                $soId = DB::table('sales_orders')->insertGetId(\App\Services\AuditStamp::onCreateTx('sales_orders', $soInsert, $user));
 
                 foreach ($soldLines as $sl) {
-                    DB::table('sales_order_items')->insert([
+                    DB::table('sales_order_items')->insert(\App\Services\AuditStamp::onCreateTx('sales_order_items', [
                         'sales_order_id' => $soId,
                         'product_id' => $sl['product_id'],
                         'quantity' => $sl['quantity'],
@@ -922,11 +922,11 @@ class MobileConsignmentController extends Controller
                         'subtotal' => $sl['subtotal'],
                         'created_at' => $now,
                         'updated_at' => $now,
-                    ]);
+                    ], $user));
                 }
 
                 $gdNumber = DocumentNumberService::generate('GD', 'goods_deliveries', $docContext, $todayStr);
-                DB::table('goods_deliveries')->insert([
+                DB::table('goods_deliveries')->insert(\App\Services\AuditStamp::onCreateTx('goods_deliveries', [
                     'doc_type' => 'GD',
                     'doc_number' => $gdNumber,
                     'ref_doc_type' => 'SO',
@@ -940,11 +940,11 @@ class MobileConsignmentController extends Controller
                     'notes' => "Realisasi Konsinyasi ({$consign->doc_number} -> {$soNumber})",
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
 
                 $arNumber = DocumentNumberService::generate('AR', 'accounts_receivable', $docContext, $todayStr);
                 $dueDateStr = Carbon::today('Asia/Jakarta')->addDays(7)->toDateString();
-                DB::table('accounts_receivable')->insert([
+                DB::table('accounts_receivable')->insert(\App\Services\AuditStamp::onCreateTx('accounts_receivable', [
                     'doc_type' => 'AR',
                     'ar_category' => 'FISIK',
                     'deposit_type' => null,
@@ -964,7 +964,7 @@ class MobileConsignmentController extends Controller
                     'status' => 'UNPAID',
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ], $user));
 
                 $tapName = $sales->tap_id ? (string) (DB::table('taps')->where('id', $sales->tap_id)->value('name') ?? '') : '';
                 $soReceipt = [
@@ -1040,7 +1040,7 @@ class MobileConsignmentController extends Controller
                         ]);
                     }
 
-                    DB::table('stock_mutations')->insert([
+                    DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                         'date' => $todayStr,
                         'warehouse_id' => $warehouse->id,
                         'product_id' => $rl['product_id'],
@@ -1052,7 +1052,7 @@ class MobileConsignmentController extends Controller
                         'notes' => "Retur Konsinyasi ({$consign->doc_number} -> {$rkNumber}) dari {$customer->name}",
                         'created_at' => $now,
                         'updated_at' => $now,
-                    ]);
+                    ], $user));
                 }
             }
 
@@ -1070,7 +1070,7 @@ class MobileConsignmentController extends Controller
 
             DB::table('consignments')
                 ->where('id', $consign->id)
-                ->update([
+                ->update(\App\Services\AuditStamp::onUpdateTx('consignments', [
                     'status' => $finalStatus,
                     'sold_qty' => $totalSoldQty,
                     'returned_qty' => $totalReturnedQty,
@@ -1079,7 +1079,7 @@ class MobileConsignmentController extends Controller
                     'settled_at' => $now,
                     'notes' => $notes !== '' ? $notes : $consign->notes,
                     'updated_at' => $now,
-                ]);
+                ], $user));
 
             MobileOrderController::logSalesActivity([
                 'user_id' => (int) ($user->id ?? 0),

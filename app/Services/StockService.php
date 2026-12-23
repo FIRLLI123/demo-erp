@@ -122,7 +122,7 @@ class StockService
         }
 
         // Catat ke buku besar stock_mutations
-        DB::table('stock_mutations')->insert([
+        DB::table('stock_mutations')->insert(AuditStamp::onCreateTx('stock_mutations', [
             'date' => $date,
             'warehouse_id' => $warehouseId,
             'product_id' => $productId,
@@ -134,7 +134,7 @@ class StockService
             'notes' => $notes,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         // Jika feature flag ICCID aktif & daftar ICCID dikirim, simpan ke iccid_units + iccid_histories
         if (config('erp.enable_iccid', false) && !empty($iccids)) {
@@ -249,7 +249,7 @@ class StockService
             ]);
         }
 
-        DB::table('stock_mutations')->insert([
+        DB::table('stock_mutations')->insert(AuditStamp::onCreateTx('stock_mutations', [
             'date' => $date,
             'warehouse_id' => $warehouseId,
             'product_id' => $productId,
@@ -261,7 +261,7 @@ class StockService
             'notes' => $notes,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return $newBalance;
     }
