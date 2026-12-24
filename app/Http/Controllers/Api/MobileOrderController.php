@@ -1453,6 +1453,9 @@ class MobileOrderController extends Controller
             ], 422);
         }
 
+        // Urutkan product_id ASC sebelum lockForUpdate() agar 100% bebas deadlock saat bentrok dengan Web/Mobile lain
+        ksort($requestedQtyByProduct);
+
         $allActivePrices = Schema::hasTable('product_prices')
             ? DB::table('product_prices')->where('status', 'ACTIVE')->get()
             : collect();
@@ -1652,7 +1655,10 @@ class MobileOrderController extends Controller
 
             // 9. Potong Saldo Stok Gudang Sales & Catat Kartu Stok (OUT)
             foreach ($preparedItems as &$item) {
-                $newStock = max(0, (int) $item['stock_before'] - (int) $item['quantity']);
+                $newStock = (int) $item['stock_before'] - (int) $item['quantity'];
+                if ($newStock < 0) {
+                    throw new \RuntimeException("Stok {$item['name']} di {$warehouse->name} tidak mencukupi.");
+                }
                 $item['stock_after'] = $newStock;
 
                 DB::table('stock_balances')

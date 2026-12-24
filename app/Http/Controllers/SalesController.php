@@ -307,6 +307,55 @@ class SalesController extends Controller
             $preparedItems = [];
             $allReservedIccids = [];
 
+            // Pra-agregasi total qty per product_id (urut ASC untuk lock anti-deadlock) + cek antrean SO Web yang masih PENDING/APPROVED
+            $requestedQtyByProduct = [];
+            foreach ($itemsData as $row) {
+                if (empty($row['product_id'])) continue;
+                $pid = (int) $row['product_id'];
+                $rowQty = max(1, (int) ($row['quantity'] ?? 1));
+                $requestedQtyByProduct[$pid] = ($requestedQtyByProduct[$pid] ?? 0) + $rowQty;
+            }
+            ksort($requestedQtyByProduct);
+
+            // Hitung stok yang sedang di-booking oleh SO Web lain yang masih PENDING_APPROVAL / APPROVED di gudang ini
+            $queuedByProduct = !empty($requestedQtyByProduct)
+                ? DB::table('sales_order_items')
+                    ->join('sales_orders', 'sales_order_items.sales_order_id', '=', 'sales_orders.id')
+                    ->where('sales_orders.warehouse_id', $warehouseId)
+                    ->whereIn('sales_orders.status', ['PENDING_APPROVAL', 'APPROVED'])
+                    ->whereIn('sales_order_items.product_id', array_keys($requestedQtyByProduct))
+                    ->select('sales_order_items.product_id', DB::raw('SUM(sales_order_items.quantity) as queued_qty'))
+                    ->groupBy('sales_order_items.product_id')
+                    ->pluck('queued_qty', 'product_id')
+                    ->toArray()
+                : [];
+
+            // Lock baris stock_balances urut product_id ASC agar bebas race-condition & deadlock
+            $lockedStockByProduct = [];
+            foreach ($requestedQtyByProduct as $pid => $totalReqQty) {
+                $balRow = DB::table('stock_balances')
+                    ->where('warehouse_id', $warehouseId)
+                    ->where('product_id', $pid)
+                    ->lockForUpdate()
+                    ->first();
+                $physicalStock = $balRow ? (int) $balRow->quantity : 0;
+                $queuedQty = (int) ($queuedByProduct[$pid] ?? 0);
+                $effectiveAvail = $physicalStock - $queuedQty;
+                $lockedStockByProduct[$pid] = [
+                    'physical' => $physicalStock,
+                    'queued' => $queuedQty,
+                    'available' => $effectiveAvail,
+                ];
+
+                if ($effectiveAvail < $totalReqQty) {
+                    $prodName = DB::table('products')->where('id', $pid)->value('name') ?: "Produk #{$pid}";
+                    $queueNote = $queuedQty > 0
+                        ? " (Stok fisik: {$physicalStock} pcs, Sedang antre di SO Web Pending/Approved: {$queuedQty} pcs, Tersedia: " . max(0, $effectiveAvail) . " pcs, Diminta: {$totalReqQty} pcs)"
+                        : " (Tersedia: {$physicalStock} pcs, Diminta: {$totalReqQty} pcs)";
+                    throw new \Exception("Stok {$prodName} di {$warehouse->name} tidak mencukupi{$queueNote}!");
+                }
+            }
+
             foreach ($itemsData as $idx => $row) {
                 if (empty($row['product_id'])) continue;
 
@@ -314,16 +363,12 @@ class SalesController extends Controller
                 $prod = DB::table('products')->where('id', $productId)->first();
                 if (!$prod) continue;
 
-                // Cek stok tersedia di gudang sumber
-                $currentStock = DB::table('stock_balances')
-                    ->where('warehouse_id', $warehouseId)
-                    ->where('product_id', $productId)
-                    ->value('quantity') ?? 0;
+                $currentStock = $lockedStockByProduct[$productId]['available'] ?? 0;
 
                 if (!$iccidEnabled || $prod->tracking_method === 'QUANTITY') {
                     $qty = max(1, (int)($row['quantity'] ?? 1));
                     if ($currentStock < $qty) {
-                        throw new \Exception("Stok {$prod->name} di {$warehouse->name} tidak mencukupi (Tersedia: {$currentStock} pcs, Diminta: {$qty} pcs)!");
+                        throw new \Exception("Stok {$prod->name} di {$warehouse->name} tidak mencukupi (Tersedia: " . max(0, $currentStock) . " pcs, Diminta: {$qty} pcs)!");
                     }
                 } else {
                     // Tracking: ICCID (hanya jika fitur ICCID aktif)
@@ -678,24 +723,70 @@ class SalesController extends Controller
 
     public function deliver(Request $request, $id)
     {
-        $so = DB::table('sales_orders')->where('id', $id)->first();
-        if (!$so) return redirect()->back()->with('error', 'SO tidak ditemukan!');
-
-        if (!TerritoryScope::canAccessWarehouse((int)$so->warehouse_id) && !TerritoryScope::canAccessTap((int)$so->tap_id)) {
-            return redirect()->back()->with('error', 'Akses ditolak: Dokumen SO berada di luar wilayah wewenang Anda!');
-        }
-
-        if ($so->status !== 'APPROVED') {
-            return redirect()->back()->with('error', 'Hanya SO yang sudah disetujui Finance (APPROVED) yang dapat dikirimkan!');
-        }
-
         $iccidEnabled = (bool) config('erp.enable_iccid', false);
-        $soItems = DB::table('sales_order_items')->where('sales_order_id', $so->id)->get();
-        $warehouse = DB::table('warehouses')->where('id', $so->warehouse_id)->first();
-        $customer = DB::table('customers')->where('id', $so->customer_id)->first();
 
         DB::beginTransaction();
         try {
+            // Lock header SO terlebih dahulu agar kebal double-click / concurrent Sending Good
+            $so = DB::table('sales_orders')->where('id', $id)->lockForUpdate()->first();
+            if (!$so) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'SO tidak ditemukan!');
+            }
+
+            if (!TerritoryScope::canAccessWarehouse((int)$so->warehouse_id) && !TerritoryScope::canAccessTap((int)$so->tap_id)) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Akses ditolak: Dokumen SO berada di luar wilayah wewenang Anda!');
+            }
+
+            if ($so->status !== 'APPROVED') {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Hanya SO yang sudah disetujui Finance (APPROVED) yang dapat dikirimkan! (Status saat ini: ' . $so->status . ')');
+            }
+
+            $soItems = DB::table('sales_order_items')
+                ->where('sales_order_id', $so->id)
+                ->orderBy('product_id', 'asc')
+                ->get();
+
+            if ($soItems->isEmpty()) {
+                throw new \Exception("Dokumen SO [{$so->doc_number}] tidak memiliki item produk.");
+            }
+
+            $warehouse = DB::table('warehouses')->where('id', $so->warehouse_id)->first();
+            $customer = DB::table('customers')->where('id', $so->customer_id)->first();
+            $whName = $warehouse ? $warehouse->name : "Gudang #{$so->warehouse_id}";
+
+            // 0. WAJIB: Lock baris stock_balances (urut product_id ASC) & validasi kecukupan stok SEBELUM menerbitkan GD/AR
+            $neededByProduct = [];
+            foreach ($soItems as $it) {
+                $pid = (int) $it->product_id;
+                $neededByProduct[$pid] = ($neededByProduct[$pid] ?? 0) + (int) $it->quantity;
+            }
+            ksort($neededByProduct);
+
+            $lockedBalances = [];
+            foreach ($neededByProduct as $pid => $totalNeeded) {
+                $balRow = DB::table('stock_balances')
+                    ->where('warehouse_id', $so->warehouse_id)
+                    ->where('product_id', $pid)
+                    ->lockForUpdate()
+                    ->first();
+
+                $currStock = $balRow ? (int) $balRow->quantity : 0;
+                if ($currStock < $totalNeeded) {
+                    $prodName = DB::table('products')->where('id', $pid)->value('name') ?: "Produk #{$pid}";
+                    throw new \Exception(
+                        "Gagal Sending Good: Stok {$prodName} di {$whName} tidak mencukupi (Tersedia: {$currStock} pcs, Dibutuhkan: {$totalNeeded} pcs). Kemungkinan stok sudah terjual lebih dulu lewat Mobile/SO lain."
+                    );
+                }
+
+                $lockedBalances[$pid] = [
+                    'row_id' => $balRow->id,
+                    'running_qty' => $currStock,
+                ];
+            }
+
             // 1. Terbitkan Dokumen Good Delivery (GD)
             $gdNum = \App\Services\DocumentNumberService::generate('GD', 'goods_deliveries', ['tap_id' => $so->tap_id, 'warehouse_id' => $so->warehouse_id], date('Y-m-d'));
 
@@ -740,17 +831,19 @@ class SalesController extends Controller
                 'updated_at' => now(),
             ]));
 
-            // 3. Potong Stok Gudang & Catat Kartu Stok (OUT)
+            // 3. Potong Stok Gudang (berdasarkan baris yang sudah di-lock) & Catat Kartu Stok (OUT)
             foreach ($soItems as $item) {
-                $currStock = DB::table('stock_balances')
-                    ->where('warehouse_id', $so->warehouse_id)
-                    ->where('product_id', $item->product_id)
-                    ->value('quantity') ?? 0;
+                $pid = (int) $item->product_id;
+                $qtyOut = (int) $item->quantity;
+                $currStock = $lockedBalances[$pid]['running_qty'];
+                $newStock = $currStock - $qtyOut;
+                if ($newStock < 0) {
+                    throw new \Exception("Stok tidak mencukupi untuk produk #{$pid}.");
+                }
+                $lockedBalances[$pid]['running_qty'] = $newStock;
 
-                $newStock = max(0, $currStock - $item->quantity);
                 DB::table('stock_balances')
-                    ->where('warehouse_id', $so->warehouse_id)
-                    ->where('product_id', $item->product_id)
+                    ->where('id', $lockedBalances[$pid]['row_id'])
                     ->update([
                         'quantity' => $newStock,
                         'updated_at' => now()
@@ -760,11 +853,11 @@ class SalesController extends Controller
                 DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => date('Y-m-d'),
                     'warehouse_id' => $so->warehouse_id,
-                    'product_id' => $item->product_id,
+                    'product_id' => $pid,
                     'doc_type' => 'GD',
                     'doc_number' => $gdNum,
                     'mutation_type' => 'OUT',
-                    'quantity' => $item->quantity,
+                    'quantity' => $qtyOut,
                     'balance_after' => $newStock,
                     'notes' => "Pengiriman Penjualan ({$so->doc_number}) ke {$customer->name}",
                     'created_at' => now(),
