@@ -557,6 +557,10 @@ class FinanceController extends Controller
                     throw new \Exception("Faktur [{$ar->doc_number}] sudah lunas sebelumnya.");
                 }
 
+                if (!empty($ar->invoice_date) && substr((string) $ar->invoice_date, 0, 10) > $paymentDate) {
+                    throw new \Exception("Faktur [{$ar->doc_number}] bertanggal " . substr((string) $ar->invoice_date, 0, 10) . " tidak dapat dibayar pada TTK tanggal {$paymentDate} (hanya faktur tanggal {$paymentDate} ke bawah yang diperbolehkan).");
+                }
+
                 if ($payAmt > (float)$ar->balance_amount) {
                     throw new \Exception("Nominal bayar untuk [{$ar->doc_number}] sebesar Rp " . number_format($payAmt, 0, ',', '.') . " melebihi sisa piutang (Sisa: Rp " . number_format($ar->balance_amount, 0, ',', '.') . ").");
                 }

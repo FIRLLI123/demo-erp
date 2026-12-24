@@ -457,12 +457,13 @@
                         <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Pembayaran</label>
                         <input type="date"
                                name="payment_date"
-                               value="{{ old('payment_date', date('Y-m-d')) }}"
+                               x-model="ttkPaymentDate"
+                               @change="onSalesChange()"
                                min="{{ now()->subDays(3)->toDateString() }}"
                                max="{{ now()->toDateString() }}"
                                required
                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
-                        <span class="text-[10px] text-slate-400 block mt-1">Maks. backdate 3 hari ({{ now()->subDays(3)->format('d M Y') }} – Hari Ini)</span>
+                        <span class="text-[10px] text-slate-400 block mt-1">Maks. backdate 3 hari ({{ now()->subDays(3)->format('d M Y') }} – Hari Ini). Hanya AR s/d tgl bayar yang tampil.</span>
                     </div>
 
                     <div>
@@ -521,7 +522,10 @@
                                                    @change="toggleArSelection(ar)"
                                                    class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer">
                                         </td>
-                                        <td class="py-2.5 px-3 font-mono font-bold text-amber-900" x-text="ar.doc_number"></td>
+                                        <td class="py-2.5 px-3 font-mono font-bold text-amber-900">
+                                            <span class="block" x-text="ar.doc_number"></span>
+                                            <span class="text-[10px] font-normal text-slate-400" x-text="ar.invoice_date ? 'Tgl: ' + String(ar.invoice_date).slice(0, 10) : ''"></span>
+                                        </td>
                                         <td class="py-2.5 px-3">
                                             <span class="font-bold text-slate-900 block" x-text="ar.customer_name"></span>
                                             <span class="text-[10px] font-mono text-slate-400" x-text="ar.customer_code + (ar.customer_nomor_rs ? ' • RS: ' + ar.customer_nomor_rs : '') + (ar.customer_digipos_id ? ' • Digi: ' + ar.customer_digipos_id : '')"></span>
@@ -1492,6 +1496,7 @@
                 },
 
                 // TTK Multi-AR Form State (Berdasarkan TAP & Sales)
+                ttkPaymentDate: '{{ old('payment_date', date('Y-m-d')) }}',
                 selectedTapId: '',
                 selectedSalesId: '',
                 tapSearchText: '',
@@ -1720,13 +1725,26 @@
                     this.onSalesChange();
                 },
 
+                isArEligibleByDate(ar) {
+                    const payDate = String(this.ttkPaymentDate || '').slice(0, 10);
+                    if (!payDate) return true;
+                    const invDate = String(ar.invoice_date || '').slice(0, 10);
+                    if (!invDate) return true;
+                    return invDate <= payDate;
+                },
+
                 getDepositTypeUnpaidCount(depType) {
                     return this.unpaidReceivables.filter(
-                        ar => (ar.ar_category || 'FISIK') === 'DEPOSIT' && ar.deposit_type === depType
+                        ar => (ar.ar_category || 'FISIK') === 'DEPOSIT'
+                            && ar.deposit_type === depType
+                            && this.isArEligibleByDate(ar)
                     ).length;
                 },
 
                 isArMatchingTtkMode(ar) {
+                    if (!this.isArEligibleByDate(ar)) {
+                        return false;
+                    }
                     const cat = (ar.ar_category || 'FISIK').toUpperCase();
                     if (this.ttkCategory === 'FISIK') {
                         return cat === 'FISIK';
