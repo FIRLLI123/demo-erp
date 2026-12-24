@@ -389,12 +389,6 @@
                                 <span x-text="mutationSortOrder === 'ASC' ? 'Urutan: Awal → Akhir' : 'Urutan: Terbaru → Lama'"></span>
                             </button>
 
-                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-slate-400 text-slate-700 font-bold cursor-pointer select-none"
-                                   title="Sembunyikan pasangan transaksi yang di-VOID (GD + VOID_SO, RO/RI VOID, SM Reject/Batal) dan hitung ulang saldo berjalan">
-                                <input type="checkbox" x-model="hideVoidMutations" @change="fetchMutations(1)" class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
-                                <span>Sembunyikan VOID</span>
-                            </label>
-
                             <a :href="exportMutationsUrl"
                                class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
                                 <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
