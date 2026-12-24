@@ -108,10 +108,19 @@ class InventoryController extends Controller
         $docType = strtoupper(trim((string) $request->input('doc_type', 'ALL')));
         $warehouseId = trim((string) $request->input('warehouse_id', 'ALL'));
         $productId = trim((string) $request->input('product_id', 'ALL'));
+        $startDate = trim((string) $request->input('start_date', ''));
+        $endDate = trim((string) $request->input('end_date', ''));
         $hideVoid = (string) $request->input('hide_void', '1') === '1';
         $sort = strtoupper(trim((string) $request->input('sort', 'ASC')));
         if (!in_array($sort, ['ASC', 'DESC'], true)) {
             $sort = 'ASC';
+        }
+
+        if ($startDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) {
+            $startDate = '';
+        }
+        if ($endDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+            $endDate = '';
         }
 
         $baseQuery = TerritoryScope::applyWarehouseScope(DB::table('stock_mutations'), 'stock_mutations.warehouse_id')
@@ -124,6 +133,11 @@ class InventoryController extends Controller
 
         if ($productId !== '' && $productId !== 'ALL' && is_numeric($productId)) {
             $baseQuery->where('stock_mutations.product_id', (int) $productId);
+        }
+
+        // Batasi upper bound tanggal di baseQuery agar ringan tapi saldo awal sebelum start_date tetap terhitung akurat
+        if ($endDate !== '') {
+            $baseQuery->where('stock_mutations.date', '<=', $endDate);
         }
 
         if ($hideVoid) {
@@ -193,8 +207,15 @@ class InventoryController extends Controller
             );
         }
 
-        // Bungkus dengan subquery agar filter mutation_type / doc_type TIDAK merusak perhitungan running balance_after
+        // Bungkus dengan subquery agar filter tanggal / mutation_type / doc_type TIDAK merusak perhitungan running balance_after
         $query = DB::query()->fromSub($baseQuery, 'mut');
+
+        if ($startDate !== '') {
+            $query->where('mut.date', '>=', $startDate);
+        }
+        if ($endDate !== '') {
+            $query->where('mut.date', '<=', $endDate);
+        }
 
         if (in_array($mutationType, ['IN', 'OUT'], true)) {
             $query->where('mut.mutation_type', $mutationType);
@@ -229,7 +250,17 @@ class InventoryController extends Controller
             $perPage = 50;
         }
 
-        $paginator = $this->buildMutationsQuery($request)->paginate($perPage);
+        $query = $this->buildMutationsQuery($request);
+
+        $agg = (clone $query)->reorder()->select([])->selectRaw("
+            COALESCE(SUM(CASE WHEN mut.mutation_type = 'IN' THEN mut.quantity ELSE 0 END), 0) as total_in,
+            COALESCE(SUM(CASE WHEN mut.mutation_type = 'OUT' THEN mut.quantity ELSE 0 END), 0) as total_out
+        ")->first();
+
+        $totalIn = (int) ($agg->total_in ?? 0);
+        $totalOut = (int) ($agg->total_out ?? 0);
+
+        $paginator = $query->paginate($perPage);
 
         return response()->json([
             'data' => $paginator->items(),
@@ -239,6 +270,11 @@ class InventoryController extends Controller
             'total' => $paginator->total(),
             'from' => $paginator->firstItem() ?? 0,
             'to' => $paginator->lastItem() ?? 0,
+            'summary' => [
+                'total_in' => $totalIn,
+                'total_out' => $totalOut,
+                'net_qty' => $totalIn - $totalOut,
+            ],
         ]);
     }
 
@@ -269,11 +305,18 @@ class InventoryController extends Controller
         ];
 
         $hideVoid = (string) $request->input('hide_void', '1') === '1';
+        $startDate = trim((string) $request->input('start_date', ''));
+        $endDate = trim((string) $request->input('end_date', ''));
+        $periodLabel = ($startDate !== '' || $endDate !== '')
+            ? (($startDate ?: 'Awal') . ' s/d ' . ($endDate ?: 'Sekarang'))
+            : 'Semua Tanggal';
+
         $sheet->setCellValue('A1', 'BUKU KARTU STOK (MUTASI IN - OUT) — PT WAHANA PUTRA YUDHA');
         $sheet->mergeCells('A1:L1');
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setRGB('0F172A');
 
-        $filterInfo = 'Dicetak: ' . now()->format('d/m/Y H:i') . ' WIB'
+        $filterInfo = 'Periode: ' . $periodLabel
+            . ' | Dicetak: ' . now()->format('d/m/Y H:i') . ' WIB'
             . ' | Mode VOID: ' . ($hideVoid ? 'Disembunyikan (Bersih)' : 'Ditampilkan')
             . ' | Total Baris: ' . number_format($rows->count(), 0, ',', '.');
         $sheet->setCellValue('A2', $filterInfo);

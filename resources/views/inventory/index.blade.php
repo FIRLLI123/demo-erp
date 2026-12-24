@@ -403,7 +403,39 @@
                         </div>
                     </div>
 
-                    <!-- Baris 2: Filter Gudang (Searchable) & Nama Item (Searchable) -->
+                    <!-- Baris 2: Filter Periode Tanggal -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-300/80">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="font-bold text-slate-600 mr-1">Periode Tanggal:</span>
+                            <button type="button" @click="setMutationDatePreset('TODAY')"
+                                    class="px-2.5 py-1 rounded-lg font-bold cursor-pointer"
+                                    :class="mutationDatePreset === 'TODAY' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300 hover:bg-slate-50'">Hari Ini</button>
+                            <button type="button" @click="setMutationDatePreset('7DAYS')"
+                                    class="px-2.5 py-1 rounded-lg font-bold cursor-pointer"
+                                    :class="mutationDatePreset === '7DAYS' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300 hover:bg-slate-50'">7 Hari</button>
+                            <button type="button" @click="setMutationDatePreset('MONTH')"
+                                    class="px-2.5 py-1 rounded-lg font-bold cursor-pointer"
+                                    :class="mutationDatePreset === 'MONTH' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300 hover:bg-slate-50'">Bulan Ini</button>
+                            <button type="button" @click="setMutationDatePreset('ALL')"
+                                    class="px-2.5 py-1 rounded-lg font-bold cursor-pointer"
+                                    :class="mutationDatePreset === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300 hover:bg-slate-50'">Semua</button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-slate-600">Dari:</span>
+                                <input type="date" x-model="mutationStartDate" @change="mutationDatePreset = 'CUSTOM'; fetchMutations(1)"
+                                       class="bg-white border border-slate-400 rounded-xl px-2.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none">
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-slate-600">s/d:</span>
+                                <input type="date" x-model="mutationEndDate" @change="mutationDatePreset = 'CUSTOM'; fetchMutations(1)"
+                                       class="bg-white border border-slate-400 rounded-xl px-2.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Baris 3: Filter Gudang (Searchable) & Nama Item (Searchable) -->
                     <div class="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-300/80">
                         <!-- Searchable Dropdown Gudang -->
                         <div class="flex items-center gap-2">
@@ -517,6 +549,35 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- RINGKASAN TOTAL MASUK / KELUAR / NET (SEMUA HALAMAN SESUAI FILTER) -->
+                <div class="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center justify-between">
+                        <div>
+                            <div class="text-[11px] font-bold text-emerald-700 uppercase tracking-wide">Total Masuk (IN)</div>
+                            <div class="text-[10px] text-emerald-600 mt-0.5">Akumulasi sesuai filter aktif</div>
+                        </div>
+                        <div class="font-mono text-lg font-extrabold text-emerald-700"
+                             x-text="'+' + Number(mutationsSummaryIn).toLocaleString('id-ID') + ' pcs'"></div>
+                    </div>
+                    <div class="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between">
+                        <div>
+                            <div class="text-[11px] font-bold text-rose-700 uppercase tracking-wide">Total Keluar (OUT)</div>
+                            <div class="text-[10px] text-rose-600 mt-0.5">Akumulasi sesuai filter aktif</div>
+                        </div>
+                        <div class="font-mono text-lg font-extrabold text-rose-600"
+                             x-text="'-' + Number(mutationsSummaryOut).toLocaleString('id-ID') + ' pcs'"></div>
+                    </div>
+                    <div class="rounded-xl bg-slate-100 border border-slate-300 px-4 py-3 flex items-center justify-between">
+                        <div>
+                            <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Selisih Mutasi (Net)</div>
+                            <div class="text-[10px] text-slate-500 mt-0.5">Total Masuk − Total Keluar</div>
+                        </div>
+                        <div class="font-mono text-lg font-extrabold"
+                             :class="mutationsSummaryNet >= 0 ? 'text-slate-900' : 'text-rose-700'"
+                             x-text="(mutationsSummaryNet > 0 ? '+' : '') + Number(mutationsSummaryNet).toLocaleString('id-ID') + ' pcs'"></div>
                     </div>
                 </div>
 
@@ -758,7 +819,13 @@
                 mutationsTotal: {{ (int) ($totalMutationsCount ?? 0) }},
                 mutationsFrom: 0,
                 mutationsTo: 0,
+                mutationsSummaryIn: 0,
+                mutationsSummaryOut: 0,
+                mutationsSummaryNet: 0,
                 hideVoidMutations: true,
+                mutationDatePreset: 'MONTH',
+                mutationStartDate: '{{ now()->startOfMonth()->toDateString() }}',
+                mutationEndDate: '{{ now()->toDateString() }}',
                 mutationsEndpoint: @json(route('inventory.mutations-data')),
                 exportMutationsBaseUrl: @json(route('inventory.export-mutations')),
 
@@ -1020,12 +1087,43 @@
                     this.fetchMutations(1);
                 },
 
+                setMutationDatePreset(preset) {
+                    this.mutationDatePreset = preset;
+                    const today = new Date();
+                    const fmt = (d) => {
+                        const y = d.getFullYear();
+                        const m = String(d.getMonth() + 1).padStart(2, '0');
+                        const day = String(d.getDate()).padStart(2, '0');
+                        return `${y}-${m}-${day}`;
+                    };
+                    if (preset === 'TODAY') {
+                        const t = fmt(today);
+                        this.mutationStartDate = t;
+                        this.mutationEndDate = t;
+                    } else if (preset === '7DAYS') {
+                        const start = new Date(today);
+                        start.setDate(today.getDate() - 6);
+                        this.mutationStartDate = fmt(start);
+                        this.mutationEndDate = fmt(today);
+                    } else if (preset === 'MONTH') {
+                        const start = new Date(today.getFullYear(), today.getMonth(), 1);
+                        this.mutationStartDate = fmt(start);
+                        this.mutationEndDate = fmt(today);
+                    } else {
+                        this.mutationStartDate = '';
+                        this.mutationEndDate = '';
+                    }
+                    this.fetchMutations(1);
+                },
+
                 get exportMutationsUrl() {
                     const params = new URLSearchParams({
                         mutation_type: this.mutationTypeFilter || 'ALL',
                         doc_type: this.mutationDocFilter || 'ALL',
                         warehouse_id: this.mutationWhFilter || 'ALL',
                         product_id: this.mutationProductFilter || 'ALL',
+                        start_date: this.mutationStartDate || '',
+                        end_date: this.mutationEndDate || '',
                         sort: this.mutationSortOrder || 'ASC',
                         hide_void: this.hideVoidMutations ? '1' : '0',
                     });
@@ -1050,6 +1148,8 @@
                             doc_type: this.mutationDocFilter || 'ALL',
                             warehouse_id: this.mutationWhFilter || 'ALL',
                             product_id: this.mutationProductFilter || 'ALL',
+                            start_date: this.mutationStartDate || '',
+                            end_date: this.mutationEndDate || '',
                             sort: this.mutationSortOrder || 'ASC',
                             hide_void: this.hideVoidMutations ? '1' : '0',
                         });
@@ -1065,6 +1165,9 @@
                         this.mutationsTotal = Number(json.total || 0);
                         this.mutationsFrom = Number(json.from || 0);
                         this.mutationsTo = Number(json.to || 0);
+                        this.mutationsSummaryIn = Number(json.summary?.total_in || 0);
+                        this.mutationsSummaryOut = Number(json.summary?.total_out || 0);
+                        this.mutationsSummaryNet = Number(json.summary?.net_qty || 0);
                         this.mutationsLoaded = true;
                     } catch (err) {
                         console.error('Gagal memuat buku kartu stok:', err);
