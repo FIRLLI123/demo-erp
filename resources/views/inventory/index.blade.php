@@ -55,12 +55,12 @@
                     </button>
 
                     <button type="button" 
-                            @click="activeTab = 'mutations'" 
-                            class="pb-3 border-b-2 flex items-center gap-1.5 transition-all"
+                            @click="openMutationsTab()" 
+                            class="pb-3 border-b-2 flex items-center gap-1.5 transition-all cursor-pointer"
                             :class="activeTab === 'mutations' ? 'text-rose-600 border-rose-600 font-extrabold' : 'text-slate-500 border-transparent hover:text-slate-800'">
                         <i data-lucide="file-text" class="w-4 h-4"></i>
                         <span>2. Buku Kartu Stok (In - Out)</span>
-                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200" x-text="filteredMutations.length"></span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200" x-text="Number(mutationsTotal).toLocaleString('id-ID')"></span>
                     </button>
 
                     @if($iccidEnabled ?? config('erp.enable_iccid', false))
@@ -363,14 +363,14 @@
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-bold text-slate-600">Filter Tipe Mutasi:</span>
-                            <button type="button" @click="mutationTypeFilter = 'ALL'" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300'">Semua</button>
-                            <button type="button" @click="mutationTypeFilter = 'IN'" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'IN' ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-700 border border-emerald-300'">+ Masuk (IN)</button>
-                            <button type="button" @click="mutationTypeFilter = 'OUT'" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'OUT' ? 'bg-rose-600 text-white' : 'bg-white text-rose-700 border border-rose-300'">- Keluar (OUT)</button>
+                            <button type="button" @click="mutationTypeFilter = 'ALL'; fetchMutations(1)" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300'">Semua</button>
+                            <button type="button" @click="mutationTypeFilter = 'IN'; fetchMutations(1)" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'IN' ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-700 border border-emerald-300'">+ Masuk (IN)</button>
+                            <button type="button" @click="mutationTypeFilter = 'OUT'; fetchMutations(1)" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer" :class="mutationTypeFilter === 'OUT' ? 'bg-rose-600 text-white' : 'bg-white text-rose-700 border border-rose-300'">- Keluar (OUT)</button>
                         </div>
 
                         <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-bold text-slate-600">Dokumen:</span>
-                            <select x-model="mutationDocFilter" class="bg-white border border-slate-400 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none">
+                            <select x-model="mutationDocFilter" @change="fetchMutations(1)" class="bg-white border border-slate-400 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none">
                                 <option value="ALL">Semua Dokumen</option>
                                 <option value="GR">GR (Penerimaan PO)</option>
                                 <option value="GD">GD (Pengiriman Sales)</option>
@@ -382,7 +382,7 @@
                             </select>
 
                             <button type="button"
-                                    @click="mutationSortOrder = (mutationSortOrder === 'ASC' ? 'DESC' : 'ASC')"
+                                    @click="mutationSortOrder = (mutationSortOrder === 'ASC' ? 'DESC' : 'ASC'); fetchMutations(1)"
                                     class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-400 text-slate-700 hover:bg-slate-50 font-bold flex items-center gap-1 cursor-pointer"
                                     title="Ubah urutan kartu stok">
                                 <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500"></i>
@@ -403,7 +403,7 @@
                                            x-model="mutWhSearchText"
                                            @focus="mutWhDropdownOpen = true"
                                            @click="mutWhDropdownOpen = true"
-                                           @input="mutWhDropdownOpen = true; if (!mutWhSearchText.trim()) { mutationWhFilter = 'ALL'; }"
+                                           @input="mutWhDropdownOpen = true; if (!mutWhSearchText.trim() && mutationWhFilter !== 'ALL') { mutationWhFilter = 'ALL'; fetchMutations(1); }"
                                            placeholder="-- Semua Gudang --"
                                            autocomplete="off"
                                            class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-400 rounded-xl pl-8 pr-8 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-slate-900">
@@ -460,7 +460,7 @@
                                            x-model="mutProdSearchText"
                                            @focus="mutProdDropdownOpen = true"
                                            @click="mutProdDropdownOpen = true"
-                                           @input="mutProdDropdownOpen = true; if (!mutProdSearchText.trim()) { mutationProductFilter = 'ALL'; }"
+                                           @input="mutProdDropdownOpen = true; if (!mutProdSearchText.trim() && mutationProductFilter !== 'ALL') { mutationProductFilter = 'ALL'; fetchMutations(1); }"
                                            placeholder="-- Semua Item / Produk --"
                                            autocomplete="off"
                                            class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-400 rounded-xl pl-8 pr-8 py-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-slate-900">
@@ -523,42 +523,57 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
-                            <template x-for="m in filteredMutations" :key="m.id">
-                                <tr class="hover:bg-slate-50/60 transition-colors">
-                                    <td class="py-3 px-4 text-slate-500" x-text="m.date"></td>
-                                    <td class="py-3 px-4 font-bold text-slate-800" x-text="m.warehouse_name"></td>
-                                    <td class="py-3 px-4">
-                                        <span class="font-bold text-slate-900 block" x-text="m.product_name"></span>
-                                        <span class="font-mono text-[10px] text-slate-400" x-text="m.sku"></span>
-                                    </td>
-                                    <td class="py-3 px-4 font-mono font-bold text-slate-900">
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] text-white mr-1"
-                                              :class="m.doc_type === 'GR' ? 'bg-emerald-600' : (m.doc_type === 'GD' ? 'bg-amber-600' : (m.doc_type === 'SM' ? 'bg-cyan-700' : 'bg-purple-600'))"
-                                              x-text="m.doc_type">
+                            <template x-if="mutationsLoading">
+                                <tr>
+                                    <td colspan="8" class="py-10 text-center text-slate-500">
+                                        <span class="inline-flex items-center gap-2 font-bold">
+                                            <svg class="animate-spin h-4 w-4 text-rose-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
+                                            </svg>
+                                            Memuat data buku kartu stok...
                                         </span>
-                                        <span x-text="m.doc_number"></span>
                                     </td>
-                                    <td class="py-3 px-4 text-center">
-                                        <template x-if="m.mutation_type === 'IN'">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                                MASUK
-                                            </span>
-                                        </template>
-                                        <template x-if="m.mutation_type === 'OUT'">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
-                                                KELUAR
-                                            </span>
-                                        </template>
-                                    </td>
-                                    <td class="py-3 px-4 text-right font-mono font-extrabold text-sm"
-                                        :class="m.mutation_type === 'IN' ? 'text-emerald-700' : 'text-rose-600'"
-                                        x-text="(m.mutation_type === 'IN' ? '+' : '-') + Number(m.quantity).toLocaleString('id-ID')">
-                                    </td>
-                                    <td class="py-3 px-4 text-right font-mono font-extrabold text-slate-900" x-text="Number(m.balance_after).toLocaleString('id-ID')"></td>
-                                    <td class="py-3 px-4 text-slate-500" x-text="m.notes || '-'"></td>
                                 </tr>
                             </template>
-                            <template x-if="filteredMutations.length === 0">
+                            <template x-if="!mutationsLoading">
+                                <template x-for="m in mutationRows" :key="m.id">
+                                    <tr class="hover:bg-slate-50/60 transition-colors">
+                                        <td class="py-3 px-4 text-slate-500 whitespace-nowrap" x-text="m.date"></td>
+                                        <td class="py-3 px-4 font-bold text-slate-800" x-text="m.warehouse_name"></td>
+                                        <td class="py-3 px-4">
+                                            <span class="font-bold text-slate-900 block" x-text="m.product_name"></span>
+                                            <span class="font-mono text-[10px] text-slate-400" x-text="m.sku"></span>
+                                        </td>
+                                        <td class="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
+                                            <span class="px-1.5 py-0.5 rounded text-[10px] text-white mr-1"
+                                                  :class="m.doc_type === 'GR' ? 'bg-emerald-600' : (m.doc_type === 'GD' ? 'bg-amber-600' : (m.doc_type === 'SM' ? 'bg-cyan-700' : 'bg-purple-600'))"
+                                                  x-text="m.doc_type">
+                                            </span>
+                                            <span x-text="m.doc_number"></span>
+                                        </td>
+                                        <td class="py-3 px-4 text-center">
+                                            <template x-if="m.mutation_type === 'IN'">
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                                    MASUK
+                                                </span>
+                                            </template>
+                                            <template x-if="m.mutation_type === 'OUT'">
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                                                    KELUAR
+                                                </span>
+                                            </template>
+                                        </td>
+                                        <td class="py-3 px-4 text-right font-mono font-extrabold text-sm whitespace-nowrap"
+                                            :class="m.mutation_type === 'IN' ? 'text-emerald-700' : 'text-rose-600'"
+                                            x-text="(m.mutation_type === 'IN' ? '+' : '-') + Number(m.quantity).toLocaleString('id-ID')">
+                                        </td>
+                                        <td class="py-3 px-4 text-right font-mono font-extrabold text-slate-900 whitespace-nowrap" x-text="Number(m.balance_after).toLocaleString('id-ID')"></td>
+                                        <td class="py-3 px-4 text-slate-500" x-text="m.notes || '-'"></td>
+                                    </tr>
+                                </template>
+                            </template>
+                            <template x-if="!mutationsLoading && mutationRows.length === 0">
                                 <tr>
                                     <td colspan="8" class="py-10 text-center text-slate-400">
                                         <p class="font-bold">Tidak ada data mutasi kartu stok yang sesuai filter.</p>
@@ -567,6 +582,45 @@
                             </template>
                         </tbody>
                     </table>
+
+                    <!-- SERVER-SIDE PAGINATION BAR TAB 2 -->
+                    <div x-show="mutationsTotal > 0" x-cloak
+                         class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div class="flex flex-wrap items-center gap-3 text-slate-600">
+                            <span>
+                                Menampilkan <strong class="text-slate-900" x-text="Number(mutationsFrom).toLocaleString('id-ID')"></strong>
+                                – <strong class="text-slate-900" x-text="Number(mutationsTo).toLocaleString('id-ID')"></strong>
+                                dari <strong class="text-slate-900" x-text="Number(mutationsTotal).toLocaleString('id-ID')"></strong> mutasi
+                            </span>
+                            <div class="inline-flex items-center gap-1.5">
+                                <span class="text-[11px] font-semibold text-slate-500">Baris:</span>
+                                <select x-model.number="mutationsPerPage" @change="fetchMutations(1)"
+                                        class="text-xs font-bold bg-white border border-slate-300 rounded-lg px-2 py-1 text-slate-800 focus:outline-none cursor-pointer">
+                                    <option value="25">25 / hal</option>
+                                    <option value="50">50 / hal</option>
+                                    <option value="100">100 / hal</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            <button type="button"
+                                    @click="fetchMutations(mutationsPage - 1)"
+                                    :disabled="mutationsPage <= 1 || mutationsLoading"
+                                    class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+                                &laquo; Prev
+                            </button>
+                            <span class="px-2.5 py-1.5 font-bold text-slate-700">
+                                Hal <span x-text="mutationsPage"></span> / <span x-text="mutationsLastPage"></span>
+                            </span>
+                            <button type="button"
+                                    @click="fetchMutations(mutationsPage + 1)"
+                                    :disabled="mutationsPage >= mutationsLastPage || mutationsLoading"
+                                    class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+                                Next &raquo;
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -677,11 +731,22 @@
 
                 // Master Raw Data from Controller
                 allBalances: @json($stockBalances),
-                allMutations: @json($mutations),
                 allIccids: @json($iccids),
                 allWarehouses: @json($warehouses),
                 allProducts: @json($products),
                 categoryMap: @json($productCategories->keyBy('id')),
+
+                // Server-side state for Tab 2 (Mutations)
+                mutationRows: [],
+                mutationsLoaded: false,
+                mutationsLoading: false,
+                mutationsPage: 1,
+                mutationsLastPage: 1,
+                mutationsPerPage: 50,
+                mutationsTotal: {{ (int) ($totalMutationsCount ?? 0) }},
+                mutationsFrom: 0,
+                mutationsTo: 0,
+                mutationsEndpoint: @json(route('inventory.mutations-data')),
 
                 // Filters for Tab 1 (Balances)
                 selectedWhType: 'ALL',       // 'ALL', 'MAIN', 'INVENTORY', 'SALES'
@@ -902,12 +967,14 @@
                         this.mutWhSearchText = '[' + wh.type + '] ' + wh.name;
                     }
                     this.mutWhDropdownOpen = false;
+                    this.fetchMutations(1);
                 },
 
                 clearMutationWarehouse() {
                     this.mutationWhFilter = 'ALL';
                     this.mutWhSearchText = '';
                     this.mutWhDropdownOpen = true;
+                    this.fetchMutations(1);
                 },
 
                 get filteredMutProductOptions() {
@@ -929,27 +996,57 @@
                         this.mutProdSearchText = prod.name + (prod.sku ? ' [' + prod.sku + ']' : '');
                     }
                     this.mutProdDropdownOpen = false;
+                    this.fetchMutations(1);
                 },
 
                 clearMutationProduct() {
                     this.mutationProductFilter = 'ALL';
                     this.mutProdSearchText = '';
                     this.mutProdDropdownOpen = true;
+                    this.fetchMutations(1);
                 },
 
-                // Tab 2 Filter Logic
-                get filteredMutations() {
-                    const list = this.allMutations.filter(m => {
-                        if (this.mutationTypeFilter !== 'ALL' && m.mutation_type !== this.mutationTypeFilter) return false;
-                        if (this.mutationDocFilter !== 'ALL' && m.doc_type !== this.mutationDocFilter) return false;
-                        if (this.mutationWhFilter !== 'ALL' && String(m.warehouse_id) !== String(this.mutationWhFilter)) return false;
-                        if (this.mutationProductFilter !== 'ALL' && String(m.product_id) !== String(this.mutationProductFilter)) return false;
-                        return true;
-                    });
-                    return list.sort((a, b) => {
-                        const diff = (Number(a.id) || 0) - (Number(b.id) || 0);
-                        return this.mutationSortOrder === 'ASC' ? diff : -diff;
-                    });
+                openMutationsTab() {
+                    this.activeTab = 'mutations';
+                    if (!this.mutationsLoaded) {
+                        this.fetchMutations(1);
+                    }
+                },
+
+                async fetchMutations(page = 1) {
+                    if (page < 1) page = 1;
+                    this.mutationsLoading = true;
+                    try {
+                        const params = new URLSearchParams({
+                            page: String(page),
+                            per_page: String(this.mutationsPerPage || 50),
+                            mutation_type: this.mutationTypeFilter || 'ALL',
+                            doc_type: this.mutationDocFilter || 'ALL',
+                            warehouse_id: this.mutationWhFilter || 'ALL',
+                            product_id: this.mutationProductFilter || 'ALL',
+                            sort: this.mutationSortOrder || 'ASC',
+                        });
+                        const res = await fetch(this.mutationsEndpoint + '?' + params.toString(), {
+                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            credentials: 'same-origin',
+                        });
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        const json = await res.json();
+                        this.mutationRows = Array.isArray(json.data) ? json.data : [];
+                        this.mutationsPage = Number(json.current_page || 1);
+                        this.mutationsLastPage = Number(json.last_page || 1);
+                        this.mutationsTotal = Number(json.total || 0);
+                        this.mutationsFrom = Number(json.from || 0);
+                        this.mutationsTo = Number(json.to || 0);
+                        this.mutationsLoaded = true;
+                    } catch (err) {
+                        console.error('Gagal memuat buku kartu stok:', err);
+                    } finally {
+                        this.mutationsLoading = false;
+                        this.$nextTick(() => {
+                            if (typeof lucide !== 'undefined') lucide.createIcons();
+                        });
+                    }
                 },
 
                 // Tab 3 Filter Logic

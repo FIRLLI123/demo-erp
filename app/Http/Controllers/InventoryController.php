@@ -56,24 +56,8 @@ class InventoryController extends Controller
             ->orderBy('stock_movements.created_at', 'desc')
             ->get();
 
-        // 4. Stock Mutations Ledger (Buku Kartu Stok In - Out)
-        $mutations = TerritoryScope::applyWarehouseScope(DB::table('stock_mutations'), 'stock_mutations.warehouse_id')
-            ->join('warehouses', 'stock_mutations.warehouse_id', '=', 'warehouses.id')
-            ->join('products', 'stock_mutations.product_id', '=', 'products.id')
-            ->select(
-                'stock_mutations.*',
-                'warehouses.name as warehouse_name',
-                'warehouses.type as warehouse_type',
-                'products.name as product_name',
-                'products.sku',
-                'products.type as product_type',
-                'products.tracking_method'
-            )
-            ->orderBy('stock_mutations.id', 'desc')
-            ->take(500)
-            ->get()
-            ->reverse()
-            ->values();
+        // 4. Total Stock Mutations Ledger (data detail dimuat server-side via AJAX /inventory/mutations-data agar tidak terpotong limit 500)
+        $totalMutationsCount = TerritoryScope::applyWarehouseScope(DB::table('stock_mutations'), 'stock_mutations.warehouse_id')->count();
 
         // 5. Master data untuk filter
         $warehouses = TerritoryScope::applyWarehouseScope(
@@ -104,13 +88,94 @@ class InventoryController extends Controller
             'stockBalances', 
             'iccids', 
             'movements', 
-            'mutations',
+            'totalMutationsCount',
             'warehouses',
             'taps',
             'productCategories',
             'products',
             'iccidEnabled'
         ));
+    }
+
+    /**
+     * Endpoint JSON Server-Side Filter & Pagination untuk Tab 2: Buku Kartu Stok (In - Out).
+     * Mengambil seluruh riwayat mutasi dari database sesuai filter (tidak lagi terpotong limit 500).
+     */
+    public function mutationsData(Request $request)
+    {
+        $mutationType = strtoupper(trim((string) $request->input('mutation_type', 'ALL')));
+        $docType = strtoupper(trim((string) $request->input('doc_type', 'ALL')));
+        $warehouseId = trim((string) $request->input('warehouse_id', 'ALL'));
+        $productId = trim((string) $request->input('product_id', 'ALL'));
+        $sort = strtoupper(trim((string) $request->input('sort', 'ASC')));
+        if (!in_array($sort, ['ASC', 'DESC'], true)) {
+            $sort = 'ASC';
+        }
+
+        $perPage = (int) $request->input('per_page', 50);
+        if (!in_array($perPage, [25, 50, 100], true)) {
+            $perPage = 50;
+        }
+
+        $query = TerritoryScope::applyWarehouseScope(DB::table('stock_mutations'), 'stock_mutations.warehouse_id')
+            ->join('warehouses', 'stock_mutations.warehouse_id', '=', 'warehouses.id')
+            ->join('products', 'stock_mutations.product_id', '=', 'products.id')
+            ->select(
+                'stock_mutations.id',
+                'stock_mutations.date',
+                'stock_mutations.warehouse_id',
+                'stock_mutations.product_id',
+                'stock_mutations.doc_type',
+                'stock_mutations.doc_number',
+                'stock_mutations.mutation_type',
+                'stock_mutations.quantity',
+                'stock_mutations.balance_after',
+                'stock_mutations.notes',
+                'warehouses.name as warehouse_name',
+                'warehouses.type as warehouse_type',
+                'products.name as product_name',
+                'products.sku'
+            );
+
+        if (in_array($mutationType, ['IN', 'OUT'], true)) {
+            $query->where('stock_mutations.mutation_type', $mutationType);
+        }
+
+        if ($docType !== '' && $docType !== 'ALL') {
+            if ($docType === 'RPKOUT') {
+                $query->whereIn('stock_mutations.doc_type', ['RPKOUT', 'RO']);
+            } elseif ($docType === 'RPKIN') {
+                $query->whereIn('stock_mutations.doc_type', ['RPKIN', 'RI']);
+            } else {
+                $query->where('stock_mutations.doc_type', $docType);
+            }
+        }
+
+        if ($warehouseId !== '' && $warehouseId !== 'ALL' && is_numeric($warehouseId)) {
+            $query->where('stock_mutations.warehouse_id', (int) $warehouseId);
+        }
+
+        if ($productId !== '' && $productId !== 'ALL' && is_numeric($productId)) {
+            $query->where('stock_mutations.product_id', (int) $productId);
+        }
+
+        if ($sort === 'ASC') {
+            $query->orderBy('stock_mutations.date', 'asc')->orderBy('stock_mutations.id', 'asc');
+        } else {
+            $query->orderBy('stock_mutations.date', 'desc')->orderBy('stock_mutations.id', 'desc');
+        }
+
+        $paginator = $query->paginate($perPage);
+
+        return response()->json([
+            'data' => $paginator->items(),
+            'current_page' => $paginator->currentPage(),
+            'last_page' => $paginator->lastPage(),
+            'per_page' => $paginator->perPage(),
+            'total' => $paginator->total(),
+            'from' => $paginator->firstItem() ?? 0,
+            'to' => $paginator->lastItem() ?? 0,
+        ]);
     }
 
     /**

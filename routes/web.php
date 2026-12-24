@@ -217,6 +217,7 @@ Route::middleware(['auth', 'single.session'])->group(function () {
     // Inventory (Stock, ICCID, SM, Repack)
     Route::prefix('inventory')->name('inventory.')->group(function () {
         Route::get('/', [InventoryController::class, 'index'])->middleware('perm:inventory.view')->name('index');
+        Route::get('/mutations-data', [InventoryController::class, 'mutationsData'])->middleware('perm:inventory.view')->name('mutations-data');
         Route::get('/export-balances', [InventoryController::class, 'exportBalances'])->middleware('perm:inventory.view')->name('export-balances');
         Route::get('/stock-requests', [\App\Http\Controllers\StockRequestController::class, 'index'])->middleware('perm:stock_request.view|approvals.stock_request|approvals.manage')->name('stock-requests');
         Route::post('/stock-requests/{id}/send', [\App\Http\Controllers\StockRequestController::class, 'send'])->middleware('perm:stock_movement.create|approvals.stock_request|approvals.manage')->name('stock-requests.send');
