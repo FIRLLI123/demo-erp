@@ -388,6 +388,18 @@
                                 <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-500"></i>
                                 <span x-text="mutationSortOrder === 'ASC' ? 'Urutan: Awal → Akhir' : 'Urutan: Terbaru → Lama'"></span>
                             </button>
+
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-slate-400 text-slate-700 font-bold cursor-pointer select-none"
+                                   title="Sembunyikan pasangan transaksi yang di-VOID (GD + VOID_SO, RO/RI VOID, SM Reject/Batal) dan hitung ulang saldo berjalan">
+                                <input type="checkbox" x-model="hideVoidMutations" @change="fetchMutations(1)" class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                                <span>Sembunyikan VOID</span>
+                            </label>
+
+                            <a :href="exportMutationsUrl"
+                               class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
+                                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                                <span>Export Excel</span>
+                            </a>
                         </div>
                     </div>
 
@@ -746,7 +758,9 @@
                 mutationsTotal: {{ (int) ($totalMutationsCount ?? 0) }},
                 mutationsFrom: 0,
                 mutationsTo: 0,
+                hideVoidMutations: true,
                 mutationsEndpoint: @json(route('inventory.mutations-data')),
+                exportMutationsBaseUrl: @json(route('inventory.export-mutations')),
 
                 // Filters for Tab 1 (Balances)
                 selectedWhType: 'ALL',       // 'ALL', 'MAIN', 'INVENTORY', 'SALES'
@@ -1006,6 +1020,18 @@
                     this.fetchMutations(1);
                 },
 
+                get exportMutationsUrl() {
+                    const params = new URLSearchParams({
+                        mutation_type: this.mutationTypeFilter || 'ALL',
+                        doc_type: this.mutationDocFilter || 'ALL',
+                        warehouse_id: this.mutationWhFilter || 'ALL',
+                        product_id: this.mutationProductFilter || 'ALL',
+                        sort: this.mutationSortOrder || 'ASC',
+                        hide_void: this.hideVoidMutations ? '1' : '0',
+                    });
+                    return this.exportMutationsBaseUrl + '?' + params.toString();
+                },
+
                 openMutationsTab() {
                     this.activeTab = 'mutations';
                     if (!this.mutationsLoaded) {
@@ -1025,6 +1051,7 @@
                             warehouse_id: this.mutationWhFilter || 'ALL',
                             product_id: this.mutationProductFilter || 'ALL',
                             sort: this.mutationSortOrder || 'ASC',
+                            hide_void: this.hideVoidMutations ? '1' : '0',
                         });
                         const res = await fetch(this.mutationsEndpoint + '?' + params.toString(), {
                             headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },

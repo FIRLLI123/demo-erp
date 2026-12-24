@@ -98,29 +98,84 @@ class InventoryController extends Controller
     }
 
     /**
-     * Endpoint JSON Server-Side Filter & Pagination untuk Tab 2: Buku Kartu Stok (In - Out).
-     * Mengambil seluruh riwayat mutasi dari database sesuai filter (tidak lagi terpotong limit 500).
+     * Helper bersama untuk menyusun query Buku Kartu Stok (Tab 2) beserta opsi Sembunyikan VOID
+     * (1 paket pasangan GD+VOID_SO, RO/RI+VOID_RO/VOID_RI, SM+SM_REJECT/SM_CANCEL) + hitung ulang
+     * Saldo Akhir secara dinamis via SQL window function agar saldo selalu nyambung 100%.
      */
-    public function mutationsData(Request $request)
+    private function buildMutationsQuery(Request $request)
     {
         $mutationType = strtoupper(trim((string) $request->input('mutation_type', 'ALL')));
         $docType = strtoupper(trim((string) $request->input('doc_type', 'ALL')));
         $warehouseId = trim((string) $request->input('warehouse_id', 'ALL'));
         $productId = trim((string) $request->input('product_id', 'ALL'));
+        $hideVoid = (string) $request->input('hide_void', '1') === '1';
         $sort = strtoupper(trim((string) $request->input('sort', 'ASC')));
         if (!in_array($sort, ['ASC', 'DESC'], true)) {
             $sort = 'ASC';
         }
 
-        $perPage = (int) $request->input('per_page', 50);
-        if (!in_array($perPage, [25, 50, 100], true)) {
-            $perPage = 50;
+        $baseQuery = TerritoryScope::applyWarehouseScope(DB::table('stock_mutations'), 'stock_mutations.warehouse_id')
+            ->join('warehouses', 'stock_mutations.warehouse_id', '=', 'warehouses.id')
+            ->join('products', 'stock_mutations.product_id', '=', 'products.id');
+
+        if ($warehouseId !== '' && $warehouseId !== 'ALL' && is_numeric($warehouseId)) {
+            $baseQuery->where('stock_mutations.warehouse_id', (int) $warehouseId);
         }
 
-        $query = TerritoryScope::applyWarehouseScope(DB::table('stock_mutations'), 'stock_mutations.warehouse_id')
-            ->join('warehouses', 'stock_mutations.warehouse_id', '=', 'warehouses.id')
-            ->join('products', 'stock_mutations.product_id', '=', 'products.id')
-            ->select(
+        if ($productId !== '' && $productId !== 'ALL' && is_numeric($productId)) {
+            $baseQuery->where('stock_mutations.product_id', (int) $productId);
+        }
+
+        if ($hideVoid) {
+            // 1. Sembunyikan pasangan VOID_SO & GD-nya (GD yang sudah di-VOID telah terhapus dari goods_deliveries)
+            $baseQuery->whereNotIn('stock_mutations.doc_type', ['VOID_SO', 'VOID_RO', 'VOID_RI', 'SM_REJECT', 'SM_CANCEL']);
+            $baseQuery->where(function ($q) {
+                $q->where('stock_mutations.doc_type', '!=', 'GD')
+                    ->orWhereExists(function ($sub) {
+                        $sub->select(DB::raw(1))
+                            ->from('goods_deliveries')
+                            ->whereColumn('goods_deliveries.doc_number', 'stock_mutations.doc_number');
+                    });
+            });
+            // 2. Sembunyikan RO/RI yang berstatus VOID
+            $baseQuery->where(function ($q) {
+                $q->whereNotIn('stock_mutations.doc_type', ['RO', 'RI', 'RPKOUT', 'RPKIN'])
+                    ->orWhereNotExists(function ($sub) {
+                        $sub->select(DB::raw(1))
+                            ->from('repacks')
+                            ->whereColumn('repacks.doc_number', 'stock_mutations.doc_number')
+                            ->where('repacks.status', 'VOID');
+                    });
+            });
+            // 3. Sembunyikan SM yang berstatus REJECTED / CANCELLED
+            $baseQuery->where(function ($q) {
+                $q->where('stock_mutations.doc_type', '!=', 'SM')
+                    ->orWhereNotExists(function ($sub) {
+                        $sub->select(DB::raw(1))
+                            ->from('stock_movements')
+                            ->whereColumn('stock_movements.doc_number', 'stock_mutations.doc_number')
+                            ->whereIn('stock_movements.status', ['REJECTED', 'CANCELLED']);
+                    });
+            });
+
+            $baseQuery->select(
+                'stock_mutations.id',
+                'stock_mutations.date',
+                'stock_mutations.warehouse_id',
+                'stock_mutations.product_id',
+                'stock_mutations.doc_type',
+                'stock_mutations.doc_number',
+                'stock_mutations.mutation_type',
+                'stock_mutations.quantity',
+                DB::raw("SUM(CASE WHEN stock_mutations.mutation_type = 'IN' THEN stock_mutations.quantity ELSE -stock_mutations.quantity END) OVER (PARTITION BY stock_mutations.warehouse_id, stock_mutations.product_id ORDER BY stock_mutations.date ASC, stock_mutations.id ASC) as balance_after"),
+                'stock_mutations.notes',
+                'warehouses.name as warehouse_name',
+                'warehouses.type as warehouse_type',
+                'products.name as product_name',
+                'products.sku'
+            );
+        } else {
+            $baseQuery->select(
                 'stock_mutations.id',
                 'stock_mutations.date',
                 'stock_mutations.warehouse_id',
@@ -136,36 +191,45 @@ class InventoryController extends Controller
                 'products.name as product_name',
                 'products.sku'
             );
+        }
+
+        // Bungkus dengan subquery agar filter mutation_type / doc_type TIDAK merusak perhitungan running balance_after
+        $query = DB::query()->fromSub($baseQuery, 'mut');
 
         if (in_array($mutationType, ['IN', 'OUT'], true)) {
-            $query->where('stock_mutations.mutation_type', $mutationType);
+            $query->where('mut.mutation_type', $mutationType);
         }
 
         if ($docType !== '' && $docType !== 'ALL') {
             if ($docType === 'RPKOUT') {
-                $query->whereIn('stock_mutations.doc_type', ['RPKOUT', 'RO']);
+                $query->whereIn('mut.doc_type', ['RPKOUT', 'RO']);
             } elseif ($docType === 'RPKIN') {
-                $query->whereIn('stock_mutations.doc_type', ['RPKIN', 'RI']);
+                $query->whereIn('mut.doc_type', ['RPKIN', 'RI']);
             } else {
-                $query->where('stock_mutations.doc_type', $docType);
+                $query->where('mut.doc_type', $docType);
             }
         }
 
-        if ($warehouseId !== '' && $warehouseId !== 'ALL' && is_numeric($warehouseId)) {
-            $query->where('stock_mutations.warehouse_id', (int) $warehouseId);
-        }
-
-        if ($productId !== '' && $productId !== 'ALL' && is_numeric($productId)) {
-            $query->where('stock_mutations.product_id', (int) $productId);
-        }
-
         if ($sort === 'ASC') {
-            $query->orderBy('stock_mutations.date', 'asc')->orderBy('stock_mutations.id', 'asc');
+            $query->orderBy('mut.date', 'asc')->orderBy('mut.id', 'asc');
         } else {
-            $query->orderBy('stock_mutations.date', 'desc')->orderBy('stock_mutations.id', 'desc');
+            $query->orderBy('mut.date', 'desc')->orderBy('mut.id', 'desc');
         }
 
-        $paginator = $query->paginate($perPage);
+        return $query;
+    }
+
+    /**
+     * Endpoint JSON Server-Side Filter & Pagination untuk Tab 2: Buku Kartu Stok (In - Out).
+     */
+    public function mutationsData(Request $request)
+    {
+        $perPage = (int) $request->input('per_page', 50);
+        if (!in_array($perPage, [25, 50, 100], true)) {
+            $perPage = 50;
+        }
+
+        $paginator = $this->buildMutationsQuery($request)->paginate($perPage);
 
         return response()->json([
             'data' => $paginator->items(),
@@ -175,6 +239,114 @@ class InventoryController extends Controller
             'total' => $paginator->total(),
             'from' => $paginator->firstItem() ?? 0,
             'to' => $paginator->lastItem() ?? 0,
+        ]);
+    }
+
+    /**
+     * Export Excel (.xlsx) Buku Kartu Stok (In - Out) sesuai filter aktif di Tab 2 /inventory.
+     */
+    public function exportMutations(Request $request)
+    {
+        $rows = $this->buildMutationsQuery($request)->get();
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Buku Kartu Stok');
+
+        $headers = [
+            'No',
+            'Tanggal',
+            'Gudang',
+            'Tipe Gudang',
+            'SKU',
+            'Nama Produk',
+            'Jenis Dok',
+            'No. Dokumen',
+            'Tipe Mutasi',
+            'Qty',
+            'Saldo Akhir',
+            'Keterangan',
+        ];
+
+        $hideVoid = (string) $request->input('hide_void', '1') === '1';
+        $sheet->setCellValue('A1', 'BUKU KARTU STOK (MUTASI IN - OUT) — PT WAHANA PUTRA YUDHA');
+        $sheet->mergeCells('A1:L1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setRGB('0F172A');
+
+        $filterInfo = 'Dicetak: ' . now()->format('d/m/Y H:i') . ' WIB'
+            . ' | Mode VOID: ' . ($hideVoid ? 'Disembunyikan (Bersih)' : 'Ditampilkan')
+            . ' | Total Baris: ' . number_format($rows->count(), 0, ',', '.');
+        $sheet->setCellValue('A2', $filterInfo);
+        $sheet->mergeCells('A2:L2');
+        $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(9)->getColor()->setRGB('64748B');
+
+        $headerRow = 4;
+        foreach ($headers as $idx => $h) {
+            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet->setCellValue("{$col}{$headerRow}", $h);
+        }
+        $sheet->getStyle("A{$headerRow}:L{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F172A']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER, 'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension($headerRow)->setRowHeight(24);
+
+        $rowNum = $headerRow + 1;
+        $totalIn = 0;
+        $totalOut = 0;
+
+        foreach ($rows as $i => $m) {
+            $isIn = strtoupper((string) $m->mutation_type) === 'IN';
+            $qty = (int) $m->quantity;
+            if ($isIn) {
+                $totalIn += $qty;
+            } else {
+                $totalOut += $qty;
+            }
+
+            $sheet->setCellValue("A{$rowNum}", $i + 1);
+            $sheet->setCellValue("B{$rowNum}", $m->date);
+            $sheet->setCellValue("C{$rowNum}", $m->warehouse_name);
+            $sheet->setCellValue("D{$rowNum}", $m->warehouse_type);
+            $sheet->setCellValue("E{$rowNum}", $m->sku);
+            $sheet->setCellValue("F{$rowNum}", $m->product_name);
+            $sheet->setCellValue("G{$rowNum}", $m->doc_type);
+            $sheet->setCellValue("H{$rowNum}", $m->doc_number);
+            $sheet->setCellValue("I{$rowNum}", $isIn ? 'MASUK' : 'KELUAR');
+            $sheet->setCellValue("J{$rowNum}", $isIn ? $qty : -$qty);
+            $sheet->setCellValue("K{$rowNum}", (int) $m->balance_after);
+            $sheet->setCellValue("L{$rowNum}", $m->notes ?: '-');
+
+            $sheet->getStyle("J{$rowNum}")->getFont()->setBold(true)->getColor()->setRGB($isIn ? '047857' : 'E11D48');
+            $sheet->getStyle("K{$rowNum}")->getFont()->setBold(true);
+            $sheet->getStyle("J{$rowNum}:K{$rowNum}")->getNumberFormat()->setFormatCode('#,##0');
+            $rowNum++;
+        }
+
+        // Baris Ringkasan Total IN & OUT
+        $sheet->setCellValue("A{$rowNum}", 'TOTAL MUTASI (FILTER AKTIF)');
+        $sheet->mergeCells("A{$rowNum}:I{$rowNum}");
+        $sheet->setCellValue("J{$rowNum}", $totalIn - $totalOut);
+        $sheet->setCellValue("K{$rowNum}", '');
+        $sheet->setCellValue("L{$rowNum}", 'Total IN: +' . number_format($totalIn, 0, ',', '.') . ' | Total OUT: -' . number_format($totalOut, 0, ',', '.'));
+        $sheet->getStyle("A{$rowNum}:L{$rowNum}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 10],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F1F5F9']],
+        ]);
+        $sheet->getStyle("J{$rowNum}")->getNumberFormat()->setFormatCode('#,##0');
+
+        foreach (range('A', 'L') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $filename = 'Buku_Kartu_Stok_' . now()->format('Ymd_His') . '.xlsx';
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
 
