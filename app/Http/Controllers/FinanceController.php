@@ -557,8 +557,8 @@ class FinanceController extends Controller
                     throw new \Exception("Faktur [{$ar->doc_number}] sudah lunas sebelumnya.");
                 }
 
-                if (!empty($ar->invoice_date) && substr((string) $ar->invoice_date, 0, 10) > $paymentDate) {
-                    throw new \Exception("Faktur [{$ar->doc_number}] bertanggal " . substr((string) $ar->invoice_date, 0, 10) . " tidak dapat dibayar pada TTK tanggal {$paymentDate} (hanya faktur tanggal {$paymentDate} ke bawah yang diperbolehkan).");
+                if (!empty($ar->invoice_date) && substr((string) $ar->invoice_date, 0, 10) !== $paymentDate) {
+                    throw new \Exception("Faktur [{$ar->doc_number}] bertanggal " . substr((string) $ar->invoice_date, 0, 10) . " tidak sesuai dengan tanggal pembayaran TTK ({$paymentDate}). Hanya faktur bertanggal {$paymentDate} yang diperbolehkan.");
                 }
 
                 if ($payAmt > (float)$ar->balance_amount) {
