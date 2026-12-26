@@ -397,6 +397,10 @@
                                 <span>No. GD (Surat Jalan): <strong class="text-cyan-800 font-mono">{{ $r->gd_number ?? 'Belum Dikirim' }}</strong></span>
                                 <span>&bull;</span>
                                 <span>No. Faktur AR: <strong class="text-rose-800 font-mono">{{ $r->ar_number ?? 'Belum Terbit' }}</strong></span>
+                                @if(!empty($r->so_description_name))
+                                    <span>&bull;</span>
+                                    <span>Deskripsi SO: <strong class="text-rose-700">{{ $r->so_description_name }}</strong></span>
+                                @endif
                                 @if(!empty($r->notes))
                                     <span>&bull;</span>
                                     <span>Catatan: <em>{{ $r->notes }}</em></span>
@@ -471,6 +475,7 @@
                                 <tr>
                                     <th class="py-1.5 px-2 border-r border-slate-200">Tanggal</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200">No. SO</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200">Deskripsi SO</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200">Outlet</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200">Sales</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200">TAP</th>
@@ -484,6 +489,7 @@
                                     <tr>
                                         <td class="py-1 px-2 border-r border-slate-200 font-mono">{{ date('d-m-Y', strtotime($d->order_date)) }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200 font-mono font-bold">{{ $d->so_number }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200">{{ $d->so_description_name ?? '-' }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200">{{ $d->customer_name }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200">{{ $d->sales_name }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200">{{ $d->tap_name }}</td>

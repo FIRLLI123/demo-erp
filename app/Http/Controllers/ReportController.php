@@ -388,28 +388,38 @@ class ReportController extends Controller
             });
         }
 
-        $query->select(
-                'sales_order_items.id as item_row_id',
-                'sales_order_items.sales_order_id',
-                'sales_order_items.product_id',
-                'sales_order_items.quantity',
-                'sales_order_items.unit_price',
-                'sales_order_items.subtotal',
-                'products.sku',
-                'products.name as product_name',
-                'products.type as raw_type',
-                'products.uom',
-                'products.cost_price as product_cost_price',
-                'product_categories.name as category_name',
-                'sales_orders.doc_number as so_number',
-                'sales_orders.order_date',
-                'sales_orders.status as so_status',
-                'customers.name as customer_name',
-                'customers.code as customer_code',
-                'sales.name as sales_name',
-                'taps.name as tap_name',
-                'warehouses.name as warehouse_name'
-            );
+        $hasSoDescSummary = \Illuminate\Support\Facades\Schema::hasTable('so_descriptions')
+            && \Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'so_description_id');
+        if ($hasSoDescSummary) {
+            $query->leftJoin('so_descriptions', 'sales_orders.so_description_id', '=', 'so_descriptions.id');
+        }
+
+        $summarySelectCols = [
+            'sales_order_items.id as item_row_id',
+            'sales_order_items.sales_order_id',
+            'sales_order_items.product_id',
+            'sales_order_items.quantity',
+            'sales_order_items.unit_price',
+            'sales_order_items.subtotal',
+            'products.sku',
+            'products.name as product_name',
+            'products.type as raw_type',
+            'products.uom',
+            'products.cost_price as product_cost_price',
+            'product_categories.name as category_name',
+            'sales_orders.doc_number as so_number',
+            'sales_orders.order_date',
+            'sales_orders.status as so_status',
+            'customers.name as customer_name',
+            'customers.code as customer_code',
+            'sales.name as sales_name',
+            'taps.name as tap_name',
+            'warehouses.name as warehouse_name',
+        ];
+        if ($hasSoDescSummary) {
+            $summarySelectCols[] = 'so_descriptions.name as so_description_name';
+        }
+        $query->select($summarySelectCols);
 
         // Terapkan hak akses wilayah user
         TerritoryScope::applyWarehouseScope($query, 'sales_orders.warehouse_id');
@@ -601,6 +611,7 @@ class ReportController extends Controller
             $grouped[$pid]->details[] = (object) [
                 'order_date' => $it->order_date,
                 'so_number' => $it->so_number,
+                'so_description_name' => $it->so_description_name ?? '-',
                 'so_status' => $it->so_status,
                 'customer_name' => $it->customer_name,
                 'customer_code' => $it->customer_code,
@@ -645,6 +656,7 @@ class ReportController extends Controller
                 'Tipe',
                 'Tanggal',
                 'No. SO',
+                'Deskripsi SO',
                 'Outlet',
                 'Sales',
                 'TAP',
@@ -662,6 +674,7 @@ class ReportController extends Controller
                         $rec->type_label,
                         date('d-m-Y', strtotime($d->order_date)),
                         $d->so_number,
+                        $d->so_description_name ?? '-',
                         $d->customer_name,
                         $d->sales_name,
                         $d->tap_name,
@@ -675,6 +688,7 @@ class ReportController extends Controller
             $excelSummary = [
                 'GRAND TOTAL',
                 $records->count() . ' SKU / ' . count($allSoIds) . ' SO',
+                '',
                 '',
                 '',
                 '',
@@ -913,6 +927,7 @@ class ReportController extends Controller
                 'Sales Kanvaser',
                 'Gudang Asal',
                 'Channel',
+                'Deskripsi SO',
                 'No. GD (Surat Jalan)',
                 'No. Faktur AR',
                 'Status AR',
@@ -938,6 +953,7 @@ class ReportController extends Controller
                             $r->sales_name,
                             $r->warehouse_name,
                             $r->channel,
+                            $r->so_description_name ?? '-',
                             $r->gd_number ?? '-',
                             $r->ar_number ?? '-',
                             $r->ar_status ?? '-',
@@ -960,6 +976,7 @@ class ReportController extends Controller
                         $r->sales_name,
                         $r->warehouse_name,
                         $r->channel,
+                        $r->so_description_name ?? '-',
                         $r->gd_number ?? '-',
                         $r->ar_number ?? '-',
                         $r->ar_status ?? '-',
@@ -975,10 +992,10 @@ class ReportController extends Controller
                 }
             }
 
-            $excelSummary = ['TOTAL KESELURUHAN', '', '', '', '', '', '', '', '', '', '', '', '', '', number_format($totalQtyAll, 0, ',', '.'), '', number_format($totalNominal, 0, ',', '.'), ''];
+            $excelSummary = ['TOTAL KESELURUHAN', '', '', '', '', '', '', '', '', '', '', '', '', '', '', number_format($totalQtyAll, 0, ',', '.'), '', number_format($totalNominal, 0, ',', '.'), ''];
         } else {
             // Summary Format
-            $headers = ['No. SO', 'Tanggal', 'Toko / Pelanggan', 'Sales Kanvaser', 'Gudang Asal', 'Channel', 'No. GD (Surat Jalan)', 'No. Faktur AR', 'Status SO', 'Total Qty (pcs)', 'Total Penjualan (Rp)'];
+            $headers = ['No. SO', 'Tanggal', 'Toko / Pelanggan', 'Sales Kanvaser', 'Gudang Asal', 'Channel', 'Deskripsi SO', 'No. GD (Surat Jalan)', 'No. Faktur AR', 'Status SO', 'Total Qty (pcs)', 'Total Penjualan (Rp)'];
             foreach ($records as $r) {
                 $totalNominal += (float)$r->grand_total;
                 $rows[] = [
@@ -988,6 +1005,7 @@ class ReportController extends Controller
                     $r->sales_name,
                     $r->warehouse_name,
                     $r->channel,
+                    $r->so_description_name ?? '-',
                     $r->gd_number ?? '-',
                     $r->ar_number ?? '-',
                     $r->status,
@@ -995,7 +1013,7 @@ class ReportController extends Controller
                     number_format($r->grand_total, 0, ',', '.'),
                 ];
             }
-            $excelSummary = ['TOTAL PENJUALAN', '', '', '', '', '', '', '', '', number_format($totalQtyAll, 0, ',', '.'), number_format($totalNominal, 0, ',', '.')];
+            $excelSummary = ['TOTAL PENJUALAN', '', '', '', '', '', '', '', '', '', number_format($totalQtyAll, 0, ',', '.'), number_format($totalNominal, 0, ',', '.')];
         }
 
         return [
