@@ -44,11 +44,21 @@
 
             <div class="text-right">
                 @php
-                    $ttkCat = $payment->payment_category ?? 'FISIK';
-                    $ttkDepType = $payment->deposit_type ?? null;
+                    $ttkCat = strtoupper((string) ($payment->payment_category ?? 'FISIK'));
+                    $ttkDepType = strtoupper((string) ($payment->deposit_type ?? ''));
+                    if ($ttkCat === 'CAMPURAN') {
+                        $ttkBadgeClass = 'bg-amber-600 text-white';
+                        $ttkBadgeLabel = 'TTK CAMPURAN (FISIK & DEPOSIT)';
+                    } elseif ($ttkCat === 'DEPOSIT') {
+                        $ttkBadgeClass = $ttkDepType === 'FINPAY' ? 'bg-violet-600 text-white' : ($ttkDepType === 'MIXED' ? 'bg-indigo-600 text-white' : 'bg-sky-600 text-white');
+                        $ttkBadgeLabel = 'TTK DEPOSIT ' . ($ttkDepType === 'MIXED' ? 'LA & FINPAY' : $ttkDepType);
+                    } else {
+                        $ttkBadgeClass = 'bg-emerald-600 text-white';
+                        $ttkBadgeLabel = 'TTK FISIK';
+                    }
                 @endphp
-                <span class="px-3 py-1 rounded text-xs font-mono font-extrabold {{ $ttkCat === 'DEPOSIT' ? ($ttkDepType === 'FINPAY' ? 'bg-violet-600 text-white' : 'bg-sky-600 text-white') : 'bg-emerald-600 text-white' }}">
-                    TANDA TERIMA KASIR (TTK {{ $ttkCat === 'DEPOSIT' ? 'DEPOSIT ' . $ttkDepType : 'FISIK' }})
+                <span class="px-3 py-1 rounded text-xs font-mono font-extrabold {{ $ttkBadgeClass }}">
+                    TANDA TERIMA KASIR ({{ $ttkBadgeLabel }})
                 </span>
                 <h3 class="text-base font-extrabold font-mono text-slate-900 mt-2">{{ $payment->doc_number }}</h3>
                 <p class="text-[11px] text-slate-500 font-medium">Tanggal: {{ date('d F Y', strtotime($payment->payment_date)) }}</p>

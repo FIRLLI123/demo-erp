@@ -213,6 +213,11 @@ class FinanceController extends Controller
         } elseif ($ttkFilter === 'DEPOSIT_FINPAY') {
             $paymentsQuery->where('payments.payment_category', 'DEPOSIT')
                 ->where('payments.deposit_type', 'FINPAY');
+        } elseif ($ttkFilter === 'CAMPURAN') {
+            $paymentsQuery->where(function ($q) {
+                $q->where('payments.payment_category', 'CAMPURAN')
+                  ->orWhere('payments.deposit_type', 'MIXED');
+            });
         }
 
         if ($ttkSearch !== '') {
@@ -456,17 +461,6 @@ class FinanceController extends Controller
         $customerId = $request->input('customer_id') ? (int)$request->input('customer_id') : null;
         $paymentDate = $request->input('payment_date', date('Y-m-d'));
         $paymentMethod = $request->input('payment_method', 'CASH');
-        $paymentCategory = strtoupper((string) $request->input('payment_category', 'FISIK'));
-        if (!in_array($paymentCategory, ['FISIK', 'DEPOSIT'], true)) {
-            $paymentCategory = 'FISIK';
-        }
-        $depositType = $paymentCategory === 'DEPOSIT'
-            ? strtoupper((string) $request->input('deposit_type', ''))
-            : null;
-
-        if ($paymentCategory === 'DEPOSIT' && !in_array($depositType, ['LA', 'FINPAY'], true)) {
-            return redirect()->back()->withInput()->with('error', 'Untuk TTK Deposit, wajib memilih tipe Deposit (LA atau FINPAY) terlebih dahulu!');
-        }
 
         // Validasi tanggal pembayaran TTK: backdate maksimal 7 hari & tidak boleh tanggal masa depan
         try {
@@ -534,7 +528,10 @@ class FinanceController extends Controller
                 ->get()
                 ->keyBy('id');
 
-            // Validasi saldo & wewenang wilayah masing-masing AR
+            // Validasi saldo & wewenang wilayah masing-masing AR + deteksi kategori TTK otomatis (FISIK / DEPOSIT / CAMPURAN)
+            $hasFisik = false;
+            $depositTypesFound = [];
+
             foreach ($validAllocations as $arId => $payAmt) {
                 if (!isset($arRecords[$arId])) {
                     throw new \Exception("Faktur AR ID #{$arId} tidak valid.");
@@ -546,24 +543,33 @@ class FinanceController extends Controller
                     throw new \Exception("Akses ditolak: Faktur [{$ar->doc_number}] berada di luar cakupan wilayah/cluster Anda.");
                 }
 
-                $arCat = strtoupper((string) ($ar->ar_category ?? 'FISIK'));
-                if ($arCat !== $paymentCategory) {
-                    throw new \Exception("Faktur [{$ar->doc_number}] berjenis {$arCat} dan tidak dapat digabungkan ke dalam TTK {$paymentCategory}.");
-                }
-                if ($paymentCategory === 'DEPOSIT' && strtoupper((string) $ar->deposit_type) !== $depositType) {
-                    throw new \Exception("Faktur [{$ar->doc_number}] bertipe Deposit {$ar->deposit_type}, tidak sesuai dengan pilihan TTK Deposit {$depositType}.");
-                }
                 if ($ar->status === 'PAID' || (float)$ar->balance_amount <= 0) {
                     throw new \Exception("Faktur [{$ar->doc_number}] sudah lunas sebelumnya.");
-                }
-
-                if (!empty($ar->invoice_date) && substr((string) $ar->invoice_date, 0, 10) !== $paymentDate) {
-                    throw new \Exception("Faktur [{$ar->doc_number}] bertanggal " . substr((string) $ar->invoice_date, 0, 10) . " tidak sesuai dengan tanggal pembayaran TTK ({$paymentDate}). Hanya faktur bertanggal {$paymentDate} yang diperbolehkan.");
                 }
 
                 if ($payAmt > (float)$ar->balance_amount) {
                     throw new \Exception("Nominal bayar untuk [{$ar->doc_number}] sebesar Rp " . number_format($payAmt, 0, ',', '.') . " melebihi sisa piutang (Sisa: Rp " . number_format($ar->balance_amount, 0, ',', '.') . ").");
                 }
+
+                $arCat = strtoupper((string) ($ar->ar_category ?? 'FISIK'));
+                if ($arCat === 'DEPOSIT') {
+                    $dt = strtoupper((string) ($ar->deposit_type ?? ''));
+                    $depositTypesFound[$dt !== '' ? $dt : 'LA'] = true;
+                } else {
+                    $hasFisik = true;
+                }
+            }
+
+            $uniqueDepTypes = array_keys($depositTypesFound);
+            if ($hasFisik && !empty($uniqueDepTypes)) {
+                $paymentCategory = 'CAMPURAN';
+                $depositType = null;
+            } elseif (!empty($uniqueDepTypes)) {
+                $paymentCategory = 'DEPOSIT';
+                $depositType = count($uniqueDepTypes) === 1 ? $uniqueDepTypes[0] : 'MIXED';
+            } else {
+                $paymentCategory = 'FISIK';
+                $depositType = null;
             }
 
             // 1. Terbitkan Dokumen Tanda Terima Kasir (TTK)
