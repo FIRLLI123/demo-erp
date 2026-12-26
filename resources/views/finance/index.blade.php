@@ -459,11 +459,11 @@
                                name="payment_date"
                                x-model="ttkPaymentDate"
                                @change="onSalesChange()"
-                               min="{{ now()->subDays(3)->toDateString() }}"
+                               min="{{ now()->subDays(7)->toDateString() }}"
                                max="{{ now()->toDateString() }}"
                                required
                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
-                        <span class="text-[10px] text-slate-400 block mt-1">Maks. backdate 3 hari ({{ now()->subDays(3)->format('d M Y') }} – Hari Ini). Hanya AR pada tgl bayar tersebut yang tampil.</span>
+                        <span class="text-[10px] text-slate-400 block mt-1">Maks. backdate 7 hari ({{ now()->subDays(7)->format('d M Y') }} – Hari Ini). Hanya AR pada tgl bayar tersebut yang tampil.</span>
                     </div>
 
                     <div>

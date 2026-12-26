@@ -468,15 +468,15 @@ class FinanceController extends Controller
             return redirect()->back()->withInput()->with('error', 'Untuk TTK Deposit, wajib memilih tipe Deposit (LA atau FINPAY) terlebih dahulu!');
         }
 
-        // Validasi tanggal pembayaran TTK: backdate maksimal 3 hari & tidak boleh tanggal masa depan
+        // Validasi tanggal pembayaran TTK: backdate maksimal 7 hari & tidak boleh tanggal masa depan
         try {
             $parsedDate = \Carbon\Carbon::parse($paymentDate)->startOfDay();
             $today = \Carbon\Carbon::today();
-            $minDate = $today->copy()->subDays(3);
+            $minDate = $today->copy()->subDays(7);
             if ($parsedDate->lt($minDate) || $parsedDate->gt($today)) {
                 return redirect()->back()->withInput()->with(
                     'error',
-                    'Tanggal pembayaran TTK tidak valid! Backdate maksimal 3 hari (' . $minDate->format('d M Y') . ' s/d ' . $today->format('d M Y') . ').'
+                    'Tanggal pembayaran TTK tidak valid! Backdate maksimal 7 hari (' . $minDate->format('d M Y') . ' s/d ' . $today->format('d M Y') . ').'
                 );
             }
             $paymentDate = $parsedDate->toDateString();
