@@ -371,7 +371,12 @@ class ReportController extends Controller
             ->join('taps', 'sales_orders.tap_id', '=', 'taps.id')
             ->join('clusters', 'taps.cluster_id', '=', 'clusters.id')
             ->whereBetween('sales_orders.order_date', [$start, $end])
-            ->whereNotIn('sales_orders.status', $excludedStatuses);
+            ->whereNotIn('sales_orders.status', $excludedStatuses)
+            ->whereExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('goods_deliveries')
+                    ->whereColumn('goods_deliveries.sales_order_id', 'sales_orders.id');
+            });
 
         $orderSource = strtoupper((string) request()->input('order_source', 'ALL'));
         if ($orderSource === 'CONSIGNMENT') {
@@ -746,7 +751,9 @@ class ReportController extends Controller
             ->leftJoin('goods_deliveries', 'sales_orders.id', '=', 'goods_deliveries.sales_order_id')
             ->leftJoin('accounts_receivable', 'sales_orders.id', '=', 'accounts_receivable.sales_order_id')
             ->leftJoin('consignments', 'sales_orders.consignment_id', '=', 'consignments.id')
-            ->whereBetween('sales_orders.order_date', [$start, $end]);
+            ->whereBetween('sales_orders.order_date', [$start, $end])
+            ->whereNotNull('goods_deliveries.id')
+            ->whereNotIn('sales_orders.status', ['VOID', 'CANCELLED', 'REJECTED']);
 
         $orderSource = strtoupper((string) request()->input('order_source', 'ALL'));
         if ($orderSource === 'CONSIGNMENT') {
@@ -1018,6 +1025,9 @@ class ReportController extends Controller
             ->leftJoin('users as receiver', 'goods_receipts.received_by', '=', 'receiver.id')
             ->leftJoin('warehouses', 'goods_receipts.warehouse_id', '=', 'warehouses.id')
             ->whereBetween('purchase_orders.order_date', [$start, $end])
+            ->whereNotNull('goods_receipts.id')
+            ->whereNotIn('purchase_orders.status', ['VOID', 'CANCELLED'])
+            ->whereNotIn('goods_receipts.status', ['VOID', 'CANCELLED'])
             ->select(
                 'purchase_orders.*',
                 'taps.name as tap_name',

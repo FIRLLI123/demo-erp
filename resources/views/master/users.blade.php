@@ -112,14 +112,55 @@
                         </select>
                     </div>
 
-                    <div>
+                    <div class="relative" @click.outside="createSalesDropdownOpen = false">
                         <label class="block text-xs font-bold text-slate-700 mb-1">Pemetaan ke Tenaga Sales (Opsional)</label>
-                        <select name="sales_id" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
-                            <option value="">-- Bukan Akun Sales / Non-Kanvas --</option>
-                            @foreach($salesList as $s)
-                                <option value="{{ $s->id }}">[{{ $s->code }}] {{ $s->name }}</option>
-                            @endforeach
-                        </select>
+                        <input type="hidden" name="sales_id" :value="createSalesId">
+                        <div class="relative flex items-center">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                            <input type="text"
+                                   x-model="createSalesSearchText"
+                                   @focus="createSalesDropdownOpen = true"
+                                   @click="createSalesDropdownOpen = true"
+                                   @input="createSalesDropdownOpen = true; if (!createSalesSearchText.trim()) { createSalesId = ''; }"
+                                   placeholder="-- Ketik untuk cari Sales / Non-Kanvas --"
+                                   autocomplete="off"
+                                   class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-8 py-2.5 focus:bg-white focus:outline-none focus:border-slate-900">
+                            <button type="button"
+                                    x-show="createSalesId || createSalesSearchText"
+                                    x-cloak
+                                    @click="clearCreateSales()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button"
+                                    x-show="!createSalesId && !createSalesSearchText"
+                                    @click="createSalesDropdownOpen = !createSalesDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="createSalesDropdownOpen"
+                             x-cloak
+                             class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                            <button type="button"
+                                    @click="selectCreateSales(null)"
+                                    :class="!createSalesId ? 'bg-rose-50 text-rose-700' : 'hover:bg-slate-50 text-slate-600'"
+                                    class="w-full text-left px-3 py-2 text-xs font-bold transition-colors cursor-pointer">
+                                -- Bukan Akun Sales / Non-Kanvas --
+                            </button>
+                            <template x-for="s in filteredCreateSalesOptions" :key="'cs-' + s.id">
+                                <button type="button"
+                                        @click="selectCreateSales(s)"
+                                        :class="String(createSalesId) === String(s.id) ? 'bg-rose-50 text-rose-900' : 'hover:bg-slate-50 text-slate-800'"
+                                        class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer">
+                                    <span class="font-bold truncate" x-text="s.name"></span>
+                                    <span class="text-[10px] font-mono text-slate-400 shrink-0" x-text="s.code"></span>
+                                </button>
+                            </template>
+                            <div x-show="filteredCreateSalesOptions.length === 0" class="px-3 py-3 text-center text-[11px] text-slate-400 italic">
+                                Sales tidak ditemukan.
+                            </div>
+                        </div>
                     </div>
 
                     <div>
@@ -254,14 +295,55 @@
                             </div>
                         </div>
 
-                        <div>
+                        <div class="relative" @click.outside="editSalesDropdownOpen = false">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Pemetaan ke Sales Force</label>
-                            <select name="sales_id" x-model="editData.sales_id" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                                <option value="">-- Bukan Akun Sales / Non-Kanvas --</option>
-                                @foreach($salesList as $s)
-                                    <option value="{{ $s->id }}">[{{ $s->code }}] {{ $s->name }}</option>
-                                @endforeach
-                            </select>
+                            <input type="hidden" name="sales_id" :value="editData ? (editData.sales_id || '') : ''">
+                            <div class="relative flex items-center">
+                                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                <input type="text"
+                                       x-model="editSalesSearchText"
+                                       @focus="editSalesDropdownOpen = true"
+                                       @click="editSalesDropdownOpen = true"
+                                       @input="editSalesDropdownOpen = true; if (!editSalesSearchText.trim() && editData) { editData.sales_id = ''; }"
+                                       placeholder="-- Ketik untuk cari Sales / Non-Kanvas --"
+                                       autocomplete="off"
+                                       class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-8 py-2 focus:bg-white focus:outline-none focus:border-slate-900">
+                                <button type="button"
+                                        x-show="(editData && editData.sales_id) || editSalesSearchText"
+                                        x-cloak
+                                        @click="clearEditSales()"
+                                        class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer">
+                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button type="button"
+                                        x-show="(!editData || !editData.sales_id) && !editSalesSearchText"
+                                        @click="editSalesDropdownOpen = !editSalesDropdownOpen"
+                                        class="absolute right-2.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                    <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                            <div x-show="editSalesDropdownOpen"
+                                 x-cloak
+                                 class="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                <button type="button"
+                                        @click="selectEditSales(null)"
+                                        :class="!editData || !editData.sales_id ? 'bg-rose-50 text-rose-700' : 'hover:bg-slate-50 text-slate-600'"
+                                        class="w-full text-left px-3 py-2 text-xs font-bold transition-colors cursor-pointer">
+                                    -- Bukan Akun Sales / Non-Kanvas --
+                                </button>
+                                <template x-for="s in filteredEditSalesOptions" :key="'es-' + s.id">
+                                    <button type="button"
+                                            @click="selectEditSales(s)"
+                                            :class="editData && String(editData.sales_id) === String(s.id) ? 'bg-rose-50 text-rose-900' : 'hover:bg-slate-50 text-slate-800'"
+                                            class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer">
+                                        <span class="font-bold truncate" x-text="s.name"></span>
+                                        <span class="text-[10px] font-mono text-slate-400 shrink-0" x-text="s.code"></span>
+                                    </button>
+                                </template>
+                                <div x-show="filteredEditSalesOptions.length === 0" class="px-3 py-3 text-center text-[11px] text-slate-400 italic">
+                                    Sales tidak ditemukan.
+                                </div>
+                            </div>
                         </div>
 
                         <div>
@@ -740,8 +822,14 @@
                 editModalOpen: false,
                 editData: null,
                 usersList: @json($users),
+                allSalesList: @json($salesList ?? []),
                 allClusters: @json($clusters),
                 allTaps: @json($taps),
+                createSalesId: '',
+                createSalesSearchText: '',
+                createSalesDropdownOpen: false,
+                editSalesSearchText: '',
+                editSalesDropdownOpen: false,
                 selectedArea: '',
                 selectedCluster: '',
                 selectedTap: '',
@@ -1011,10 +1099,68 @@
                     });
                 },
 
+                get filteredCreateSalesOptions() {
+                    const list = Array.isArray(this.allSalesList) ? this.allSalesList : [];
+                    const q = String(this.createSalesSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(s =>
+                        String(s.name || '').toLowerCase().includes(q) ||
+                        String(s.code || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectCreateSales(s) {
+                    if (!s) {
+                        this.createSalesId = '';
+                        this.createSalesSearchText = '';
+                    } else {
+                        this.createSalesId = String(s.id);
+                        this.createSalesSearchText = `[${s.code}] ${s.name}`;
+                    }
+                    this.createSalesDropdownOpen = false;
+                },
+
+                clearCreateSales() {
+                    this.createSalesId = '';
+                    this.createSalesSearchText = '';
+                    this.createSalesDropdownOpen = true;
+                },
+
+                get filteredEditSalesOptions() {
+                    const list = Array.isArray(this.allSalesList) ? this.allSalesList : [];
+                    const q = String(this.editSalesSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(s =>
+                        String(s.name || '').toLowerCase().includes(q) ||
+                        String(s.code || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectEditSales(s) {
+                    if (!this.editData) return;
+                    if (!s) {
+                        this.editData.sales_id = '';
+                        this.editSalesSearchText = '';
+                    } else {
+                        this.editData.sales_id = String(s.id);
+                        this.editSalesSearchText = `[${s.code}] ${s.name}`;
+                    }
+                    this.editSalesDropdownOpen = false;
+                },
+
+                clearEditSales() {
+                    if (this.editData) this.editData.sales_id = '';
+                    this.editSalesSearchText = '';
+                    this.editSalesDropdownOpen = true;
+                },
+
                 openEditModal(userId) {
                     const u = this.usersList.find(x => x.id === userId);
                     if (!u) return;
                     this.editData = { ...u };
+                    const matchedSales = this.allSalesList.find(s => String(s.id) === String(u.sales_id));
+                    this.editSalesSearchText = matchedSales ? `[${matchedSales.code}] ${matchedSales.name}` : '';
+                    this.editSalesDropdownOpen = false;
                     this.editSignMode = 'upload';
                     this.editRemoveSignature = false;
                     this.editCanvasData = '';
