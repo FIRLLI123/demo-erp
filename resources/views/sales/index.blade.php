@@ -701,7 +701,7 @@
                               x-text="voidCount + ' Void'">
                         </span>
                     </label>
-                    <x-search-input model="searchSo" placeholder="Cari No. SO, Customer, Sales, Gudang..." width="w-full sm:w-72" />
+                    <x-search-input model="searchSo" placeholder="Cari No. SO, Customer, Sales, Deskripsi..." width="w-full sm:w-72" />
                 </div>
             </div>
 
@@ -713,6 +713,7 @@
                             <th class="py-3 px-4">Tanggal</th>
                             <th class="py-3 px-4">Customer</th>
                             <th class="py-3 px-4">Sales & Gudang</th>
+                            <th class="py-3 px-4">Deskripsi SO</th>
                             <th class="py-3 px-4">Catatan</th>
                             <th class="py-3 px-4 text-center">Qty</th>
                             <th class="py-3 px-4 text-right">Total</th>
@@ -757,6 +758,16 @@
                                 <td class="py-3.5 px-4">
                                     <span class="font-bold text-slate-800 block">{{ $so->sales_name }}</span>
                                     <span class="text-[10px] text-slate-400 font-mono">{{ $so->warehouse_name }}</span>
+                                </td>
+
+                                <td class="py-3.5 px-4 max-w-[160px]">
+                                    @if(!empty($so->so_description_name))
+                                        <span class="inline-block px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 truncate max-w-full" title="{{ $so->so_description_name }}">
+                                            {{ $so->so_description_name }}
+                                        </span>
+                                    @else
+                                        <span class="text-slate-400 font-mono text-xs">-</span>
+                                    @endif
                                 </td>
 
                                 <td class="py-3.5 px-4 text-slate-600 max-w-[170px]">
@@ -822,7 +833,7 @@
                         @endforeach
 
                         <tr x-show="filteredOrders.length === 0" x-cloak>
-                            <td colspan="9" class="py-8">
+                            <td colspan="10" class="py-8">
                                 <x-empty-state title="Tidak Ada Dokumen SO" description="Belum ada Sales Order yang sesuai dengan filter wilayah, tanggal, status, atau pencarian Anda." icon="file-search" />
                             </td>
                         </tr>
@@ -1017,11 +1028,21 @@
                         </div>
                     </div>
 
-                    <!-- Catatan Pesanan (Notes) Banner -->
-                    <template x-if="selectedSo && selectedSo.notes">
-                        <div class="mb-4 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 text-xs">
-                            <span class="font-bold text-slate-700">Catatan:</span>
-                            <span class="text-slate-600" x-text="selectedSo.notes"></span>
+                    <!-- Deskripsi SO & Catatan Pesanan (Notes) Banner -->
+                    <template x-if="selectedSo && (selectedSo.so_description_name || selectedSo.notes)">
+                        <div class="mb-4 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                            <template x-if="selectedSo.so_description_name">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-bold text-slate-700">Deskripsi SO:</span>
+                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" x-text="selectedSo.so_description_name"></span>
+                                </div>
+                            </template>
+                            <template x-if="selectedSo.notes">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-bold text-slate-700">Catatan:</span>
+                                    <span class="text-slate-600" x-text="selectedSo.notes"></span>
+                                </div>
+                            </template>
                         </div>
                     </template>
 
@@ -1522,6 +1543,7 @@
                                       (so.warehouse_name && so.warehouse_name.toLowerCase().includes(q)) ||
                                       (so.tap_name && so.tap_name.toLowerCase().includes(q)) ||
                                       (so.cluster_name && so.cluster_name.toLowerCase().includes(q)) ||
+                                      (so.so_description_name && so.so_description_name.toLowerCase().includes(q)) ||
                                       (so.notes && so.notes.toLowerCase().includes(q));
                         if (!match) return false;
                     }
