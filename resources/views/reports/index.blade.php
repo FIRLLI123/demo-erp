@@ -126,6 +126,55 @@
                                 <option value="CONSIGNMENT" {{ ($orderSource ?? '') === 'CONSIGNMENT' ? 'selected' : '' }}>SO Konsinyasi (KN)</option>
                             </select>
                         </div>
+
+                        <!-- FILTER DESKRIPSI SO (SEARCHABLE SPINNER DARI MASTER) -->
+                        <div class="relative" @click.outside="soDescDropdownOpen = false; syncSoDescDisplay()">
+                            <label class="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                                <span>Deskripsi SO</span>
+                                <span class="text-[10px] text-slate-400 font-normal">Ketik untuk cari</span>
+                            </label>
+                            <input type="hidden" name="so_description_id" :value="selectedSoDesc">
+                            <div class="relative flex items-center">
+                                <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                                    <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                                </div>
+                                <input type="text"
+                                       x-model="soDescSearchText"
+                                       @focus="soDescDropdownOpen = true"
+                                       @input="soDescDropdownOpen = true"
+                                       placeholder="-- Semua Deskripsi SO --"
+                                       class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-7 py-2.5 text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-rose-500 shadow-2xs cursor-pointer">
+                                <button type="button"
+                                        x-show="selectedSoDesc && selectedSoDesc !== 'ALL'"
+                                        @click="clearSoDesc()"
+                                        class="absolute right-2 text-slate-400 hover:text-rose-600 cursor-pointer p-0.5"
+                                        title="Reset Deskripsi SO">
+                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                            <div x-show="soDescDropdownOpen"
+                                 x-cloak
+                                 class="absolute z-50 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                                <button type="button"
+                                        @click="selectSoDesc(null)"
+                                        class="w-full text-left px-3 py-2 hover:bg-rose-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                                        :class="selectedSoDesc === 'ALL' ? 'bg-rose-50/70 font-bold text-rose-900' : 'text-slate-700'">
+                                    <span class="text-xs">-- Semua Deskripsi SO --</span>
+                                </button>
+                                <template x-for="d in filteredSoDescOptions" :key="'rep-desc-' + d.id">
+                                    <button type="button"
+                                            @click="selectSoDesc(d)"
+                                            class="w-full text-left px-3 py-2 hover:bg-rose-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                                            :class="String(selectedSoDesc) === String(d.id) ? 'bg-rose-50/70 font-bold text-rose-900' : 'text-slate-700'">
+                                        <span class="text-xs font-bold truncate" x-text="d.name"></span>
+                                        <span class="text-[10px] text-slate-400 font-mono shrink-0" x-text="d.code || ''"></span>
+                                    </button>
+                                </template>
+                                <div x-show="filteredSoDescOptions.length === 0" class="px-3 py-3 text-center text-slate-400 text-xs italic">
+                                    Deskripsi SO tidak ditemukan.
+                                </div>
+                            </div>
+                        </div>
                     @endif
 
                     <!-- 2. FILTER AREA -->
@@ -992,6 +1041,9 @@
                                                 <span class="text-amber-900 font-bold">{{ $r->doc_number }}</span>
                                             </div>
                                             <span class="text-[10px] text-slate-400 font-normal block">{{ $r->channel }}</span>
+                                            @if(!empty($r->so_description_name))
+                                                <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-50 text-rose-700 border border-rose-200 font-sans">{{ $r->so_description_name }}</span>
+                                            @endif
                                         </td>
 
                                         <!-- Tanggal SO -->
@@ -2435,9 +2487,11 @@
                 selectedCluster: '{{ $clusterId ?? '' }}',
                 selectedTap: '{{ $tapId ?? 'ALL' }}',
                 selectedWarehouse: '{{ $warehouseId ?? 'ALL' }}',
+                selectedSoDesc: '{{ $soDescriptionId ?? 'ALL' }}',
                 allClusters: @json($clusters ?? []),
                 allTaps: @json($taps ?? []),
                 allWarehouses: @json($warehouses ?? []),
+                allSoDescriptions: @json($soDescriptions ?? []),
 
                 tapSearchText: '',
                 tapDropdownOpen: false,
@@ -2445,9 +2499,56 @@
                 warehouseSearchText: '',
                 warehouseDropdownOpen: false,
 
+                soDescSearchText: '',
+                soDescDropdownOpen: false,
+
                 init() {
                     this.syncTapDisplay();
                     this.syncWarehouseDisplay();
+                    this.syncSoDescDisplay();
+                },
+
+                syncSoDescDisplay() {
+                    if (!this.selectedSoDesc || this.selectedSoDesc === 'ALL') {
+                        this.soDescSearchText = '';
+                    } else {
+                        var self = this;
+                        var found = (this.allSoDescriptions || []).find(function(d) {
+                            return String(d.id) === String(self.selectedSoDesc);
+                        });
+                        this.soDescSearchText = found ? found.name : '';
+                    }
+                },
+
+                get filteredSoDescOptions() {
+                    var list = this.allSoDescriptions || [];
+                    if (this.selectedCluster) {
+                        var cid = String(this.selectedCluster);
+                        list = list.filter(function(d) { return String(d.cluster_id) === cid; });
+                    }
+                    var q = String(this.soDescSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(function(d) {
+                        return String(d.name || '').toLowerCase().includes(q)
+                            || String(d.code || '').toLowerCase().includes(q);
+                    }).slice(0, 80);
+                },
+
+                selectSoDesc(d) {
+                    if (!d) {
+                        this.selectedSoDesc = 'ALL';
+                        this.soDescSearchText = '';
+                    } else {
+                        this.selectedSoDesc = String(d.id);
+                        this.soDescSearchText = d.name;
+                    }
+                    this.soDescDropdownOpen = false;
+                },
+
+                clearSoDesc() {
+                    this.selectedSoDesc = 'ALL';
+                    this.soDescSearchText = '';
+                    this.soDescDropdownOpen = false;
                 },
 
                 syncTapDisplay() {

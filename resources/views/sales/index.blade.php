@@ -204,8 +204,57 @@
                         <input type="date" name="order_date" value="{{ date('Y-m-d') }}" required class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Catatan / Keterangan (Notes)</label>
+                    <!-- Searchable Spinner: Deskripsi SO (Wajib, Per Cluster) -->
+                    <div class="relative" @click.outside="soDescDropdownOpen = false">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">
+                            Deskripsi SO <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="hidden" name="so_description_id" :value="selectedSoDescId" required>
+                        <div class="relative flex items-center">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                            <input type="text"
+                                   x-model="soDescSearchText"
+                                   @focus="soDescDropdownOpen = true"
+                                   @click="soDescDropdownOpen = true"
+                                   @input="soDescDropdownOpen = true; if (!soDescSearchText.trim()) { selectedSoDescId = ''; }"
+                                   placeholder="Ketik & pilih Deskripsi SO..."
+                                   autocomplete="off"
+                                   required
+                                   class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20">
+                            <button type="button"
+                                    x-show="selectedSoDescId || soDescSearchText"
+                                    x-cloak
+                                    @click="clearSoDesc()"
+                                    class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button"
+                                    x-show="!selectedSoDescId && !soDescSearchText"
+                                    @click="soDescDropdownOpen = !soDescDropdownOpen"
+                                    class="absolute right-2.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div x-show="soDescDropdownOpen"
+                             x-cloak
+                             class="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                            <template x-for="desc in filteredSoDescriptionOptions" :key="'so-desc-' + desc.id">
+                                <button type="button"
+                                        @click="selectSoDesc(desc)"
+                                        :class="String(selectedSoDescId) === String(desc.id) ? 'bg-amber-50 text-amber-900' : 'hover:bg-slate-50 text-slate-800'"
+                                        class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer">
+                                    <span class="font-bold truncate" x-text="desc.name"></span>
+                                    <span class="text-[10px] font-mono text-slate-400 shrink-0" x-text="desc.code"></span>
+                                </button>
+                            </template>
+                            <div x-show="filteredSoDescriptionOptions.length === 0" class="px-3 py-3 text-center text-[11px] text-slate-400 italic">
+                                Belum ada Master Deskripsi SO untuk cluster ini.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
                         <input type="text" name="notes" placeholder="e.g. Titip nota asli, kirim sore" class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
                     </div>
                 </div>
@@ -1142,20 +1191,24 @@
                 selectedWarehouseName: '',
                 selectedSalesId: '',
                 selectedCustomerId: '',
+                selectedSoDescId: '',
                 creditInfo: null,
 
-                // Searchable Combobox State (Customer, Sales, Gudang Sumber)
+                // Searchable Combobox State (Customer, Sales, Gudang Sumber, Deskripsi SO)
                 customerSearchText: '',
                 customerDropdownOpen: false,
                 salesSearchText: '',
                 salesDropdownOpen: false,
                 warehouseSearchText: '',
                 warehouseDropdownOpen: false,
+                soDescSearchText: '',
+                soDescDropdownOpen: false,
 
                 // Data Records
                 allOrders: rawOrders,
                 allClusters: @json($clusters ?? []),
                 allTaps: @json($taps ?? []),
+                allSoDescriptions: @json($soDescriptions ?? []),
 
                 // Filter Client-Side: Tanggal, Wilayah, Status & Search (Default AUTO HARI INI)
                 startDate: todayStr,
@@ -1265,6 +1318,14 @@
                     this.selectedWarehouseId = wh.id;
                     this.warehouseSearchText = `[${wh.type}] ${wh.name}`;
                     this.warehouseDropdownOpen = false;
+                    // Reset Deskripsi SO jika cluster gudang berubah dan deskripsi lama beda cluster
+                    if (this.selectedSoDescId) {
+                        const curDesc = this.allSoDescriptions.find(d => String(d.id) === String(this.selectedSoDescId));
+                        if (curDesc && wh.cluster_id && String(curDesc.cluster_id) !== String(wh.cluster_id)) {
+                            this.selectedSoDescId = '';
+                            this.soDescSearchText = '';
+                        }
+                    }
                     this.onWarehouseChange();
                 },
 
@@ -1273,6 +1334,37 @@
                     this.warehouseSearchText = '';
                     this.warehouseDropdownOpen = true;
                     this.onWarehouseChange();
+                },
+
+                get activeSoClusterId() {
+                    if (!this.selectedWarehouseId) return null;
+                    const wh = this.warehouses.find(w => String(w.id) === String(this.selectedWarehouseId));
+                    return wh && wh.cluster_id ? String(wh.cluster_id) : null;
+                },
+
+                get filteredSoDescriptionOptions() {
+                    let list = Array.isArray(this.allSoDescriptions) ? this.allSoDescriptions : [];
+                    if (this.activeSoClusterId) {
+                        list = list.filter(d => String(d.cluster_id) === this.activeSoClusterId);
+                    }
+                    const q = String(this.soDescSearchText || '').trim().toLowerCase();
+                    if (!q) return list.slice(0, 80);
+                    return list.filter(d =>
+                        String(d.name || '').toLowerCase().includes(q) ||
+                        String(d.code || '').toLowerCase().includes(q)
+                    ).slice(0, 80);
+                },
+
+                selectSoDesc(desc) {
+                    this.selectedSoDescId = String(desc.id);
+                    this.soDescSearchText = desc.name;
+                    this.soDescDropdownOpen = false;
+                },
+
+                clearSoDesc() {
+                    this.selectedSoDescId = '';
+                    this.soDescSearchText = '';
+                    this.soDescDropdownOpen = true;
                 },
 
                 get voidCount() {

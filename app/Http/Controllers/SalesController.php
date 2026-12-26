@@ -5,36 +5,48 @@ namespace App\Http\Controllers;
 use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Carbon\Carbon;
 
 class SalesController extends Controller
 {
     public function index()
     {
+        $hasSoDesc = Schema::hasTable('so_descriptions') && Schema::hasColumn('sales_orders', 'so_description_id');
+
         // 1. Ambil daftar Sales Orders (Header) terfilter TerritoryScope
-        $ordersRaw = TerritoryScope::applyTapScope(DB::table('sales_orders'), 'sales_orders.tap_id')
+        $ordersQuery = TerritoryScope::applyTapScope(DB::table('sales_orders'), 'sales_orders.tap_id')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
             ->join('sales', 'sales_orders.sales_id', '=', 'sales.id')
             ->join('taps', 'sales_orders.tap_id', '=', 'taps.id')
             ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
             ->leftJoin('areas', 'clusters.area_id', '=', 'areas.id')
             ->join('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
-            ->leftJoin('consignments', 'sales_orders.consignment_id', '=', 'consignments.id')
-            ->select(
-                'sales_orders.*',
-                'customers.name as customer_name',
-                'customers.code as customer_code',
-                'customers.type as customer_type',
-                'sales.name as sales_name',
-                'taps.name as tap_name',
-                'taps.cluster_id',
-                'clusters.name as cluster_name',
-                'clusters.area_id',
-                'areas.name as area_name',
-                'warehouses.name as warehouse_name',
-                'warehouses.type as warehouse_type',
-                'consignments.doc_number as consignment_number'
-            )
+            ->leftJoin('consignments', 'sales_orders.consignment_id', '=', 'consignments.id');
+
+        $selectCols = [
+            'sales_orders.*',
+            'customers.name as customer_name',
+            'customers.code as customer_code',
+            'customers.type as customer_type',
+            'sales.name as sales_name',
+            'taps.name as tap_name',
+            'taps.cluster_id',
+            'clusters.name as cluster_name',
+            'clusters.area_id',
+            'areas.name as area_name',
+            'warehouses.name as warehouse_name',
+            'warehouses.type as warehouse_type',
+            'consignments.doc_number as consignment_number',
+        ];
+        if ($hasSoDesc) {
+            $ordersQuery->leftJoin('so_descriptions', 'sales_orders.so_description_id', '=', 'so_descriptions.id');
+            $selectCols[] = 'so_descriptions.name as so_description_name';
+            $selectCols[] = 'so_descriptions.code as so_description_code';
+        }
+
+        $ordersRaw = $ordersQuery
+            ->select($selectCols)
             ->orderBy('sales_orders.id', 'desc')
             ->get();
 
@@ -169,6 +181,7 @@ class SalesController extends Controller
                 ->select(
                     'warehouses.*',
                     'taps.name as tap_name',
+                    'taps.cluster_id',
                     'clusters.name as cluster_name',
                     'areas.name as area_name'
                 ),
@@ -206,6 +219,16 @@ class SalesController extends Controller
             'taps.id'
         )->get();
 
+        $soDescriptions = Schema::hasTable('so_descriptions')
+            ? TerritoryScope::applyClusterScope(
+                DB::table('so_descriptions')
+                    ->where('so_descriptions.status', 'ACTIVE')
+                    ->select('so_descriptions.id', 'so_descriptions.cluster_id', 'so_descriptions.code', 'so_descriptions.name')
+                    ->orderBy('so_descriptions.name'),
+                'so_descriptions.cluster_id'
+            )->get()
+            : collect([]);
+
         return view('sales.index', compact(
             'orders',
             'deliveries',
@@ -219,7 +242,8 @@ class SalesController extends Controller
             'iccidEnabled',
             'areas',
             'clusters',
-            'taps'
+            'taps',
+            'soDescriptions'
         ));
     }
 
@@ -228,8 +252,9 @@ class SalesController extends Controller
         $customerId = (int)$request->input('customer_id');
         $salesId = (int)$request->input('sales_id');
         $warehouseId = (int)$request->input('warehouse_id');
+        $soDescriptionId = $request->filled('so_description_id') ? (int) $request->input('so_description_id') : null;
         $orderDate = $request->input('order_date', date('Y-m-d'));
-        $notes = $request->input('notes', 'Pesanan Penjualan (SO)');
+        $notes = trim((string) $request->input('notes', ''));
         $itemsData = $request->input('items', []);
 
         if (!$customerId || !$salesId) {
@@ -283,7 +308,30 @@ class SalesController extends Controller
 
         $sales = DB::table('sales')->where('id', $salesId)->first();
         if (!$sales) {
-            return redirect()->back()->with('error', 'Sales tidak ditemukan!');
+            return redirect()->back()->with('error', 'Data Sales tidak ditemukan!');
+        }
+
+        // Validasi WAJIB Deskripsi SO per Cluster (jika tabel master so_descriptions sudah ada)
+        if (Schema::hasTable('so_descriptions') && Schema::hasColumn('sales_orders', 'so_description_id')) {
+            if (!$soDescriptionId) {
+                return redirect()->back()->withInput()->with('error', 'Deskripsi SO wajib dipilih!');
+            }
+            $whClusterId = DB::table('warehouses')
+                ->join('taps', 'warehouses.tap_id', '=', 'taps.id')
+                ->where('warehouses.id', $warehouseId)
+                ->value('taps.cluster_id');
+
+            $soDescRow = DB::table('so_descriptions')
+                ->where('id', $soDescriptionId)
+                ->where('status', 'ACTIVE')
+                ->first();
+
+            if (!$soDescRow) {
+                return redirect()->back()->withInput()->with('error', 'Deskripsi SO yang dipilih tidak valid atau sudah non-aktif.');
+            }
+            if ($whClusterId && (int) $soDescRow->cluster_id !== (int) $whClusterId) {
+                return redirect()->back()->withInput()->with('error', 'Deskripsi SO yang dipilih tidak sesuai dengan Cluster gudang/sales terkait.');
+            }
         }
         if ($sales->tap_id && !TerritoryScope::canAccessTap((int)$sales->tap_id)) {
             return redirect()->back()->with('error', 'Akses ditolak: Sales berada di luar wilayah wewenang Anda!');
@@ -451,7 +499,7 @@ class SalesController extends Controller
             }
 
             // Simpan Header SO
-            $soId = DB::table('sales_orders')->insertGetId(\App\Services\AuditStamp::onCreateTx('sales_orders', [
+            $soPayload = [
                 'doc_type' => 'SO',
                 'doc_number' => $docNumber,
                 'tap_id' => $sales->tap_id,
@@ -464,10 +512,14 @@ class SalesController extends Controller
                 'subtotal' => $grandTotal,
                 'discount' => 0,
                 'grand_total' => $grandTotal,
-                'notes' => $notes,
+                'notes' => $notes !== '' ? $notes : null,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]));
+            ];
+            if (Schema::hasColumn('sales_orders', 'so_description_id')) {
+                $soPayload['so_description_id'] = $soDescriptionId;
+            }
+            $soId = DB::table('sales_orders')->insertGetId(\App\Services\AuditStamp::onCreateTx('sales_orders', $soPayload));
 
             // Simpan Items SO
             foreach ($preparedItems as $item) {

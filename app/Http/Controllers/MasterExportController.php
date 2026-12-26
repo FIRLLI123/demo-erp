@@ -31,6 +31,7 @@ class MasterExportController extends Controller
             'banks' => $this->exportBanks($request),
             'vendors' => $this->exportVendors($request),
             'cutoffs' => $this->exportCutoffs($request),
+            'so_descriptions' => $this->exportSoDescriptions($request),
             'users' => $this->exportUsers($request),
             default => abort(404, 'Jenis export master tidak dikenali.'),
         };
@@ -728,5 +729,59 @@ class MasterExportController extends Controller
         }, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
+    }
+
+    private function exportSoDescriptions(Request $request)
+    {
+        $clusterId = trim((string) $request->input('cluster_id', 'ALL'));
+        $status = strtoupper(trim((string) $request->input('status', 'ALL')));
+        $q = trim((string) $request->input('q', ''));
+
+        $query = DB::table('so_descriptions')
+            ->join('clusters', 'so_descriptions.cluster_id', '=', 'clusters.id')
+            ->leftJoin('areas', 'clusters.area_id', '=', 'areas.id')
+            ->select(
+                'so_descriptions.*',
+                'clusters.name as cluster_name',
+                'areas.name as area_name'
+            );
+
+        TerritoryScope::applyClusterScope($query, 'so_descriptions.cluster_id');
+
+        if ($clusterId !== '' && $clusterId !== 'ALL' && is_numeric($clusterId)) {
+            $query->where('so_descriptions.cluster_id', (int) $clusterId);
+        }
+        if (in_array($status, ['ACTIVE', 'INACTIVE'], true)) {
+            $query->where('so_descriptions.status', $status);
+        }
+        if ($q !== '') {
+            $like = "%{$q}%";
+            $query->where(fn ($w) => $w->where('so_descriptions.name', 'like', $like)
+                ->orWhere('so_descriptions.code', 'like', $like)
+                ->orWhere('clusters.name', 'like', $like));
+        }
+
+        $rows = $query->orderBy('clusters.name')->orderBy('so_descriptions.name')->get()->values()->map(fn ($r, $i) => [
+            $i + 1,
+            $r->code ?? '-',
+            $r->name ?? '-',
+            $r->cluster_name ?? '-',
+            $r->area_name ?? '-',
+            $r->status ?? 'ACTIVE',
+            $r->created_by ?? '-',
+            $r->updated_by ?? '-',
+        ])->all();
+
+        return $this->streamStyledXlsx(
+            'MASTER DESKRIPSI SALES ORDER (SO)',
+            $this->buildFilterSubtitle([
+                $clusterId !== 'ALL' ? "Cluster ID: {$clusterId}" : null,
+                $status !== 'ALL' ? "Status: {$status}" : null,
+                $q !== '' ? "Cari: {$q}" : null,
+            ]),
+            ['No', 'Kode', 'Deskripsi SO', 'Cluster', 'Area', 'Status', 'Dibuat Oleh', 'Diubah Oleh'],
+            $rows,
+            'Master_Deskripsi_SO_' . now()->format('Ymd_Hi') . '.xlsx'
+        );
     }
 }

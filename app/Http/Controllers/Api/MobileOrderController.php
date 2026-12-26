@@ -1302,6 +1302,25 @@ class MobileOrderController extends Controller
         // Ambil Program Event aktif yang sesuai wilayah sales & berlaku hari ini
         $programsPayload = $this->getApplicableProgramsPayload($territory, $todayStr, $normalPriceByProduct);
 
+        // Ambil Master Deskripsi SO aktif sesuai cluster sales
+        $soDescriptionsPayload = [];
+        $clusterId = $territory['cluster_id'] ?? null;
+        if (Schema::hasTable('so_descriptions') && $clusterId) {
+            $soDescriptionsPayload = DB::table('so_descriptions')
+                ->where('cluster_id', (int) $clusterId)
+                ->where('status', 'ACTIVE')
+                ->orderBy('name')
+                ->get()
+                ->map(fn ($d) => [
+                    'id' => (int) $d->id,
+                    'cluster_id' => (int) $d->cluster_id,
+                    'code' => (string) ($d->code ?? ''),
+                    'name' => (string) ($d->name ?? ''),
+                ])
+                ->values()
+                ->all();
+        }
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -1326,6 +1345,7 @@ class MobileOrderController extends Controller
                 'product_types' => $productTypesPayload,
                 'products' => $productsPayload,
                 'programs' => $programsPayload,
+                'so_descriptions' => $soDescriptionsPayload,
             ],
         ]);
     }
@@ -1347,6 +1367,7 @@ class MobileOrderController extends Controller
             'customer_id' => 'required|integer',
             'checkin_id' => 'nullable|integer',
             'program_id' => 'nullable|integer',
+            'so_description_id' => 'nullable|integer',
             'notes' => 'nullable|string|max:255',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|integer',
@@ -1367,7 +1388,37 @@ class MobileOrderController extends Controller
         $sales = $ctx['sales'];
         $customerId = (int) $request->input('customer_id');
         $programId = $request->input('program_id') ? (int) $request->input('program_id') : null;
+        $soDescriptionId = $request->input('so_description_id') ? (int) $request->input('so_description_id') : null;
         $rawNotes = trim((string) $request->input('notes', ''));
+
+        // Validasi WAJIB Deskripsi SO per Cluster jika master so_descriptions sudah ada
+        if (Schema::hasTable('so_descriptions') && Schema::hasColumn('sales_orders', 'so_description_id')) {
+            if (!$soDescriptionId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Deskripsi SO wajib dipilih sebelum mengirim pesanan.',
+                ], 422);
+            }
+            $salesClusterId = $sales->tap_id
+                ? DB::table('taps')->where('id', $sales->tap_id)->value('cluster_id')
+                : null;
+            $soDescRow = DB::table('so_descriptions')
+                ->where('id', $soDescriptionId)
+                ->where('status', 'ACTIVE')
+                ->first();
+            if (!$soDescRow) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Deskripsi SO yang dipilih tidak valid atau sudah non-aktif.',
+                ], 422);
+            }
+            if ($salesClusterId && (int) $soDescRow->cluster_id !== (int) $salesClusterId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Deskripsi SO tidak sesuai dengan wilayah Cluster Anda.',
+                ], 422);
+            }
+        }
 
         $customer = DB::table('customers')
             ->where('id', $customerId)
@@ -1593,6 +1644,9 @@ class MobileOrderController extends Controller
             ];
             if (Schema::hasColumn('sales_orders', 'program_id')) {
                 $soInsert['program_id'] = $selectedProgram ? $selectedProgram->id : null;
+            }
+            if (Schema::hasColumn('sales_orders', 'so_description_id')) {
+                $soInsert['so_description_id'] = $soDescriptionId;
             }
             $soId = DB::table('sales_orders')->insertGetId(\App\Services\AuditStamp::onCreateTx('sales_orders', $soInsert, $user));
 

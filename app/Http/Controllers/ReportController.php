@@ -25,6 +25,7 @@ class ReportController extends Controller
         if (!in_array($orderSource, ['ALL', 'DIRECT', 'CONSIGNMENT'], true)) {
             $orderSource = 'ALL';
         }
+        $soDescriptionId = trim((string) $request->input('so_description_id', 'ALL'));
 
         // Master data filter dibatasi sesuai TerritoryScope user
         $areas = TerritoryScope::applyAreaScope(
@@ -66,6 +67,15 @@ class ReportController extends Controller
             $perPage = 25;
         }
 
+        $soDescriptions = \Illuminate\Support\Facades\Schema::hasTable('so_descriptions')
+            ? TerritoryScope::applyClusterScope(
+                DB::table('so_descriptions')
+                    ->select('so_descriptions.id', 'so_descriptions.cluster_id', 'so_descriptions.code', 'so_descriptions.name', 'so_descriptions.status')
+                    ->orderBy('so_descriptions.name'),
+                'so_descriptions.cluster_id'
+            )->get()
+            : collect([]);
+
         $data = $this->getReportData($reportType, $startDate, $endDate, $tapId, $warehouseId, $format, $areaId, $clusterId, $perPage);
 
         return view('reports.index', [
@@ -76,6 +86,8 @@ class ReportController extends Controller
             'depositType' => $depositType,
             'arStatus' => $arStatus,
             'orderSource' => $orderSource,
+            'soDescriptionId' => $soDescriptionId,
+            'soDescriptions' => $soDescriptions,
             'startDate' => $startDate,
             'endDate' => $endDate,
             'areaId' => $areaId,
@@ -410,6 +422,12 @@ class ReportController extends Controller
             $query->where('sales_orders.warehouse_id', $whId);
         }
 
+        $soDescIdFilter = trim((string) request()->input('so_description_id', 'ALL'));
+        if ($soDescIdFilter !== '' && $soDescIdFilter !== 'ALL' && is_numeric($soDescIdFilter)
+            && \Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'so_description_id')) {
+            $query->where('sales_orders.so_description_id', (int) $soDescIdFilter);
+        }
+
         // Server-side SQL pagination untuk tampilan Web (ringan & cepat walau jutaan baris)
         if ($perPage !== null) {
             $agg = (clone $query)->reorder()->select([])->selectRaw("
@@ -740,21 +758,34 @@ class ReportController extends Controller
             });
         }
 
-        $query->select(
-                'sales_orders.*',
-                'consignments.doc_number as consignment_number',
-                'customers.name as customer_name',
-                'customers.code as customer_code',
-                'customers.type as customer_type',
-                'sales.name as sales_name',
-                'warehouses.name as warehouse_name',
-                'taps.name as tap_name',
-                'clusters.name as cluster_name',
-                'goods_deliveries.doc_number as gd_number',
-                'goods_deliveries.delivery_date as gd_date',
-                'accounts_receivable.doc_number as ar_number',
-                'accounts_receivable.status as ar_status'
-            )
+        $hasSoDesc = \Illuminate\Support\Facades\Schema::hasTable('so_descriptions')
+            && \Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'so_description_id');
+
+        if ($hasSoDesc) {
+            $query->leftJoin('so_descriptions', 'sales_orders.so_description_id', '=', 'so_descriptions.id');
+        }
+
+        $soSelectCols = [
+            'sales_orders.*',
+            'consignments.doc_number as consignment_number',
+            'customers.name as customer_name',
+            'customers.code as customer_code',
+            'customers.type as customer_type',
+            'sales.name as sales_name',
+            'warehouses.name as warehouse_name',
+            'taps.name as tap_name',
+            'clusters.name as cluster_name',
+            'goods_deliveries.doc_number as gd_number',
+            'goods_deliveries.delivery_date as gd_date',
+            'accounts_receivable.doc_number as ar_number',
+            'accounts_receivable.status as ar_status',
+        ];
+        if ($hasSoDesc) {
+            $soSelectCols[] = 'so_descriptions.name as so_description_name';
+            $soSelectCols[] = 'so_descriptions.code as so_description_code';
+        }
+
+        $query->select($soSelectCols)
             ->orderBy('sales_orders.id', 'desc');
 
         TerritoryScope::applyTapScope($query, 'sales_orders.tap_id');
@@ -768,6 +799,11 @@ class ReportController extends Controller
         }
         if ($tapId !== 'ALL' && !empty($tapId)) $query->where('sales_orders.tap_id', $tapId);
         if ($whId !== 'ALL' && !empty($whId)) $query->where('sales_orders.warehouse_id', $whId);
+
+        $soDescIdFilter = trim((string) request()->input('so_description_id', 'ALL'));
+        if ($hasSoDesc && $soDescIdFilter !== '' && $soDescIdFilter !== 'ALL' && is_numeric($soDescIdFilter)) {
+            $query->where('sales_orders.so_description_id', (int) $soDescIdFilter);
+        }
 
         if ($perPage !== null) {
             $agg = (clone $query)->reorder()->select([])->selectRaw("
