@@ -41,8 +41,10 @@ class SalesController extends Controller
         ];
         if ($hasSoDesc) {
             $ordersQuery->leftJoin('so_descriptions', 'sales_orders.so_description_id', '=', 'so_descriptions.id');
-            $selectCols[] = 'so_descriptions.name as so_description_name';
+            $selectCols[] = DB::raw("COALESCE(NULLIF(so_descriptions.name, ''), NULLIF(sales_orders.notes, '')) as so_description_name");
             $selectCols[] = 'so_descriptions.code as so_description_code';
+        } else {
+            $selectCols[] = 'sales_orders.notes as so_description_name';
         }
 
         $ordersRaw = $ordersQuery
@@ -253,8 +255,12 @@ class SalesController extends Controller
         $salesId = (int)$request->input('sales_id');
         $warehouseId = (int)$request->input('warehouse_id');
         $soDescriptionId = $request->filled('so_description_id') ? (int) $request->input('so_description_id') : null;
+        $soDescriptionText = trim((string) $request->input('so_description_text', ''));
         $orderDate = $request->input('order_date', date('Y-m-d'));
         $notes = trim((string) $request->input('notes', ''));
+        if ($soDescriptionText === '' && $notes !== '') {
+            $soDescriptionText = $notes;
+        }
         $itemsData = $request->input('items', []);
 
         if (!$customerId || !$salesId) {
@@ -311,27 +317,48 @@ class SalesController extends Controller
             return redirect()->back()->with('error', 'Data Sales tidak ditemukan!');
         }
 
-        // Validasi WAJIB Deskripsi SO per Cluster (jika tabel master so_descriptions sudah ada)
+        // Validasi WAJIB Deskripsi SO: bisa pilih dari Master (per Cluster) ATAU ketik Custom di Web
         if (Schema::hasTable('so_descriptions') && Schema::hasColumn('sales_orders', 'so_description_id')) {
-            if (!$soDescriptionId) {
-                return redirect()->back()->withInput()->with('error', 'Deskripsi SO wajib dipilih!');
+            if (!$soDescriptionId && $soDescriptionText === '') {
+                return redirect()->back()->withInput()->with('error', 'Deskripsi SO wajib dipilih atau diisi!');
             }
+
             $whClusterId = DB::table('warehouses')
                 ->join('taps', 'warehouses.tap_id', '=', 'taps.id')
                 ->where('warehouses.id', $warehouseId)
                 ->value('taps.cluster_id');
 
-            $soDescRow = DB::table('so_descriptions')
-                ->where('id', $soDescriptionId)
-                ->where('status', 'ACTIVE')
-                ->first();
+            if ($soDescriptionId) {
+                $soDescRow = DB::table('so_descriptions')
+                    ->where('id', $soDescriptionId)
+                    ->where('status', 'ACTIVE')
+                    ->first();
 
-            if (!$soDescRow) {
-                return redirect()->back()->withInput()->with('error', 'Deskripsi SO yang dipilih tidak valid atau sudah non-aktif.');
+                if (!$soDescRow) {
+                    return redirect()->back()->withInput()->with('error', 'Deskripsi SO yang dipilih tidak valid atau sudah non-aktif.');
+                }
+                if ($whClusterId && (int) $soDescRow->cluster_id !== (int) $whClusterId) {
+                    return redirect()->back()->withInput()->with('error', 'Deskripsi SO yang dipilih tidak sesuai dengan Cluster gudang/sales terkait.');
+                }
+                $notes = '';
+            } else {
+                // Cek apakah teks custom persis sama dengan salah satu Master Deskripsi SO aktif di cluster ini
+                $matchedMaster = DB::table('so_descriptions')
+                    ->where('status', 'ACTIVE')
+                    ->when($whClusterId, fn ($q) => $q->where('cluster_id', $whClusterId))
+                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($soDescriptionText)])
+                    ->first();
+
+                if ($matchedMaster) {
+                    $soDescriptionId = (int) $matchedMaster->id;
+                    $notes = '';
+                } else {
+                    $soDescriptionId = null;
+                    $notes = mb_substr($soDescriptionText, 0, 255);
+                }
             }
-            if ($whClusterId && (int) $soDescRow->cluster_id !== (int) $whClusterId) {
-                return redirect()->back()->withInput()->with('error', 'Deskripsi SO yang dipilih tidak sesuai dengan Cluster gudang/sales terkait.');
-            }
+        } elseif ($soDescriptionText !== '') {
+            $notes = mb_substr($soDescriptionText, 0, 255);
         }
         if ($sales->tap_id && !TerritoryScope::canAccessTap((int)$sales->tap_id)) {
             return redirect()->back()->with('error', 'Akses ditolak: Sales berada di luar wilayah wewenang Anda!');

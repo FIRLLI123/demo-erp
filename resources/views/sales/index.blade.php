@@ -204,21 +204,27 @@
                         <input type="date" name="order_date" value="{{ date('Y-m-d') }}" required class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
                     </div>
 
-                    <!-- Searchable Spinner: Deskripsi SO (Wajib, Per Cluster) -->
+                    <!-- Searchable Spinner + Custom Ketik: Deskripsi SO (Wajib) -->
                     <div class="relative" @click.outside="soDescDropdownOpen = false">
-                        <label class="block text-xs font-bold text-slate-700 mb-1">
-                            Deskripsi SO <span class="text-rose-500">*</span>
-                        </label>
-                        <input type="hidden" name="so_description_id" :value="selectedSoDescId" required>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-slate-700">
+                                Deskripsi SO <span class="text-rose-500">*</span>
+                            </label>
+                            <span x-show="selectedSoDescId" x-cloak class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">Master</span>
+                            <span x-show="!selectedSoDescId && soDescSearchText.trim().length > 0" x-cloak class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">Custom</span>
+                        </div>
+                        <input type="hidden" name="so_description_id" :value="selectedSoDescId">
                         <div class="relative flex items-center">
                             <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
                             <input type="text"
+                                   name="so_description_text"
                                    x-model="soDescSearchText"
                                    @focus="soDescDropdownOpen = true"
                                    @click="soDescDropdownOpen = true"
-                                   @input="soDescDropdownOpen = true; if (!soDescSearchText.trim()) { selectedSoDescId = ''; }"
-                                   placeholder="Ketik & pilih Deskripsi SO..."
+                                   @input="soDescDropdownOpen = true; selectedSoDescId = '';"
+                                   placeholder="Pilih master / ketik custom..."
                                    autocomplete="off"
+                                   maxlength="255"
                                    required
                                    class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-8 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20">
                             <button type="button"
@@ -237,7 +243,15 @@
                         </div>
                         <div x-show="soDescDropdownOpen"
                              x-cloak
-                             class="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                             class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                            <template x-if="soDescSearchText.trim().length > 0 && !filteredSoDescriptionOptions.some(d => String(d.name || '').toLowerCase() === soDescSearchText.trim().toLowerCase())">
+                                <button type="button"
+                                        @click="selectedSoDescId = ''; soDescDropdownOpen = false;"
+                                        class="w-full text-left px-3 py-2 bg-amber-50/70 hover:bg-amber-100/70 text-amber-900 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer">
+                                    <span class="truncate">Gunakan custom: <strong x-text="soDescSearchText.trim()"></strong></span>
+                                    <span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-900 shrink-0">CUSTOM</span>
+                                </button>
+                            </template>
                             <template x-for="desc in filteredSoDescriptionOptions" :key="'so-desc-' + desc.id">
                                 <button type="button"
                                         @click="selectSoDesc(desc)"
@@ -247,15 +261,10 @@
                                     <span class="text-[10px] font-mono text-slate-400 shrink-0" x-text="desc.code"></span>
                                 </button>
                             </template>
-                            <div x-show="filteredSoDescriptionOptions.length === 0" class="px-3 py-3 text-center text-[11px] text-slate-400 italic">
-                                Belum ada Master Deskripsi SO untuk cluster ini.
+                            <div x-show="filteredSoDescriptionOptions.length === 0 && soDescSearchText.trim().length === 0" class="px-3 py-3 text-center text-[11px] text-slate-400 italic">
+                                Belum ada Master Deskripsi SO untuk cluster ini. Ketik langsung untuk deskripsi custom.
                             </div>
                         </div>
-                    </div>
-
-                    <div class="md:col-span-2">
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
-                        <input type="text" name="notes" placeholder="e.g. Titip nota asli, kirim sore" class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
                     </div>
                 </div>
 
@@ -714,7 +723,6 @@
                             <th class="py-3 px-4">Customer</th>
                             <th class="py-3 px-4">Sales & Gudang</th>
                             <th class="py-3 px-4">Deskripsi SO</th>
-                            <th class="py-3 px-4">Catatan</th>
                             <th class="py-3 px-4 text-center">Qty</th>
                             <th class="py-3 px-4 text-right">Total</th>
                             <th class="py-3 px-4 text-center">Status</th>
@@ -760,20 +768,10 @@
                                     <span class="text-[10px] text-slate-400 font-mono">{{ $so->warehouse_name }}</span>
                                 </td>
 
-                                <td class="py-3.5 px-4 max-w-[160px]">
+                                <td class="py-3.5 px-4 max-w-[180px]">
                                     @if(!empty($so->so_description_name))
-                                        <span class="inline-block px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 truncate max-w-full" title="{{ $so->so_description_name }}">
+                                        <span class="inline-block px-2 py-0.5 rounded-md text-[10.5px] font-bold truncate max-w-full {{ !empty($so->so_description_id) ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200' }}" title="{{ $so->so_description_name }}">
                                             {{ $so->so_description_name }}
-                                        </span>
-                                    @else
-                                        <span class="text-slate-400 font-mono text-xs">-</span>
-                                    @endif
-                                </td>
-
-                                <td class="py-3.5 px-4 text-slate-600 max-w-[170px]">
-                                    @if(!empty($so->notes))
-                                        <span class="text-[11px] font-medium text-slate-700 block truncate" title="{{ $so->notes }}">
-                                            {{ $so->notes }}
                                         </span>
                                     @else
                                         <span class="text-slate-400 font-mono text-xs">-</span>
@@ -833,7 +831,7 @@
                         @endforeach
 
                         <tr x-show="filteredOrders.length === 0" x-cloak>
-                            <td colspan="10" class="py-8">
+                            <td colspan="9" class="py-8">
                                 <x-empty-state title="Tidak Ada Dokumen SO" description="Belum ada Sales Order yang sesuai dengan filter wilayah, tanggal, status, atau pencarian Anda." icon="file-search" />
                             </td>
                         </tr>
@@ -1028,21 +1026,13 @@
                         </div>
                     </div>
 
-                    <!-- Deskripsi SO & Catatan Pesanan (Notes) Banner -->
-                    <template x-if="selectedSo && (selectedSo.so_description_name || selectedSo.notes)">
-                        <div class="mb-4 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-                            <template x-if="selectedSo.so_description_name">
-                                <div class="flex items-center gap-1.5">
-                                    <span class="font-bold text-slate-700">Deskripsi SO:</span>
-                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" x-text="selectedSo.so_description_name"></span>
-                                </div>
-                            </template>
-                            <template x-if="selectedSo.notes">
-                                <div class="flex items-center gap-1.5">
-                                    <span class="font-bold text-slate-700">Catatan:</span>
-                                    <span class="text-slate-600" x-text="selectedSo.notes"></span>
-                                </div>
-                            </template>
+                    <!-- Deskripsi SO Banner -->
+                    <template x-if="selectedSo && selectedSo.so_description_name">
+                        <div class="mb-4 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 text-xs">
+                            <span class="font-bold text-slate-700">Deskripsi SO:</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold border"
+                                  :class="selectedSo.so_description_id ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200'"
+                                  x-text="selectedSo.so_description_name"></span>
                         </div>
                     </template>
 

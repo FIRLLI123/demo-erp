@@ -417,7 +417,9 @@ class ReportController extends Controller
             'warehouses.name as warehouse_name',
         ];
         if ($hasSoDescSummary) {
-            $summarySelectCols[] = 'so_descriptions.name as so_description_name';
+            $summarySelectCols[] = DB::raw("COALESCE(NULLIF(so_descriptions.name, ''), NULLIF(sales_orders.notes, '')) as so_description_name");
+        } else {
+            $summarySelectCols[] = 'sales_orders.notes as so_description_name';
         }
         $query->select($summarySelectCols);
 
@@ -802,8 +804,10 @@ class ReportController extends Controller
             'accounts_receivable.status as ar_status',
         ];
         if ($hasSoDesc) {
-            $soSelectCols[] = 'so_descriptions.name as so_description_name';
+            $soSelectCols[] = DB::raw("COALESCE(NULLIF(so_descriptions.name, ''), NULLIF(sales_orders.notes, '')) as so_description_name");
             $soSelectCols[] = 'so_descriptions.code as so_description_code';
+        } else {
+            $soSelectCols[] = 'sales_orders.notes as so_description_name';
         }
 
         $query->select($soSelectCols)
