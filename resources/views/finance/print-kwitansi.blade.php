@@ -124,7 +124,7 @@
                                             DEPOSIT {{ $alloc->ar_deposit_type }}
                                         </span>
                                     @elseif($alloc->so_channel === 'MOBILE_SALES')
-                                        <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-100 text-purple-700">FISIK &bull; MOBILE</span>
+                                        <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300">FISIK &bull; MOBILE</span>
                                     @else
                                         <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600">FISIK &bull; OFFICE</span>
                                     @endif

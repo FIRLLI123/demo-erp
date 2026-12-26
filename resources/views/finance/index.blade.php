@@ -544,7 +544,7 @@
                                                       x-text="'DEPOSIT ' + (ar.deposit_type || '')"></span>
                                             </template>
                                             <template x-if="ar.ar_category !== 'DEPOSIT' && ar.so_channel === 'MOBILE_SALES'">
-                                                <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-purple-100 text-purple-700 border border-purple-200">
+                                                <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
                                                     FISIK &bull; MOBILE
                                                 </span>
                                             </template>
@@ -1193,7 +1193,7 @@
                                             <td class="py-2 px-3">
                                                 <span class="font-mono text-slate-700" x-text="alloc.so_number || '-'"></span>
                                                 <template x-if="alloc.so_channel === 'MOBILE_SALES'">
-                                                    <span class="ml-1 px-1 py-0.2 rounded text-[9px] font-bold bg-purple-100 text-purple-700">MOBILE</span>
+                                                    <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300">MOBILE</span>
                                                 </template>
                                             </td>
                                             <td class="py-2 px-3 font-medium text-slate-800" x-text="alloc.sales_name || '-'"></td>
@@ -1476,7 +1476,7 @@
                                             <td class="py-2 px-3">
                                                 <span class="font-mono text-slate-700" x-text="alloc.so_number || '-'"></span>
                                                 <template x-if="alloc.so_channel === 'MOBILE_SALES'">
-                                                    <span class="ml-1 px-1 py-0.2 rounded text-[9px] font-bold bg-purple-100 text-purple-700">MOBILE</span>
+                                                    <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300">MOBILE</span>
                                                 </template>
                                             </td>
                                             <td class="py-2 px-3 font-medium text-slate-800" x-text="alloc.sales_name || '-'"></td>
