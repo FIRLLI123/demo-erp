@@ -26,6 +26,7 @@
         autoSubmit: {{ $autoSubmit ? 'true' : 'false' }},
         isStandalone: {{ $isStandalone ? 'true' : 'false' }}
      })"
+     @click.outside="open = false"
      class="relative">
 
     @if($isStandalone)
@@ -45,7 +46,6 @@
     <div class="flex items-center gap-1.5">
         <button type="button"
                 @click="togglePopover()"
-                @click.outside="open = false"
                 class="w-full text-xs font-bold bg-white text-slate-800 border rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-2xs hover:border-slate-300 transition-all cursor-pointer text-left min-w-[200px]"
                 :class="hasActiveRange ? 'border-rose-400 ring-2 ring-rose-500/10 text-rose-950 bg-rose-50/20' : 'border-slate-200'">
             <div class="flex items-center gap-2 min-w-0">
@@ -149,12 +149,14 @@
                         <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Dari:</label>
                         <input type="date"
                                x-model="customStart"
+                               @change="if (customStart) { startDate = customStart; if (customEnd && customEnd < customStart) { customEnd = customStart; endDate = customStart; } }"
                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:border-rose-500">
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Sampai:</label>
                         <input type="date"
                                x-model="customEnd"
+                               @change="if (customEnd) { endDate = customEnd; if (customStart && customStart > customEnd) { customStart = customEnd; startDate = customEnd; } }"
                                class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:border-rose-500">
                     </div>
                 </div>
