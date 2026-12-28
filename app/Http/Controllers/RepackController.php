@@ -423,13 +423,21 @@ class RepackController extends Controller
 
     public function storeRi(Request $request)
     {
-        $roDocNumber = $request->input('ref_ro_doc_number');
-        $outputProductId = (int)$request->input('output_product_id');
+        $roDocNumber = trim((string) $request->input('ref_ro_doc_number', ''));
         $repackDate = $request->input('repack_date', date('Y-m-d'));
-        $notes = $request->input('notes', 'Pemasukan Produk Hasil Repack');
+        $notes = trim((string) $request->input('notes', 'Pemasukan Produk Hasil Repack'));
 
-        if (!$roDocNumber || !$outputProductId) {
-            return redirect()->back()->with('error', 'Pilih Dokumen RO Referensi dan Produk Hasil Repack!');
+        // Dukung multi-item output (items[i][product_id], items[i][quantity]) + fallback single output_product_id
+        $rawItems = $request->input('items', []);
+        if (empty($rawItems) && $request->filled('output_product_id')) {
+            $rawItems = [[
+                'product_id' => (int) $request->input('output_product_id'),
+                'quantity' => null, // akan diisi otomatis = target qty RO
+            ]];
+        }
+
+        if (!$roDocNumber || empty($rawItems)) {
+            return redirect()->back()->with('error', 'Pilih Dokumen RO Referensi dan minimal 1 Produk Hasil Repack!');
         }
 
         $ro = DB::table('repacks')
@@ -450,26 +458,67 @@ class RepackController extends Controller
             return redirect()->back()->with('error', "Dokumen RO {$roDocNumber} sudah selesai di-repack sebelumnya!");
         }
 
-        $outProd = DB::table('products')->where('id', $outputProductId)->first();
-        if (!$outProd) {
-            return redirect()->back()->with('error', 'Produk hasil tidak valid!');
-        }
-
         $iccidEnabled = (bool) config('erp.enable_iccid', false);
 
-        // Ambil komponen fisik pertama dari RO ini
+        // Ambil komponen fisik pertama dari RO ini sebagai target total qty output
         $comp1Item = DB::table('repack_items')
             ->where('repack_id', $ro->id)
             ->where('item_type', 'INPUT')
             ->orderBy('id', 'asc')
             ->first();
 
-        $outputQty = $comp1Item ? (int)$comp1Item->quantity : 1;
-        $totalAmount = (float)$ro->total_amount;
-        $unitCost = $outputQty > 0 ? ($totalAmount / $outputQty) : $totalAmount;
+        $roTargetQty = $comp1Item ? (int) $comp1Item->quantity : 1;
+        $totalAmount = (float) $ro->total_amount;
+
+        // Validasi & agregasi item output (jika produk sama dipilih di >1 baris, gabungkan qty-nya)
+        $qtyByProduct = [];
+        foreach ($rawItems as $row) {
+            $pid = (int) ($row['product_id'] ?? 0);
+            $qty = isset($row['quantity']) && $row['quantity'] !== null && $row['quantity'] !== ''
+                ? (int) $row['quantity']
+                : $roTargetQty;
+            if ($pid <= 0) {
+                continue;
+            }
+            if ($qty <= 0) {
+                return redirect()->back()->with('error', 'Kuantitas setiap item produk hasil RI minimal 1 pcs!');
+            }
+            $qtyByProduct[$pid] = ($qtyByProduct[$pid] ?? 0) + $qty;
+        }
+
+        if (empty($qtyByProduct)) {
+            return redirect()->back()->with('error', 'Pilih minimal 1 Produk Hasil Repack yang valid!');
+        }
+
+        $totalOutputQty = array_sum($qtyByProduct);
+        if ($totalOutputQty !== $roTargetQty) {
+            return redirect()->back()->with(
+                'error',
+                "Total kuantitas produk hasil RI ({$totalOutputQty} pcs) harus sama persis dengan kuantitas bahan fisik RO ({$roTargetQty} pcs)!"
+            );
+        }
+
+        $productMap = DB::table('products')
+            ->whereIn('id', array_keys($qtyByProduct))
+            ->get()
+            ->keyBy('id');
+
+        foreach (array_keys($qtyByProduct) as $pid) {
+            if (!isset($productMap[$pid])) {
+                return redirect()->back()->with('error', "Produk hasil ID #{$pid} tidak valid!");
+            }
+        }
+
+        $unitCost = $roTargetQty > 0 ? ($totalAmount / $roTargetQty) : $totalAmount;
 
         DB::beginTransaction();
         try {
+            // Lock RO agar kebal double-submit
+            $lockedRo = DB::table('repacks')->where('id', $ro->id)->lockForUpdate()->first();
+            if (!$lockedRo || $lockedRo->status !== 'OPEN') {
+                throw new \Exception("Dokumen RO {$roDocNumber} sudah selesai di-repack oleh proses lain.");
+            }
+
             // Generate No Dokumen RI
             $docNumber = \App\Services\DocumentNumberService::generate('RI', 'repacks', ['warehouse_id' => $ro->warehouse_id], $repackDate, ['doc_type' => 'RPKIN']);
 
@@ -487,17 +536,98 @@ class RepackController extends Controller
                 'updated_at' => now(),
             ]));
 
-            // Insert item output ke repack_items
-            DB::table('repack_items')->insert(\App\Services\AuditStamp::onCreateTx('repack_items', [
-                'repack_id' => $riId,
-                'product_id' => $outputProductId,
-                'item_type' => 'OUTPUT',
-                'quantity' => $outputQty,
-                'unit_cost' => $unitCost,
-                'subtotal' => $totalAmount,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]));
+            // Urutkan product_id ASC agar lock stock_balances bebas deadlock
+            ksort($qtyByProduct);
+            $productIds = array_keys($qtyByProduct);
+            $itemCount = count($productIds);
+            $allocatedAmount = 0.0;
+            $summaryParts = [];
+
+            foreach ($productIds as $idx => $outPid) {
+                $itemQty = (int) $qtyByProduct[$outPid];
+                $outProd = $productMap[$outPid];
+                $isLast = ($idx === $itemCount - 1);
+                $itemSubtotal = $isLast
+                    ? round(max(0, $totalAmount - $allocatedAmount), 2)
+                    : round($unitCost * $itemQty, 2);
+                $allocatedAmount += $itemSubtotal;
+
+                // Insert item output ke repack_items
+                DB::table('repack_items')->insert(\App\Services\AuditStamp::onCreateTx('repack_items', [
+                    'repack_id' => $riId,
+                    'product_id' => $outPid,
+                    'item_type' => 'OUTPUT',
+                    'quantity' => $itemQty,
+                    'unit_cost' => round($unitCost, 2),
+                    'subtotal' => $itemSubtotal,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]));
+
+                // Konversi unit ICCID per item jika fitur ICCID aktif
+                if ($iccidEnabled) {
+                    $iccidIds = DB::table('iccid_units')
+                        ->where('last_doc_type', 'RPKOUT')
+                        ->where('last_doc_number', $ro->doc_number)
+                        ->orderBy('id', 'asc')
+                        ->limit($itemQty)
+                        ->pluck('id')
+                        ->all();
+
+                    if (!empty($iccidIds)) {
+                        DB::table('iccid_units')
+                            ->whereIn('id', $iccidIds)
+                            ->update([
+                                'product_id' => $outPid,
+                                'status' => 'AVAILABLE',
+                                'last_doc_type' => 'RPKIN',
+                                'last_doc_number' => $docNumber,
+                                'updated_at' => now(),
+                            ]);
+                    }
+                }
+
+                // Tambah stok Produk Baru di gudang (dengan row lock)
+                $destBalanceRow = DB::table('stock_balances')
+                    ->where('warehouse_id', $ro->warehouse_id)
+                    ->where('product_id', $outPid)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($destBalanceRow) {
+                    $newBalance = (int) $destBalanceRow->quantity + $itemQty;
+                    DB::table('stock_balances')
+                        ->where('id', $destBalanceRow->id)
+                        ->update(['quantity' => $newBalance, 'updated_at' => now()]);
+                } else {
+                    $newBalance = $itemQty;
+                    DB::table('stock_balances')->insert([
+                        'warehouse_id' => $ro->warehouse_id,
+                        'product_id' => $outPid,
+                        'quantity' => $newBalance,
+                        'reserved_quantity' => 0,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                // Catat Kartu Stok (IN) per item
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
+                    'date' => $repackDate,
+                    'warehouse_id' => $ro->warehouse_id,
+                    'product_id' => $outPid,
+                    'doc_type' => 'RI',
+                    'doc_number' => $docNumber,
+                    'mutation_type' => 'IN',
+                    'quantity' => $itemQty,
+                    'balance_after' => $newBalance,
+                    'notes' => "Hasil Repack In dari {$ro->doc_number} (Nilai: Rp " . number_format($itemSubtotal, 0, ',', '.') . ")",
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]));
+
+                $summaryParts[] = "{$outProd->name} ({$itemQty} pcs)";
+            }
 
             // Update status RO menjadi COMPLETED
             DB::table('repacks')->where('id', $ro->id)->update(\App\Services\AuditStamp::onUpdateTx('repacks', [
@@ -505,60 +635,23 @@ class RepackController extends Controller
                 'updated_at' => now(),
             ]));
 
-            // Konversi unit ICCID jika fitur ICCID aktif
-            if ($iccidEnabled) {
-                DB::table('iccid_units')
-                    ->where('last_doc_type', 'RPKOUT')
-                    ->where('last_doc_number', $ro->doc_number)
-                    ->update([
-                        'product_id' => $outputProductId,
-                        'status' => 'AVAILABLE',
-                        'last_doc_type' => 'RPKIN',
-                        'last_doc_number' => $docNumber,
-                        'updated_at' => now(),
-                    ]);
-            }
-
-            // Tambah stok Produk Baru di gudang
-            $destBalanceRow = DB::table('stock_balances')
-                ->where('warehouse_id', $ro->warehouse_id)
-                ->where('product_id', $outputProductId)
-                ->first();
-
-            if ($destBalanceRow) {
-                $newBalance = $destBalanceRow->quantity + $outputQty;
-                DB::table('stock_balances')
-                    ->where('id', $destBalanceRow->id)
-                    ->update(['quantity' => $newBalance, 'updated_at' => now()]);
-            } else {
-                $newBalance = $outputQty;
-                DB::table('stock_balances')->insert([
-                    'warehouse_id' => $ro->warehouse_id,
-                    'product_id' => $outputProductId,
-                    'quantity' => $newBalance,
-                    'reserved_quantity' => 0,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-
-            // Catat Kartu Stok (IN)
-            DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
-                'date' => $repackDate,
-                'warehouse_id' => $ro->warehouse_id,
-                'product_id' => $outputProductId,
-                'doc_type' => 'RI',
-                'doc_number' => $docNumber,
-                'mutation_type' => 'IN',
-                'quantity' => $outputQty,
-                'balance_after' => $newBalance,
-                'notes' => "Hasil Repack In dari {$ro->doc_number} (Nilai: Rp " . number_format($totalAmount, 0, ',', '.') . ")",
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]));
-
             DB::commit();
-            return redirect()->route('inventory.repack')->with('success', "Dokumen {$docNumber} berhasil diterbitkan! {$outputQty} unit {$outProd->name} (Total Nilai: Rp " . number_format($totalAmount, 0, ',', '.') . ") resmi masuk ke stok gudang.");
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'REPACK_IN',
+                "Menerbitkan Repack In {$docNumber} (Ref: {$ro->doc_number}) berisi {$itemCount} item ({$totalOutputQty} pcs): " . implode(', ', $summaryParts) . ".",
+                $docNumber,
+                'INFO',
+                ['status_ro' => 'OPEN'],
+                ['status_ro' => 'COMPLETED', 'jumlah_item' => $itemCount, 'total_qty' => $totalOutputQty . ' pcs']
+            );
+
+            $msgDetail = $itemCount === 1
+                ? $summaryParts[0]
+                : "{$itemCount} item produk ({$totalOutputQty} pcs)";
+
+            return redirect()->route('inventory.repack')->with('success', "Dokumen {$docNumber} berhasil diterbitkan! {$msgDetail} (Total Nilai: Rp " . number_format($totalAmount, 0, ',', '.') . ") resmi masuk ke stok gudang.");
 
         } catch (\Throwable $e) {
             DB::rollBack();
