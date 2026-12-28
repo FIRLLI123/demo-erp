@@ -215,10 +215,32 @@
 
                                 <!-- Pihak Terkait & Pemohon -->
                                 <td class="py-3.5 px-4">
-                                    <span class="font-semibold text-slate-900 block" x-text="item.party_name"></span>
-                                    <span class="text-[10px] text-slate-500 block mt-0.5">
-                                        Diajukan: <strong class="font-medium text-slate-600" x-text="item.requestor_name"></strong>
-                                    </span>
+                                    <template x-if="item.approval_type === 'STOCK_MOVEMENT' && getSmDetail(item.reference_id)">
+                                        <div class="space-y-0.5">
+                                            <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+                                                <span class="text-[10px] font-bold uppercase text-slate-400">Dari:</span>
+                                                <span class="font-bold text-slate-900" x-text="getSmDetail(item.reference_id).source_warehouse_name"></span>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+                                                <span class="text-[10px] font-bold uppercase text-cyan-600">&rarr; Ke:</span>
+                                                <span class="font-bold text-cyan-800" x-text="getSmDetail(item.reference_id).dest_warehouse_name"></span>
+                                                <template x-if="getSmDetail(item.reference_id).is_sales_to_sales">
+                                                    <span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">ANTAR SALES</span>
+                                                </template>
+                                            </div>
+                                            <span class="text-[10px] text-slate-500 block">
+                                                Diajukan: <strong class="font-medium text-slate-600" x-text="item.requestor_name"></strong>
+                                            </span>
+                                        </div>
+                                    </template>
+                                    <template x-if="!(item.approval_type === 'STOCK_MOVEMENT' && getSmDetail(item.reference_id))">
+                                        <div>
+                                            <span class="font-semibold text-slate-900 block" x-text="item.party_name"></span>
+                                            <span class="text-[10px] text-slate-500 block mt-0.5">
+                                                Diajukan: <strong class="font-medium text-slate-600" x-text="item.requestor_name"></strong>
+                                            </span>
+                                        </div>
+                                    </template>
                                 </td>
 
                                 <!-- Nilai Nominal / Qty -->
@@ -229,7 +251,13 @@
                                             <span class="text-[10px] text-sky-600 font-medium">Total Qty</span>
                                         </div>
                                     </template>
-                                    <template x-if="item.approval_type !== 'STOCK_REQUEST'">
+                                    <template x-if="item.approval_type === 'STOCK_MOVEMENT'">
+                                        <div>
+                                            <span class="font-bold text-cyan-800 block font-mono" x-text="formatNumber(getSmDetail(item.reference_id)?.total_qty || 0) + ' pcs'"></span>
+                                            <span class="text-[10px] text-cyan-600 font-medium" x-text="(getSmDetail(item.reference_id)?.items?.length || 0) + ' item'"></span>
+                                        </div>
+                                    </template>
+                                    <template x-if="item.approval_type !== 'STOCK_REQUEST' && item.approval_type !== 'STOCK_MOVEMENT'">
                                         <div>
                                             <span class="font-bold text-slate-900 block font-mono" x-text="'Rp ' + formatNumber(item.requested_amount)"></span>
                                         </div>
@@ -238,6 +266,23 @@
 
                                 <!-- Alasan & Keterangan -->
                                 <td class="py-3.5 px-4 max-w-xs">
+                                    <template x-if="item.approval_type === 'STOCK_MOVEMENT' && getSmDetail(item.reference_id)?.items?.length">
+                                        <div class="mb-1 space-y-0.5">
+                                            <template x-for="(smIt, idx) in getSmDetail(item.reference_id).items.slice(0, 2)" :key="'sm-prev-' + item.id + '-' + idx">
+                                                <div class="flex items-center justify-between gap-2 text-[10.5px] bg-cyan-50/70 border border-cyan-100 rounded px-2 py-0.5">
+                                                    <span class="font-semibold text-slate-800 truncate" x-text="smIt.product_name"></span>
+                                                    <span class="font-mono font-bold text-cyan-800 shrink-0" x-text="formatNumber(smIt.quantity) + ' ' + (smIt.uom || 'pcs')"></span>
+                                                </div>
+                                            </template>
+                                            <template x-if="getSmDetail(item.reference_id).items.length > 2">
+                                                <button type="button"
+                                                        @click="openSmDetailModal(item)"
+                                                        class="text-[10px] font-bold text-cyan-700 hover:text-cyan-900 underline cursor-pointer">
+                                                    <span x-text="'+' + (getSmDetail(item.reference_id).items.length - 2) + ' item lainnya (lihat semua)'"></span>
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </template>
                                     <p class="text-slate-600 text-[11px] leading-relaxed line-clamp-2" :title="item.description" x-text="item.description || '-'"></p>
                                     <template x-if="item.approver_notes && item.status !== 'PENDING'">
                                         <div class="mt-1.5 p-1.5 bg-slate-50 border border-slate-200 rounded text-[10px] text-slate-700">
@@ -291,6 +336,13 @@
                                     </template>
                                     <template x-if="item.status === 'PENDING' && item.approval_type !== 'STOCK_REQUEST'">
                                         <div class="flex items-center justify-end gap-1.5">
+                                            <template x-if="item.approval_type === 'STOCK_MOVEMENT' && getSmDetail(item.reference_id)">
+                                                <button type="button"
+                                                        @click="openSmDetailModal(item)"
+                                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 hover:bg-cyan-100 transition shadow-xs cursor-pointer">
+                                                    Detail
+                                                </button>
+                                            </template>
                                             <button type="button"
                                                     @click="openConfirmModal(item.id, item.doc_number, item.party_name, 'APPROVE', formatNumber(item.requested_amount), item.approval_type, item.reference_id)"
                                                     class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs cursor-pointer">
@@ -304,7 +356,18 @@
                                         </div>
                                     </template>
                                     <template x-if="item.status !== 'PENDING'">
-                                        <span class="text-[11px] text-slate-400 italic">Selesai</span>
+                                        <div class="flex items-center justify-end gap-1.5">
+                                            <template x-if="item.approval_type === 'STOCK_MOVEMENT' && getSmDetail(item.reference_id)">
+                                                <button type="button"
+                                                        @click="openSmDetailModal(item)"
+                                                        class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition cursor-pointer">
+                                                    Lihat Detail
+                                                </button>
+                                            </template>
+                                            <template x-if="!(item.approval_type === 'STOCK_MOVEMENT' && getSmDetail(item.reference_id))">
+                                                <span class="text-[11px] text-slate-400 italic">Selesai</span>
+                                            </template>
+                                        </div>
                                     </template>
                                 </td>
                             </tr>
@@ -661,6 +724,124 @@
             </div>
         </div>
 
+        <!-- Modal Detail Mutasi Stok (SM): Gudang Asal -> Tujuan + Daftar Item & Qty -->
+        <div x-show="smDetailModalOpen"
+             x-cloak
+             @keydown.escape.window="smDetailModalOpen = false"
+             class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+             x-transition.opacity>
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden text-left"
+                 @click.away="smDetailModalOpen = false">
+                <!-- Header -->
+                <div class="px-5 py-4 border-b border-slate-100 bg-cyan-50/70 flex items-start justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-cyan-600 text-white uppercase">Mutasi Stok (SM)</span>
+                            <span class="font-mono font-extrabold text-sm text-slate-900" x-text="smDetailItem?.doc_number || '-'"></span>
+                            <template x-if="smDetailData?.is_sales_to_sales">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">ANTAR SALES (MOBILE)</span>
+                            </template>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            Diajukan oleh <strong class="text-slate-700" x-text="smDetailItem?.requestor_name || '-'"></strong>
+                            &bull; <span x-text="smDetailItem?.created_at_label || '-'"></span>
+                        </p>
+                    </div>
+                    <button type="button" @click="smDetailModalOpen = false" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Body -->
+                <div class="p-5 overflow-y-auto space-y-4">
+                    <!-- Rute Gudang Asal -> Tujuan -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs">
+                        <div>
+                            <span class="text-[10px] font-bold uppercase text-slate-400 block">Dari Gudang Asal</span>
+                            <span class="font-extrabold text-slate-900 block mt-0.5" x-text="smDetailData?.source_warehouse_name || '-'"></span>
+                            <span class="text-[10px] font-mono text-slate-500" x-text="smDetailData?.source_warehouse_type || ''"></span>
+                        </div>
+                        <div class="sm:border-l sm:border-slate-200 sm:pl-3">
+                            <span class="text-[10px] font-bold uppercase text-cyan-600 block">&rarr; Ke Gudang Tujuan</span>
+                            <span class="font-extrabold text-cyan-900 block mt-0.5" x-text="smDetailData?.dest_warehouse_name || '-'"></span>
+                            <span class="text-[10px] font-mono text-cyan-700" x-text="smDetailData?.dest_warehouse_type || ''"></span>
+                        </div>
+                    </div>
+
+                    <!-- Daftar Barang & Qty -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-extrabold text-slate-800">Daftar Barang Mutasi</span>
+                            <span class="text-[11px] font-mono font-bold text-cyan-800" x-text="(smDetailData?.items?.length || 0) + ' item • Total ' + formatNumber(smDetailData?.total_qty || 0) + ' pcs'"></span>
+                        </div>
+                        <div class="border border-slate-200 rounded-xl overflow-hidden">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-100 text-slate-600 font-bold text-[10px] uppercase border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-2 px-3 w-10 text-center">No</th>
+                                        <th class="py-2 px-3">Produk &amp; SKU</th>
+                                        <th class="py-2 px-3 text-right w-28">Qty</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-for="(it, idx) in (smDetailData?.items || [])" :key="'smd-it-' + idx">
+                                        <tr class="hover:bg-slate-50">
+                                            <td class="py-2.5 px-3 text-center font-mono text-slate-400" x-text="idx + 1"></td>
+                                            <td class="py-2.5 px-3">
+                                                <span class="font-bold text-slate-900 block" x-text="it.product_name"></span>
+                                                <span class="font-mono text-[10px] text-slate-400" x-text="it.sku"></span>
+                                            </td>
+                                            <td class="py-2.5 px-3 text-right font-mono font-extrabold text-cyan-800 whitespace-nowrap" x-text="formatNumber(it.quantity) + ' ' + (it.uom || 'pcs')"></td>
+                                        </tr>
+                                    </template>
+                                    <template x-if="!smDetailData?.items?.length">
+                                        <tr>
+                                            <td colspan="3" class="py-6 text-center text-slate-400 italic">Tidak ada detail item pada mutasi ini.</td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                                <tfoot class="bg-slate-50 border-t border-slate-200 font-bold">
+                                    <tr>
+                                        <td colspan="2" class="py-2.5 px-3 text-right text-slate-600">Total Qty Mutasi:</td>
+                                        <td class="py-2.5 px-3 text-right font-mono text-cyan-900" x-text="formatNumber(smDetailData?.total_qty || 0) + ' pcs'"></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Catatan -->
+                    <template x-if="smDetailData?.notes || smDetailItem?.description">
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                            <span class="font-bold text-slate-900 block mb-0.5">Keterangan:</span>
+                            <span x-text="smDetailData?.notes || smDetailItem?.description"></span>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Footer -->
+                <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+                    <button type="button" @click="smDetailModalOpen = false" class="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer">
+                        Tutup
+                    </button>
+                    <template x-if="smDetailItem && smDetailItem.status === 'PENDING'">
+                        <div class="flex items-center gap-2">
+                            <button type="button"
+                                    @click="smDetailModalOpen = false; openConfirmModal(smDetailItem.id, smDetailItem.doc_number, smDetailItem.party_name, 'REJECT', formatNumber(smDetailItem.requested_amount), smDetailItem.approval_type, smDetailItem.reference_id)"
+                                    class="px-4 py-2 rounded-xl text-xs font-bold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 cursor-pointer">
+                                Tolak
+                            </button>
+                            <button type="button"
+                                    @click="smDetailModalOpen = false; openConfirmModal(smDetailItem.id, smDetailItem.doc_number, smDetailItem.party_name, 'APPROVE', formatNumber(smDetailItem.requested_amount), smDetailItem.approval_type, smDetailItem.reference_id)"
+                                    class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
+                                Setujui Mutasi
+                            </button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+
     </div>
 
     <script>
@@ -689,9 +870,28 @@
                 stockBalancesMap: @json($stockBalancesMap ?? (object) []),
                 srqSendModalOpen: false,
                 srqRejectModalOpen: false,
+                smDetailModalOpen: false,
+                smDetailItem: null,
+                smDetailData: null,
                 activeSrq: null,
                 activeSm: null,
                 selectedSourceWhId: '',
+
+                getSmDetail(refId) {
+                    if (!refId) return null;
+                    return this.smDetailsMap[refId] || this.smDetailsMap[String(refId)] || null;
+                },
+
+                openSmDetailModal(item) {
+                    const detail = this.getSmDetail(item.reference_id);
+                    if (!detail) return;
+                    this.smDetailItem = item;
+                    this.smDetailData = detail;
+                    this.smDetailModalOpen = true;
+                    this.$nextTick(() => {
+                        if (window.lucide) window.lucide.createIcons();
+                    });
+                },
 
                 init() {
                     this.$watch('searchQuery', () => { this.currentPage = 1; });
@@ -735,7 +935,13 @@
                         if (this.currentTab === 'history' && a.status !== 'APPROVED' && a.status !== 'REJECTED') return false;
                         if (this.currentType !== 'ALL' && a.approval_type !== this.currentType) return false;
                         if (q) {
-                            const hay = [a.doc_number, a.party_name, a.requestor_name, a.description].join(' ').toLowerCase();
+                            const sm = a.approval_type === 'STOCK_MOVEMENT' ? this.getSmDetail(a.reference_id) : null;
+                            const smParts = sm ? [
+                                sm.source_warehouse_name,
+                                sm.dest_warehouse_name,
+                                ...(sm.items || []).map(it => (it.product_name || '') + ' ' + (it.sku || ''))
+                            ] : [];
+                            const hay = [a.doc_number, a.party_name, a.requestor_name, a.description, ...smParts].join(' ').toLowerCase();
                             if (!hay.includes(q)) return false;
                         }
                         return true;

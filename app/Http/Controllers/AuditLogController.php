@@ -18,8 +18,19 @@ class AuditLogController extends Controller
 
         $module = $request->get('module', 'ALL');       // 'ALL' | 'SALES' | 'INVENTORY' | 'FINANCE' | 'PROCUREMENT' | 'MASTER' | 'SECURITY'
         $severity = $request->get('severity', 'ALL');   // 'ALL' | 'INFO' | 'WARNING' | 'CRITICAL'
-        $search = $request->get('q');
-        $dateFilter = $request->get('date', 'ALL');     // 'ALL' | 'TODAY' | 'WEEK'
+        $selectedUser = trim((string) $request->get('user', 'ALL'));
+        $search = trim((string) $request->get('q', ''));
+        $dateFilter = $request->get('date', 'ALL');     // 'ALL' | 'TODAY' | 'WEEK' | 'MONTH' | 'CUSTOM'
+        $dateFrom = trim((string) $request->get('date_from', ''));
+        $dateTo = trim((string) $request->get('date_to', ''));
+        $perPage = (int) $request->get('per_page', 25);
+        if (!in_array($perPage, [25, 50, 100], true)) {
+            $perPage = 25;
+        }
+
+        if ($dateFrom !== '' || $dateTo !== '') {
+            $dateFilter = 'CUSTOM';
+        }
 
         $hasUserDevices = Schema::hasTable('user_devices');
 
@@ -47,13 +58,29 @@ class AuditLogController extends Controller
             $query->where('activity_logs.severity', $severity);
         }
 
+        if ($selectedUser !== '' && $selectedUser !== 'ALL') {
+            $query->where('activity_logs.user_name', $selectedUser);
+        }
+
         if ($dateFilter === 'TODAY') {
             $query->whereDate('activity_logs.created_at', now()->toDateString());
         } elseif ($dateFilter === 'WEEK') {
-            $query->where('activity_logs.created_at', '>=', now()->subDays(7));
+            $query->where('activity_logs.created_at', '>=', now()->subDays(6)->startOfDay());
+        } elseif ($dateFilter === 'MONTH') {
+            $query->whereBetween('activity_logs.created_at', [
+                now()->startOfMonth()->toDateTimeString(),
+                now()->endOfMonth()->toDateTimeString(),
+            ]);
+        } elseif ($dateFilter === 'CUSTOM') {
+            if ($dateFrom !== '') {
+                $query->where('activity_logs.created_at', '>=', $dateFrom . ' 00:00:00');
+            }
+            if ($dateTo !== '') {
+                $query->where('activity_logs.created_at', '<=', $dateTo . ' 23:59:59');
+            }
         }
 
-        if (!empty($search)) {
+        if ($search !== '') {
             $query->where(function ($q) use ($search, $hasUserDevices) {
                 $q->where('activity_logs.user_name', 'like', "%{$search}%")
                   ->orWhere('activity_logs.doc_number', 'like', "%{$search}%")
@@ -70,9 +97,18 @@ class AuditLogController extends Controller
             });
         }
 
-        $logs = $query->orderByDesc('activity_logs.created_at')->paginate(20)->withQueryString();
+        $logs = $query->orderByDesc('activity_logs.created_at')->paginate($perPage)->withQueryString();
 
-        // Perkaya setiap baris log dengan ringkasan Perangkat (Brand/Model/Browser), IP, dan Device ID
+        // Daftar user unik untuk Filter Pilih User (searchable)
+        $userOptions = DB::table('activity_logs')
+            ->select('user_name', DB::raw('MAX(user_role) as user_role'))
+            ->whereNotNull('user_name')
+            ->where('user_name', '!=', '')
+            ->groupBy('user_name')
+            ->orderBy('user_name')
+            ->get();
+
+        // Perkaya setiap baris log dengan ringkasan Perangkat (Brand/Model/Browser), IP, Device ID, & Label Aksi Ramah Pengguna
         $logs->getCollection()->transform(function ($log) {
             $uaInfo = $this->parseUserAgent((string) ($log->user_agent ?? ''));
 
@@ -98,10 +134,15 @@ class AuditLogController extends Controller
                 $deviceLabel = trim((string) ($log->user_agent ?? '')) ?: 'Perangkat Tidak Dikenal';
             }
 
+            $ts = \Carbon\Carbon::parse($log->created_at);
             $log->resolved_platform = $isMobile ? 'MOBILE' : 'WEB';
             $log->resolved_device_label = $deviceLabel;
             $log->resolved_ip = trim((string) ($log->ip_address ?? '')) ?: (trim((string) ($log->ud_ip_address ?? '')) ?: '-');
             $log->resolved_device_id = trim((string) ($log->ud_device_id ?? '')) ?: '-';
+            $log->resolved_action_label = $this->formatActionLabel((string) ($log->action ?? ''));
+            $log->formatted_date = $ts->format('d M Y');
+            $log->formatted_time = $ts->format('H:i');
+            $log->formatted_datetime = $ts->format('d M Y • H:i:s');
 
             return $log;
         });
@@ -116,14 +157,72 @@ class AuditLogController extends Controller
 
         return view('reports.audit', [
             'headerTitle' => 'Audit Trail & Log Aktivitas',
-            'badge' => 'Keamanan & Kepatuhan',
+            'badge' => 'Audit',
             'logs' => $logs,
             'kpi' => $kpi,
+            'userOptions' => $userOptions,
             'currentModule' => $module,
             'currentSeverity' => $severity,
+            'currentUser' => $selectedUser,
             'currentDate' => $dateFilter,
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
+            'perPage' => $perPage,
             'search' => $search,
         ]);
+    }
+
+    /**
+     * Terjemahkan kode aksi mentah (SNAKE_CASE) menjadi label bahasa Indonesia yang mudah dibaca saat crosscheck.
+     */
+    private function formatActionLabel(string $action): string
+    {
+        $key = strtoupper(trim($action));
+        if ($key === '') {
+            return 'Aktivitas';
+        }
+
+        $exactMap = [
+            'LOGIN' => 'Login',
+            'USER_LOGIN' => 'Login',
+            'MOBILE_LOGIN' => 'Login Mobile',
+            'LOGOUT' => 'Logout',
+            'USER_LOGOUT' => 'Logout',
+            'LOGIN_FAILED' => 'Login Gagal',
+            'CREATE_SALES_ORDER' => 'Buat SO',
+            'APPROVE_SALES_ORDER' => 'Approve SO',
+            'REJECT_SALES_ORDER' => 'Tolak SO',
+            'VOID_SALES_ORDER' => 'Void SO',
+            'VOID_SO' => 'Void SO',
+            'DELIVER_SALES_ORDER' => 'Kirim Barang (GD)',
+            'CREATE_TTK' => 'Buat TTK',
+            'VOID_TTK' => 'Void TTK',
+            'CREATE_BBM' => 'Buat BBM',
+            'VOID_BBM' => 'Void BBM',
+            'APPROVE_CREDIT_LIMIT' => 'Approve Plafon',
+            'REJECT_CREDIT_LIMIT' => 'Tolak Plafon',
+            'REQUEST_CREDIT_LIMIT' => 'Ajukan Plafon',
+            'PROCESS_GOODS_RECEIPT' => 'Terima Barang (GR)',
+            'CREATE_PO' => 'Buat PO',
+            'APPROVE_PO' => 'Approve PO',
+            'VOID_PO' => 'Void PO',
+            'STOCK_MOVEMENT' => 'Mutasi Stok',
+            'CREATE_STOCK_MOVEMENT' => 'Buat Mutasi Stok',
+            'APPROVE_STOCK_MOVEMENT' => 'Approve Mutasi',
+            'STOCK_ADJUSTMENT' => 'Penyesuaian Stok',
+            'STOCK_REQUEST' => 'Request Stok',
+            'APPROVE_STOCK_REQUEST' => 'Approve Request Stok',
+            'CREATE_DEPOSIT' => 'Buat Deposit',
+            'VOID_DEPOSIT' => 'Void Deposit',
+        ];
+
+        if (isset($exactMap[$key])) {
+            return $exactMap[$key];
+        }
+
+        // Fallback: ubah SNAKE_CASE jadi Title Case yang bersih
+        $clean = str_replace(['_', '-'], ' ', strtolower($key));
+        return ucwords(trim($clean));
     }
 
     /**
