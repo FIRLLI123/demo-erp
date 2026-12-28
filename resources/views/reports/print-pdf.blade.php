@@ -381,6 +381,8 @@
                             <div class="flex items-center gap-3 text-[10px] flex-wrap">
                                 <span>Outlet: <strong class="text-slate-900">{{ $r->customer_name }}</strong> ({{ $r->customer_code }})</span>
                                 <span>&bull;</span>
+                                <span>ID Digipos: <strong class="font-mono text-slate-900">{{ $r->customer_digipos_id ?: '-' }}</strong></span>
+                                <span>&bull;</span>
                                 <span>Sales: <strong class="text-slate-800">{{ $r->sales_name }}</strong></span>
                                 <span>&bull;</span>
                                 <span class="px-2 py-0.5 rounded font-bold font-mono {{ $r->status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-800' : ($r->status === 'APPROVED' ? 'bg-cyan-100 text-cyan-800' : ($r->status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800')) }}">
@@ -477,6 +479,7 @@
                                     <th class="py-1.5 px-2 border-r border-slate-200">No. SO</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200">Deskripsi SO</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200">Outlet</th>
+                                    <th class="py-1.5 px-2 border-r border-slate-200">ID Digipos</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200">Sales</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200">TAP</th>
                                     <th class="py-1.5 px-2 border-r border-slate-200 text-right">Qty</th>
@@ -491,6 +494,7 @@
                                         <td class="py-1 px-2 border-r border-slate-200 font-mono font-bold">{{ $d->so_number }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200">{{ $d->so_description_name ?? '-' }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200">{{ $d->customer_name }}</td>
+                                        <td class="py-1 px-2 border-r border-slate-200 font-mono">{{ $d->customer_digipos_id ?: '-' }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200">{{ $d->sales_name }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200">{{ $d->tap_name }}</td>
                                         <td class="py-1 px-2 border-r border-slate-200 text-right font-mono font-bold">{{ number_format($d->quantity) }}</td>

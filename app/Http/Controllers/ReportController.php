@@ -412,6 +412,7 @@ class ReportController extends Controller
             'sales_orders.status as so_status',
             'customers.name as customer_name',
             'customers.code as customer_code',
+            'customers.digipos_id as customer_digipos_id',
             'sales.name as sales_name',
             'taps.name as tap_name',
             'warehouses.name as warehouse_name',
@@ -504,6 +505,7 @@ class ReportController extends Controller
                         'so_status' => $it->so_status,
                         'customer_name' => $it->customer_name,
                         'customer_code' => $it->customer_code,
+                        'customer_digipos_id' => $it->customer_digipos_id ?? '-',
                         'sales_name' => $it->sales_name,
                         'tap_name' => $it->tap_name,
                         'warehouse_name' => $it->warehouse_name,
@@ -617,6 +619,7 @@ class ReportController extends Controller
                 'so_status' => $it->so_status,
                 'customer_name' => $it->customer_name,
                 'customer_code' => $it->customer_code,
+                'customer_digipos_id' => $it->customer_digipos_id ?? '-',
                 'sales_name' => $it->sales_name,
                 'tap_name' => $it->tap_name,
                 'warehouse_name' => $it->warehouse_name,
@@ -660,6 +663,7 @@ class ReportController extends Controller
                 'No. SO',
                 'Deskripsi SO',
                 'Outlet',
+                'ID Digipos',
                 'Sales',
                 'TAP',
                 'Qty (Pcs)',
@@ -678,6 +682,7 @@ class ReportController extends Controller
                         $d->so_number,
                         $d->so_description_name ?? '-',
                         $d->customer_name,
+                        $d->customer_digipos_id ?: '-',
                         $d->sales_name,
                         $d->tap_name,
                         $d->quantity,
@@ -690,6 +695,7 @@ class ReportController extends Controller
             $excelSummary = [
                 'GRAND TOTAL',
                 $records->count() . ' SKU / ' . count($allSoIds) . ' SO',
+                '',
                 '',
                 '',
                 '',
@@ -793,6 +799,7 @@ class ReportController extends Controller
             'consignments.doc_number as consignment_number',
             'customers.name as customer_name',
             'customers.code as customer_code',
+            'customers.digipos_id as customer_digipos_id',
             'customers.type as customer_type',
             'sales.name as sales_name',
             'warehouses.name as warehouse_name',
@@ -927,6 +934,7 @@ class ReportController extends Controller
                 'No. SO',
                 'Tanggal SO',
                 'Toko / Outlet',
+                'ID Digipos',
                 'Kode Toko',
                 'Sales Kanvaser',
                 'Gudang Asal',
@@ -953,6 +961,7 @@ class ReportController extends Controller
                             $r->doc_number,
                             $r->order_date,
                             $r->customer_name,
+                            $r->customer_digipos_id ?: '-',
                             $r->customer_code,
                             $r->sales_name,
                             $r->warehouse_name,
@@ -976,6 +985,7 @@ class ReportController extends Controller
                         $r->doc_number,
                         $r->order_date,
                         $r->customer_name,
+                        $r->customer_digipos_id ?: '-',
                         $r->customer_code,
                         $r->sales_name,
                         $r->warehouse_name,
@@ -996,16 +1006,17 @@ class ReportController extends Controller
                 }
             }
 
-            $excelSummary = ['TOTAL KESELURUHAN', '', '', '', '', '', '', '', '', '', '', '', '', '', '', number_format($totalQtyAll, 0, ',', '.'), '', number_format($totalNominal, 0, ',', '.'), ''];
+            $excelSummary = ['TOTAL KESELURUHAN', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', number_format($totalQtyAll, 0, ',', '.'), '', number_format($totalNominal, 0, ',', '.'), ''];
         } else {
             // Summary Format
-            $headers = ['No. SO', 'Tanggal', 'Toko / Pelanggan', 'Sales Kanvaser', 'Gudang Asal', 'Channel', 'Deskripsi SO', 'No. GD (Surat Jalan)', 'No. Faktur AR', 'Status SO', 'Total Qty (pcs)', 'Total Penjualan (Rp)'];
+            $headers = ['No. SO', 'Tanggal', 'Toko / Pelanggan', 'ID Digipos', 'Sales Kanvaser', 'Gudang Asal', 'Channel', 'Deskripsi SO', 'No. GD (Surat Jalan)', 'No. Faktur AR', 'Status SO', 'Total Qty (pcs)', 'Total Penjualan (Rp)'];
             foreach ($records as $r) {
                 $totalNominal += (float)$r->grand_total;
                 $rows[] = [
                     $r->doc_number,
                     $r->order_date,
                     $r->customer_name . " ({$r->customer_code})",
+                    $r->customer_digipos_id ?: '-',
                     $r->sales_name,
                     $r->warehouse_name,
                     $r->channel,
@@ -1017,7 +1028,7 @@ class ReportController extends Controller
                     number_format($r->grand_total, 0, ',', '.'),
                 ];
             }
-            $excelSummary = ['TOTAL PENJUALAN', '', '', '', '', '', '', '', '', '', number_format($totalQtyAll, 0, ',', '.'), number_format($totalNominal, 0, ',', '.')];
+            $excelSummary = ['TOTAL PENJUALAN', '', '', '', '', '', '', '', '', '', '', number_format($totalQtyAll, 0, ',', '.'), number_format($totalNominal, 0, ',', '.')];
         }
 
         return [

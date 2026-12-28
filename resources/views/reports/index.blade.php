@@ -925,6 +925,7 @@
                                                                 <th class="py-2 px-3">Tanggal</th>
                                                                 <th class="py-2 px-3">No. SO</th>
                                                                 <th class="py-2 px-3">Outlet</th>
+                                                                <th class="py-2 px-3">ID Digipos</th>
                                                                 <th class="py-2 px-3">Sales</th>
                                                                 <th class="py-2 px-3">TAP</th>
                                                                 <th class="py-2 px-3 text-right">Qty</th>
@@ -938,6 +939,7 @@
                                                                     <td class="py-2 px-3 font-mono text-slate-600">{{ date('d M Y', strtotime($d->order_date)) }}</td>
                                                                     <td class="py-2 px-3 font-mono font-bold text-slate-800">{{ $d->so_number }}</td>
                                                                     <td class="py-2 px-3 font-semibold text-slate-800">{{ $d->customer_name }}</td>
+                                                                    <td class="py-2 px-3 font-mono text-slate-600">{{ $d->customer_digipos_id ?: '-' }}</td>
                                                                     <td class="py-2 px-3 text-slate-600">{{ $d->sales_name }}</td>
                                                                     <td class="py-2 px-3 text-slate-600">{{ $d->tap_name }}</td>
                                                                     <td class="py-2 px-3 text-right font-mono font-bold text-slate-800">{{ number_format($d->quantity) }}</td>
@@ -1008,6 +1010,7 @@
                                     <th class="py-3 px-4">No. SO</th>
                                     <th class="py-3 px-4">Tanggal SO</th>
                                     <th class="py-3 px-4">Toko / Outlet</th>
+                                    <th class="py-3 px-4">ID Digipos</th>
                                     <th class="py-3 px-4">Sales Kanvaser</th>
                                     <th class="py-3 px-4">Gudang Sumber</th>
                                     <th class="py-3 px-4">Surat Jalan (GD)</th>
@@ -1060,6 +1063,11 @@
                                                 <span class="font-bold text-slate-900">{{ $r->customer_name }}</span>
                                                 <span class="text-[11px] text-slate-500 font-mono">{{ $r->customer_code }} &bull; {{ $r->customer_type ?? 'RETAIL' }}</span>
                                             </div>
+                                        </td>
+
+                                        <!-- ID Digipos -->
+                                        <td class="py-3 px-4 whitespace-nowrap font-mono text-xs text-slate-700">
+                                            {{ $r->customer_digipos_id ?: '-' }}
                                         </td>
 
                                         <!-- Sales Kanvaser -->
@@ -1134,7 +1142,7 @@
 
                                     <!-- Sub-Baris Expandable (Rincian Item Produk) -->
                                     <tr x-show="expanded[{{ $r->id }}]" x-cloak class="bg-slate-50/80 border-b border-amber-200">
-                                        <td colspan="11" class="p-4 pl-12">
+                                        <td colspan="12" class="p-4 pl-12">
                                             <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm p-4">
                                                 <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-100 flex-wrap gap-2">
                                                     <div class="flex items-center gap-2">
@@ -1203,7 +1211,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="11" class="py-8 text-center text-slate-400">Tidak ada transaksi penjualan pada filter periode ini.</td>
+                                        <td colspan="12" class="py-8 text-center text-slate-400">Tidak ada transaksi penjualan pada filter periode ini.</td>
                                     </tr>
                                 @endforelse
                             </tbody>
