@@ -684,9 +684,9 @@
                       data-doctype="RPKIN">
                     @csrf
 
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Dokumen RO Referensi <span class="text-rose-500">*</span></label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Dokumen RO Referensi</label>
                             <select name="ref_ro_doc_number" 
                                     x-model="selectedRoDocNumber" 
                                     @change="onSelectedRoDocChange()"
@@ -702,7 +702,51 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Pemasukan <span class="text-rose-500">*</span></label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Produk Hasil Repack</label>
+                            <input type="hidden" name="output_product_id" :value="riOutputProductId" required>
+                            <div class="relative" @click.outside="riOutputDropdownOpen = false">
+                                <div class="relative flex items-center">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                    <input type="text"
+                                           x-model="riOutputSearchText"
+                                           @focus="riOutputDropdownOpen = true"
+                                           @input="riOutputDropdownOpen = true; if (riOutputProductId) riOutputProductId = '';"
+                                           placeholder="Ketik cari SKU atau nama produk jadi..."
+                                           autocomplete="off"
+                                           class="w-full text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-xl pl-8 pr-7 py-2 focus:outline-none focus:border-indigo-500">
+                                    <button type="button"
+                                            x-show="riOutputProductId || riOutputSearchText"
+                                            x-cloak
+                                            @click="clearRiOutput()"
+                                            class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                            title="Ganti produk">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+
+                                <div x-show="riOutputDropdownOpen"
+                                     x-cloak
+                                     class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                    <template x-for="op in filteredOutputProductOptions" :key="op.id">
+                                        <button type="button"
+                                                @click="selectRiOutput(op)"
+                                                :class="String(riOutputProductId) === String(op.id) ? 'bg-indigo-50' : 'hover:bg-slate-50'"
+                                                class="w-full text-left px-3 py-2 transition-colors cursor-pointer">
+                                            <div class="text-xs font-bold text-slate-900 truncate" x-text="op.name"></div>
+                                            <div class="text-[10px] font-mono text-slate-500" x-text="op.sku + ' • ' + (op.type || '')"></div>
+                                        </button>
+                                    </template>
+                                    <template x-if="filteredOutputProductOptions.length === 0">
+                                        <div class="px-3 py-3 text-center text-xs text-slate-400 italic">
+                                            Produk hasil repack tidak ditemukan.
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Pemasukan</label>
                             <input type="date" name="repack_date" value="{{ date('Y-m-d') }}" required class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
                         </div>
 
@@ -712,152 +756,41 @@
                         </div>
                     </div>
 
-                    <!-- PREVIEW NILAI & KUANTITAS REPACK + DAFTAR MULTI-ITEM HASIL RI -->
+                    <!-- PREVIEW NILAI & KUANTITAS REPACK -->
                     <template x-if="currentRoObj">
-                        <div class="mb-5 space-y-4">
-                            <!-- Ringkasan Target Qty & Modal dari RO -->
-                            <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200">
-                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                                    <div>
-                                        <span class="text-slate-500 block text-[11px]">Target Qty RO:</span>
-                                        <span class="text-sm font-extrabold font-mono text-indigo-950" x-text="getRoOutputQty().toLocaleString('id-ID') + ' pcs'"></span>
-                                    </div>
-                                    <div>
-                                        <span class="text-slate-500 block text-[11px]">Total Qty Diinput:</span>
-                                        <span class="text-sm font-extrabold font-mono"
-                                              :class="riRemainingQty === 0 ? 'text-emerald-700' : (riRemainingQty < 0 ? 'text-rose-600' : 'text-amber-700')"
-                                              x-text="riTotalInputQty.toLocaleString('id-ID') + ' pcs'"></span>
-                                    </div>
-                                    <div>
-                                        <span class="text-slate-500 block text-[11px]">Sisa Belum Dialokasikan:</span>
-                                        <span class="text-sm font-extrabold font-mono"
-                                              :class="riRemainingQty === 0 ? 'text-emerald-700' : (riRemainingQty < 0 ? 'text-rose-600' : 'text-amber-700')"
-                                              x-text="(riRemainingQty === 0 ? '0 pcs (Pas)' : (riRemainingQty > 0 ? riRemainingQty.toLocaleString('id-ID') + ' pcs' : 'Kelebihan ' + Math.abs(riRemainingQty).toLocaleString('id-ID') + ' pcs'))"></span>
-                                    </div>
-                                    <div>
-                                        <span class="text-slate-500 block text-[11px]">Modal Satuan / Total RO:</span>
-                                        <span class="text-sm font-extrabold font-mono text-emerald-700"
-                                              x-text="'Rp ' + Math.round(currentRoObj.total_amount / (getRoOutputQty() || 1)).toLocaleString('id-ID') + ' / pcs'"></span>
-                                        <span class="text-[10px] text-slate-400 block font-mono" x-text="'Total: Rp ' + Number(currentRoObj.total_amount).toLocaleString('id-ID')"></span>
-                                    </div>
+                        <div class="mb-5 p-4 rounded-xl bg-indigo-50/70 border border-indigo-200">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                                <div>
+                                    <span class="text-slate-500 block">Kuantitas Produk Hasil:</span>
+                                    <span class="text-base font-extrabold font-mono text-indigo-950">
+                                        <span x-text="getRoOutputQty()"></span> pcs
+                                    </span>
+                                    <span class="text-[10px] text-slate-400 block">(Sesuai kuantitas kartu fisik 0K)</span>
                                 </div>
-                            </div>
-
-                            <!-- Multi-Item Produk Hasil Repack -->
-                            <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60">
-                                <div class="flex items-center justify-between mb-2.5">
-                                    <div>
-                                        <span class="text-xs font-extrabold text-slate-800">Daftar Produk Hasil Repack (Multi-Item)</span>
-                                        <span class="text-[10px] text-slate-500 block">Bisa masukkan 1 atau banyak item produk baru dari 1 RO. Total Qty harus sama dengan Target Qty RO.</span>
-                                    </div>
-                                    <button type="button"
-                                            @click="addRiOutputRow()"
-                                            class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs cursor-pointer shrink-0">
-                                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                                        <span>Tambah Item</span>
-                                    </button>
+                                <div>
+                                    <span class="text-slate-500 block">Total Nilai RI (Sama dengan RO):</span>
+                                    <span class="text-base font-extrabold font-mono text-indigo-950">
+                                        Rp <span x-text="Number(currentRoObj.total_amount).toLocaleString('id-ID')"></span>
+                                    </span>
                                 </div>
-
-                                <div class="space-y-2.5">
-                                    <template x-for="(row, idx) in riOutputItems" :key="'ri-out-row-' + idx">
-                                        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start bg-white border border-slate-200 rounded-xl p-2.5">
-                                            <!-- Searchable Produk Hasil -->
-                                            <div class="md:col-span-7 relative" @click.outside="row.dropdownOpen = false">
-                                                <label class="block text-[10px] font-bold text-slate-500 mb-1" x-text="'Item Hasil #' + (idx + 1)"></label>
-                                                <input type="hidden" :name="`items[${idx}][product_id]`" :value="row.product_id" required>
-                                                <div class="relative flex items-center">
-                                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
-                                                    <input type="text"
-                                                           x-model="row.searchText"
-                                                           @focus="row.dropdownOpen = true"
-                                                           @input="row.dropdownOpen = true; if (row.product_id) row.product_id = '';"
-                                                           placeholder="Ketik cari SKU atau nama produk jadi..."
-                                                           autocomplete="off"
-                                                           class="w-full text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-7 py-2 focus:bg-white focus:outline-none focus:border-indigo-500">
-                                                    <button type="button"
-                                                            x-show="row.product_id || row.searchText"
-                                                            x-cloak
-                                                            @click="clearRiOutputRow(idx)"
-                                                            class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                                                            title="Ganti produk">
-                                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                                    </button>
-                                                </div>
-
-                                                <div x-show="row.dropdownOpen"
-                                                     x-cloak
-                                                     class="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
-                                                    <template x-for="op in filterOutputProductsForRow(row.searchText)" :key="'op-' + idx + '-' + op.id">
-                                                        <button type="button"
-                                                                @click="selectRiOutputRow(idx, op)"
-                                                                :class="String(row.product_id) === String(op.id) ? 'bg-indigo-50' : 'hover:bg-slate-50'"
-                                                                class="w-full text-left px-3 py-2 transition-colors cursor-pointer">
-                                                            <div class="text-xs font-bold text-slate-900 truncate" x-text="op.name"></div>
-                                                            <div class="text-[10px] font-mono text-slate-500" x-text="op.sku + ' • ' + (op.type || '')"></div>
-                                                        </button>
-                                                    </template>
-                                                    <template x-if="filterOutputProductsForRow(row.searchText).length === 0">
-                                                        <div class="px-3 py-3 text-center text-xs text-slate-400 italic">
-                                                            Produk hasil repack tidak ditemukan.
-                                                        </div>
-                                                    </template>
-                                                </div>
-                                            </div>
-
-                                            <!-- Qty -->
-                                            <div class="md:col-span-3">
-                                                <div class="flex items-center justify-between mb-1">
-                                                    <label class="block text-[10px] font-bold text-slate-500">Qty (pcs) <span class="text-rose-500">*</span></label>
-                                                    <button type="button"
-                                                            x-show="riRemainingQty > 0"
-                                                            @click="fillRemainingQty(idx)"
-                                                            class="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 underline cursor-pointer">
-                                                        +Isi Sisa
-                                                    </button>
-                                                </div>
-                                                <input type="number"
-                                                       :name="`items[${idx}][quantity]`"
-                                                       x-model.number="row.quantity"
-                                                       min="1"
-                                                       required
-                                                       class="w-full text-xs font-mono font-extrabold text-right bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus:bg-white focus:outline-none focus:border-indigo-500">
-                                            </div>
-
-                                            <!-- Subtotal Estimasi + Hapus -->
-                                            <div class="md:col-span-2 flex items-end justify-between gap-2 pt-4 md:pt-5">
-                                                <div class="text-right flex-1">
-                                                    <span class="text-[10px] text-slate-400 block">Nilai</span>
-                                                    <span class="text-[11px] font-mono font-bold text-slate-700"
-                                                          x-text="'Rp ' + Math.round((Number(row.quantity) || 0) * (currentRoObj.total_amount / (getRoOutputQty() || 1))).toLocaleString('id-ID')"></span>
-                                                </div>
-                                                <button type="button"
-                                                        x-show="riOutputItems.length > 1"
-                                                        @click="removeRiOutputRow(idx)"
-                                                        class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 border border-rose-200 cursor-pointer shrink-0"
-                                                        title="Hapus baris">
-                                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </template>
+                                <div>
+                                    <span class="text-slate-500 block">Harga Modal Satuan Baru:</span>
+                                    <span class="text-base font-extrabold font-mono text-emerald-700">
+                                        Rp <span x-text="Math.round(currentRoObj.total_amount / (getRoOutputQty() || 1)).toLocaleString('id-ID')"></span> / pcs
+                                    </span>
                                 </div>
                             </div>
                         </div>
                     </template>
 
-                    <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                        <div class="text-[11px] font-bold" x-show="currentRoObj && riRemainingQty !== 0" x-cloak
-                             :class="riRemainingQty < 0 ? 'text-rose-600' : 'text-amber-700'">
-                            <span x-text="riRemainingQty > 0 ? 'Alokasikan sisa ' + riRemainingQty.toLocaleString('id-ID') + ' pcs lagi agar sama dengan Target Qty RO.' : 'Total Qty melebihi Target Qty RO sebesar ' + Math.abs(riRemainingQty).toLocaleString('id-ID') + ' pcs.'"></span>
-                        </div>
-                        <div class="flex items-center justify-end gap-2 ml-auto">
-                            <button type="button" @click="createRiOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">
-                                Batal
-                            </button>
-                            <button type="submit" 
-                                    :disabled="isSubmittingRi || !currentRoObj || riRemainingQty !== 0 || hasInvalidRiRow"
-                                    :class="(isSubmittingRi || !currentRoObj || riRemainingQty !== 0 || hasInvalidRiRow) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'"
-                                    class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button type="button" @click="createRiOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">
+                            Batal
+                        </button>
+                        <button type="submit" 
+                                :disabled="isSubmittingRi"
+                                :class="isSubmittingRi ? 'opacity-70 cursor-not-allowed' : ''"
+                                class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
                             <template x-if="!isSubmittingRi">
                                 <div class="flex items-center gap-1.5">
                                     <i data-lucide="check" class="w-4 h-4"></i>
@@ -874,7 +807,6 @@
                                 </div>
                             </template>
                         </button>
-                        </div>
                     </div>
 
                 </form>
@@ -942,19 +874,10 @@
                                     </td>
 
                                     <td class="py-3.5 px-4 text-center font-bold text-indigo-900">
-                                        @php
-                                            $riItemCount = is_array($ri->items ?? null) ? count($ri->items) : 0;
-                                            $riTotalQty = collect($ri->items ?? [])->sum('quantity');
-                                        @endphp
-                                        @if($riItemCount === 1)
+                                        @if(isset($ri->items[0]))
                                             {{ $ri->items[0]->product_name }} ({{ number_format($ri->items[0]->quantity) }} pcs)
-                                        @elseif($riItemCount > 1)
-                                            <span class="block">{{ $riItemCount }} Produk ({{ number_format($riTotalQty) }} pcs)</span>
-                                            <span class="text-[10px] font-normal text-slate-500 block truncate max-w-[200px] mx-auto">
-                                                {{ $ri->items[0]->product_name }} +{{ $riItemCount - 1 }} lainnya
-                                            </span>
                                         @else
-                                            -
+                                            1 Produk Baru
                                         @endif
                                     </td>
 
@@ -1205,12 +1128,12 @@
                 comp2Cost: 0,
                 comp2Qty: 0,
 
-                // RI Form States (Multi-Item Output)
+                // RI Form States
                 selectedRoDocNumber: '',
                 currentRoObj: null,
-                riOutputItems: [
-                    { product_id: '', searchText: '', dropdownOpen: false, quantity: 0 }
-                ],
+                riOutputProductId: '',
+                riOutputSearchText: '',
+                riOutputDropdownOpen: false,
 
                 rawPhysicalProducts: @json($rawPhysicalProducts),
                 bulkProducts: @json($bulkProducts),
@@ -1271,64 +1194,13 @@
                     ).slice(0, 60);
                 },
 
-                filterOutputProductsForRow(searchText) {
-                    const q = (searchText || '').trim().toLowerCase();
+                get filteredOutputProductOptions() {
+                    const q = (this.riOutputSearchText || '').trim().toLowerCase();
                     if (!q) return this.outputProductOptions.slice(0, 60);
                     return this.outputProductOptions.filter(p =>
                         (p.name && p.name.toLowerCase().includes(q)) ||
                         (p.sku && p.sku.toLowerCase().includes(q))
                     ).slice(0, 60);
-                },
-
-                get riTotalInputQty() {
-                    return (this.riOutputItems || []).reduce((sum, r) => sum + (parseInt(r.quantity, 10) || 0), 0);
-                },
-
-                get riRemainingQty() {
-                    if (!this.currentRoObj) return 0;
-                    return this.getRoOutputQty() - this.riTotalInputQty;
-                },
-
-                get hasInvalidRiRow() {
-                    if (!this.riOutputItems || this.riOutputItems.length === 0) return true;
-                    return this.riOutputItems.some(r => !r.product_id || (parseInt(r.quantity, 10) || 0) <= 0);
-                },
-
-                addRiOutputRow() {
-                    const sisa = Math.max(0, this.riRemainingQty);
-                    this.riOutputItems.push({
-                        product_id: '',
-                        searchText: '',
-                        dropdownOpen: false,
-                        quantity: sisa > 0 ? sisa : 1
-                    });
-                    this.$nextTick(() => {
-                        if (window.lucide) window.lucide.createIcons();
-                    });
-                },
-
-                removeRiOutputRow(idx) {
-                    if (this.riOutputItems.length <= 1) return;
-                    this.riOutputItems.splice(idx, 1);
-                },
-
-                selectRiOutputRow(idx, op) {
-                    if (!this.riOutputItems[idx]) return;
-                    this.riOutputItems[idx].product_id = String(op.id);
-                    this.riOutputItems[idx].searchText = '[' + op.sku + '] ' + op.name;
-                    this.riOutputItems[idx].dropdownOpen = false;
-                },
-
-                clearRiOutputRow(idx) {
-                    if (!this.riOutputItems[idx]) return;
-                    this.riOutputItems[idx].product_id = '';
-                    this.riOutputItems[idx].searchText = '';
-                    this.riOutputItems[idx].dropdownOpen = true;
-                },
-
-                fillRemainingQty(idx) {
-                    if (!this.riOutputItems[idx] || this.riRemainingQty <= 0) return;
-                    this.riOutputItems[idx].quantity = (parseInt(this.riOutputItems[idx].quantity, 10) || 0) + this.riRemainingQty;
                 },
 
                 selectComp1(rp) {
@@ -1469,13 +1341,9 @@
 
                 onSelectedRoDocChange() {
                     this.currentRoObj = this.openRoList.find(r => r.doc_number === this.selectedRoDocNumber) || null;
-                    const defaultQty = this.currentRoObj ? this.getRoOutputQty() : 0;
-                    this.riOutputItems = [
-                        { product_id: '', searchText: '', dropdownOpen: false, quantity: defaultQty }
-                    ];
-                    this.$nextTick(() => {
-                        if (window.lucide) window.lucide.createIcons();
-                    });
+                    this.riOutputProductId = '';
+                    this.riOutputSearchText = '';
+                    this.riOutputDropdownOpen = false;
                 },
 
                 getRoOutputQty() {
