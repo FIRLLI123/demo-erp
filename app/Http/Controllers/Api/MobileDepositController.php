@@ -362,6 +362,22 @@ class MobileDepositController extends Controller
 
             DB::commit();
 
+            $depDocs = collect($createdResults)->pluck('doc_number')->filter()->implode(', ');
+            \App\Services\ActivityLogger::log(
+                'FINANCE',
+                'CREATE_DEPOSIT',
+                "Sales Mobile mencatat Deposit [{$depDocs}] untuk {$customer->name} senilai total Rp " . number_format((float) $totalCombinedAmount, 0, ',', '.') . ".",
+                $createdResults[0]['doc_number'] ?? null,
+                'INFO',
+                null,
+                [
+                    'customer' => $customer->name,
+                    'dokumen' => $depDocs,
+                    'total_nominal' => 'Rp ' . number_format((float) $totalCombinedAmount, 0, ',', '.'),
+                ],
+                $user
+            );
+
             $first = $createdResults[0];
             $first['deposits'] = $createdResults;
             $first['combined_receipt'] = [

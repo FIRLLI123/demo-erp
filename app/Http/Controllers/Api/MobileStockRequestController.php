@@ -346,6 +346,17 @@ class MobileStockRequestController extends Controller
 
             DB::commit();
 
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'STOCK_REQUEST',
+                "Sales Mobile mengajukan Request Stok {$docNumber} ({$itemSummary}).",
+                $docNumber,
+                'INFO',
+                null,
+                ['ringkasan' => $itemSummary, 'status' => 'APPROVED_SPV'],
+                $user
+            );
+
             $createdRow = $this->baseRequestQuery()->where('stock_requests.id', $reqId)->first();
 
             return response()->json([

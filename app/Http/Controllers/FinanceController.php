@@ -684,6 +684,22 @@ class FinanceController extends Controller
 
             DB::commit();
 
+            \App\Services\ActivityLogger::log(
+                'FINANCE',
+                'CREATE_TTK',
+                "Menerbitkan TTK {$ttkNum} ({$paymentCategory}, {$paymentMethod}) senilai Rp " . number_format($totalPayAmount, 0, ',', '.') . " untuk " . count($validAllocations) . " faktur AR" . ($bbmNum ? " + BBM {$bbmNum}" : '') . ".",
+                $ttkNum,
+                'INFO',
+                null,
+                [
+                    'kategori' => $paymentCategory . ($depositType ? " ({$depositType})" : ''),
+                    'metode' => $paymentMethod,
+                    'nominal' => 'Rp ' . number_format($totalPayAmount, 0, ',', '.'),
+                    'jumlah_ar' => count($validAllocations),
+                    'no_bbm' => $bbmNum ?: '-',
+                ]
+            );
+
             if ($paymentMethod === 'CASH') {
                 $summaryMsg = "Tanda Terima Kasir Tunai [{$ttkNum}] senilai Rp " . number_format($totalPayAmount, 0, ',', '.') . " berhasil disimpan! Uang kas fisik tersimpan di brankas/kasir TAP. Silakan terbitkan Bukti Bank Masuk (BBM Tunai) pada tab BBM saat uang kas disetorkan ke bank.";
                 return redirect()->route('finance.index', ['tab' => 'TTK'])->with('success', $summaryMsg);
@@ -768,6 +784,21 @@ class FinanceController extends Controller
             DB::commit();
 
             $bbmStr = implode(', ', $createdBbmList);
+
+            \App\Services\ActivityLogger::log(
+                'FINANCE',
+                'CREATE_BBM',
+                "Menerbitkan BBM Tunai [{$bbmStr}] senilai total Rp " . number_format($totalDepositAmount, 0, ',', '.') . " ke {$bankName} ({$accountNumber}).",
+                $createdBbmList[0] ?? null,
+                'INFO',
+                null,
+                [
+                    'dokumen_bbm' => $bbmStr,
+                    'bank' => "{$bankName} ({$accountNumber})",
+                    'total_setoran' => 'Rp ' . number_format($totalDepositAmount, 0, ',', '.'),
+                ]
+            );
+
             $msg = "Setoran Kas ke Bank Berhasil! Bukti Bank Masuk Tunai [{$bbmStr}] senilai total Rp " . number_format($totalDepositAmount, 0, ',', '.') . " berhasil diterbitkan ke rekening {$bankName} ({$accountNumber}).";
             return redirect()->route('finance.index', ['tab' => 'BBM'])->with('success', $msg);
 
@@ -854,6 +885,17 @@ class FinanceController extends Controller
             ]));
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'FINANCE',
+                'VOID_BBM',
+                "Melakukan VOID Bukti Bank Masuk {$bbm->doc_number} senilai Rp " . number_format((float) $bbm->amount, 0, ',', '.') . ".",
+                $bbm->doc_number,
+                'CRITICAL',
+                ['status' => $bbm->status],
+                ['status' => 'VOID']
+            );
+
             return redirect()->route('finance.index', ['tab' => 'BBM'])
                 ->with('success', "Bukti Bank Masuk [{$bbm->doc_number}] berhasil di-VOID (Dibatalkan). TTK terkait kini dapat diproses atau di-VOID.");
         } catch (\Throwable $e) {
@@ -925,6 +967,17 @@ class FinanceController extends Controller
             ]));
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'FINANCE',
+                'VOID_TTK',
+                "Melakukan VOID Tanda Terima Kasir {$payment->doc_number} senilai Rp " . number_format((float) $payment->amount, 0, ',', '.') . ".",
+                $payment->doc_number,
+                'CRITICAL',
+                ['status' => $payment->status],
+                ['status' => 'VOID']
+            );
+
             return redirect()->route('finance.index', ['tab' => 'PAYMENTS'])
                 ->with('success', "Tanda Terima Kasir [{$payment->doc_number}] berhasil di-VOID. Saldo piutang (AR) telah dikembalikan ke kondisi belum lunas.");
         } catch (\Throwable $e) {

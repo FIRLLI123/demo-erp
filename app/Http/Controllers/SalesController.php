@@ -605,6 +605,22 @@ class SalesController extends Controller
             ]);
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'SALES',
+                'CREATE_SALES_ORDER',
+                "Membuat Sales Order {$docNumber} untuk " . ($customer->name ?? 'Outlet') . " senilai Rp " . number_format($grandTotal, 0, ',', '.') . ".",
+                $docNumber,
+                'INFO',
+                null,
+                [
+                    'customer' => $customer->name ?? '-',
+                    'sales' => $sales->name ?? '-',
+                    'gudang' => $warehouse->name ?? '-',
+                    'grand_total' => 'Rp ' . number_format($grandTotal, 0, ',', '.'),
+                ]
+            );
+
             return redirect()->route('sales.index')->with('success', "Sales Order [{$docNumber}] senilai Rp " . number_format($grandTotal, 0, ',', '.') . " berhasil dibuat! Menunggu Approval di Pusat Persetujuan.");
 
         } catch (\Throwable $e) {
@@ -626,6 +642,16 @@ class SalesController extends Controller
             'status' => 'APPROVED',
             'updated_at' => now(),
         ]));
+
+        \App\Services\ActivityLogger::log(
+            'SALES',
+            'APPROVE_SALES_ORDER',
+            "Menyetujui Sales Order {$so->doc_number} senilai Rp " . number_format((float) $so->grand_total, 0, ',', '.') . ".",
+            $so->doc_number,
+            'CRITICAL',
+            ['status' => $so->status],
+            ['status' => 'APPROVED']
+        );
 
         return redirect()->back()->with('success', "Sales Order [{$so->doc_number}] telah disetujui Finance! Gudang siap memproses pengiriman barang (Sending Good).");
     }
@@ -661,6 +687,17 @@ class SalesController extends Controller
             }
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'SALES',
+                'REJECT_SALES_ORDER',
+                "Menolak Sales Order {$so->doc_number} senilai Rp " . number_format((float) $so->grand_total, 0, ',', '.') . ".",
+                $so->doc_number,
+                'WARNING',
+                ['status' => $so->status],
+                ['status' => 'REJECTED']
+            );
+
             return redirect()->back()->with('success', "Sales Order [{$so->doc_number}] telah DITOLAK Finance. Stok dan serial ICCID telah dikembalikan.");
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -793,6 +830,17 @@ class SalesController extends Controller
             ]));
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'SALES',
+                'VOID_SO',
+                "Melakukan VOID (Pembatalan) Sales Order {$so->doc_number} senilai Rp " . number_format((float) $so->grand_total, 0, ',', '.') . ".",
+                $so->doc_number,
+                'CRITICAL',
+                ['status' => $so->status],
+                ['status' => 'VOID']
+            );
+
             return redirect()->back()->with('success', "Sales Order [{$so->doc_number}] berhasil di-VOID (Dibatalkan). Stok barang dan limit kredit customer telah dipulihkan.");
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -965,6 +1013,17 @@ class SalesController extends Controller
             ]));
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'SALES',
+                'DELIVER_SALES_ORDER',
+                "Mengirim pesanan {$so->doc_number} — terbit Surat Jalan {$gdNum} & Faktur Piutang {$arNum}.",
+                $gdNum,
+                'INFO',
+                ['status' => $so->status],
+                ['status' => 'DELIVERED', 'no_so' => $so->doc_number, 'no_gd' => $gdNum, 'no_ar' => $arNum]
+            );
+
             return redirect()->route('sales.index')->with('success', "Sending Good Sukses! Surat Jalan [{$gdNum}] dan Tagihan Piutang [{$arNum}] otomatis terbentuk.");
 
         } catch (\Throwable $e) {
@@ -1124,6 +1183,17 @@ class SalesController extends Controller
             }
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'SALES',
+                'SALES_RETURN',
+                "Memproses Sales Retur {$docNumber} senilai Rp " . number_format($totalReturnAmount, 0, ',', '.') . ".",
+                $docNumber,
+                'WARNING',
+                null,
+                ['total_retur' => 'Rp ' . number_format($totalReturnAmount, 0, ',', '.')]
+            );
+
             return redirect()->route('sales.index')->with('success', "Dokumen Sales Retur [{$docNumber}] berhasil diproses! Stok fisik dikembalikan dan piutang dipotong Rp " . number_format($totalReturnAmount, 0, ',', '.') . ".");
 
         } catch (\Throwable $e) {

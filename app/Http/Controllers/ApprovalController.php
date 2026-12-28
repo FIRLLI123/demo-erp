@@ -742,6 +742,24 @@ class ApprovalController extends Controller
             DB::commit();
 
             $statusText = $action === 'APPROVE' ? 'disetujui' : 'ditolak';
+            $logModuleMap = [
+                'SALES_ORDER' => 'SALES',
+                'STOCK_MOVEMENT' => 'INVENTORY',
+                'STOCK_REQUEST' => 'INVENTORY',
+                'CREDIT_LIMIT' => 'FINANCE',
+                'PURCHASE_ORDER' => 'PROCUREMENT',
+            ];
+            $logActionPrefix = $action === 'APPROVE' ? 'APPROVE_' : 'REJECT_';
+            \App\Services\ActivityLogger::log(
+                $logModuleMap[$approval->approval_type] ?? 'SECURITY',
+                $logActionPrefix . $approval->approval_type,
+                ($action === 'APPROVE' ? 'Menyetujui' : 'Menolak') . " pengajuan {$approval->doc_number} ({$approval->party_name})" . (!empty($notes) ? ". Catatan: {$notes}" : '.'),
+                $approval->doc_number,
+                'CRITICAL',
+                ['status' => 'PENDING'],
+                ['status' => $action === 'APPROVE' ? 'APPROVED' : 'REJECTED', 'catatan' => $notes ?: '-']
+            );
+
             return redirect()->back()->with('success', "Pengajuan [{$approval->doc_number}] ({$approval->party_name}) berhasil {$statusText}.");
         } catch (\Exception $e) {
             DB::rollBack();

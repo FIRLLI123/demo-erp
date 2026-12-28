@@ -681,6 +681,17 @@ class InventoryController extends Controller
             ]));
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'STOCK_MOVEMENT',
+                "Mutasi Cepat {$docNum}: 50 pcs {$prod->name} dari {$mainWh->name} ke {$slsWh->name}.",
+                $docNum,
+                'INFO',
+                null,
+                ['produk' => $prod->name, 'qty' => 50, 'gudang_asal' => $mainWh->name, 'gudang_tujuan' => $slsWh->name]
+            );
+
             return redirect()->back()->with('success', "Mutasi Stok [{$docNum}] berhasil! 50 pcs dipindahkan & kartu stok dicatat.");
         } catch (\Throwable $e) {
             DB::rollBack();

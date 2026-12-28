@@ -465,6 +465,17 @@ class MobileStockMovementController extends Controller
 
             DB::commit();
 
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'CREATE_STOCK_MOVEMENT',
+                "Sales Mobile mengajukan Transfer Stok {$docNumber} ({$totalQty} pcs) ke {$targetSales->name}.",
+                $docNumber,
+                'INFO',
+                null,
+                ['tujuan' => $targetSales->name, 'total_qty' => $totalQty . ' pcs', 'status' => 'PENDING'],
+                $user
+            );
+
             return response()->json([
                 'success' => true,
                 'message' => "Transfer {$docNumber} ({$totalQty} pcs) ke {$targetSales->name} berhasil diajukan. Menunggu approval Admin di Dashboard.",
@@ -615,6 +626,18 @@ class MobileStockMovementController extends Controller
             }
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'APPROVE_STOCK_MOVEMENT',
+                "Sales Mobile menerima Mutasi Stok {$sm->doc_number} ({$totalQty} pcs).",
+                $sm->doc_number,
+                'INFO',
+                ['status' => 'PENDING'],
+                ['status' => 'COMPLETED', 'total_qty' => $totalQty . ' pcs'],
+                $user
+            );
+
             return response()->json([
                 'success' => true,
                 'message' => "Stok masuk {$sm->doc_number} ({$totalQty} pcs) berhasil diterima!",
@@ -724,6 +747,18 @@ class MobileStockMovementController extends Controller
             }
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'REJECT_STOCK_MOVEMENT',
+                "Sales Mobile menolak Mutasi Stok {$sm->doc_number} ({$totalQty} pcs). Alasan: {$reason}",
+                $sm->doc_number,
+                'WARNING',
+                ['status' => 'PENDING'],
+                ['status' => 'REJECTED', 'alasan' => $reason],
+                $user
+            );
+
             return response()->json([
                 'success' => true,
                 'message' => "Stok masuk {$sm->doc_number} ditolak dan {$totalQty} pcs telah dikembalikan ke gudang pengirim.",

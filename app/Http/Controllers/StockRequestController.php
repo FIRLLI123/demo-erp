@@ -389,6 +389,22 @@ class StockRequestController extends Controller
 
             DB::commit();
 
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'APPROVE_STOCK_REQUEST',
+                "Menyetujui & mengirim Request Stok {$srq->doc_number} via {$smNumber} ({$totalQty} pcs) dari {$sourceWh->name} ke {$destWh->name}.",
+                $srq->doc_number,
+                'INFO',
+                ['status' => $srq->status ?? 'APPROVED_SPV'],
+                [
+                    'status' => 'COMPLETED',
+                    'no_sm' => $smNumber,
+                    'gudang_asal' => $sourceWh->name,
+                    'gudang_tujuan' => $destWh->name,
+                    'total_qty' => $totalQty . ' pcs',
+                ]
+            );
+
             $targetRedirect = $request->input('redirect_to') === 'approvals'
                 ? route('approvals.index')
                 : route('inventory.stock-requests', ['tab' => 'READY']);
@@ -492,6 +508,16 @@ class StockRequestController extends Controller
             }
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'REJECT_STOCK_REQUEST',
+                "Menolak Request Stok {$srq->doc_number}. Alasan: {$reason}",
+                $srq->doc_number,
+                'WARNING',
+                ['status' => $srq->status ?? 'APPROVED_SPV'],
+                ['status' => 'REJECTED', 'alasan' => $reason]
+            );
 
             $targetRedirect = $request->input('redirect_to') === 'approvals'
                 ? route('approvals.index')

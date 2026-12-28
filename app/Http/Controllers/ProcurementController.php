@@ -285,6 +285,17 @@ class ProcurementController extends Controller
             }
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'PROCUREMENT',
+                'CREATE_PO',
+                "Menerbitkan PO {$docNumber} ke {$supplierName} (" . count($preparedItems) . " item).",
+                $docNumber,
+                'INFO',
+                null,
+                ['supplier' => $supplierName, 'jumlah_item' => count($preparedItems)]
+            );
+
             return redirect()->route('procurement.index')->with('success', "PO Baru [{$docNumber}] ke {$supplierName} berhasil diterbitkan!");
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -323,6 +334,16 @@ class ProcurementController extends Controller
             'notes' => $updatedNotes,
             'updated_at' => now(),
         ]));
+
+        \App\Services\ActivityLogger::log(
+            'PROCUREMENT',
+            'VOID_PO',
+            "Melakukan VOID PO {$po->doc_number}. Alasan: {$reason}",
+            $po->doc_number,
+            'CRITICAL',
+            ['status' => $po->status],
+            ['status' => 'CANCELLED', 'alasan' => $reason]
+        );
 
         return redirect()->route('procurement.index')->with('success', "Dokumen PO [{$po->doc_number}] berhasil di-VOID (Dibatalkan).");
     }
@@ -576,6 +597,17 @@ class ProcurementController extends Controller
             ]));
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'PROCUREMENT',
+                'PROCESS_GOODS_RECEIPT',
+                "Menerbitkan Goods Receipt {$grNumber} (Ref PO: {$po->doc_number}) ke gudang {$targetWh->name}.",
+                $grNumber,
+                'INFO',
+                ['status_po' => $po->status],
+                ['status_po' => 'RECEIVED', 'no_po' => $po->doc_number, 'gudang' => $targetWh->name]
+            );
+
             return redirect()->route('procurement.index')->with('success', "Dokumen [{$grNumber}] terbit! Stok resmi tercatat di {$targetWh->name} & buku mutasi diperbarui.");
         } catch (\Throwable $e) {
             DB::rollBack();

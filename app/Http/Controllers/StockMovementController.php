@@ -518,6 +518,22 @@ class StockMovementController extends Controller
             }
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'CREATE_STOCK_MOVEMENT',
+                "Membuat Mutasi Stok {$docNumber} ({$totalSmQty} pcs) dari {$sourceWh->name} ke {$destWh->name}.",
+                $docNumber,
+                'INFO',
+                null,
+                [
+                    'gudang_asal' => $sourceWh->name,
+                    'gudang_tujuan' => $destWh->name,
+                    'total_qty' => $totalSmQty . ' pcs',
+                    'status' => 'PENDING',
+                ]
+            );
+
             return redirect()->route('stock-movement.index')->with('success', "Dokumen {$docNumber} berhasil dibuat dengan status PENDING. Stok telah dipotong dari {$sourceWh->name} dan menunggu Persetujuan / Penerimaan Barang (GR) oleh {$destWh->name} di Pusat Persetujuan.");
 
         } catch (\Throwable $e) {
@@ -1046,6 +1062,21 @@ class StockMovementController extends Controller
             }
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'CREATE_STOCK_MOVEMENT',
+                "Membuat {$totalCreatedSm} dokumen Mutasi Stok Multi-Gudang (" . implode(', ', $createdDocs) . ") total {$totalMovedPcs} pcs dari {$sourceWh->name}.",
+                $createdDocs[0] ?? null,
+                'INFO',
+                null,
+                [
+                    'gudang_asal' => $sourceWh->name,
+                    'jumlah_dokumen' => $totalCreatedSm,
+                    'dokumen' => implode(', ', $createdDocs),
+                    'total_qty' => $totalMovedPcs . ' pcs',
+                ]
+            );
 
             return response()->json([
                 'success' => true,

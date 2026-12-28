@@ -1773,6 +1773,23 @@ class MobileOrderController extends Controller
 
             DB::commit();
 
+            \App\Services\ActivityLogger::log(
+                'SALES',
+                'CREATE_SALES_ORDER',
+                "Sales Mobile membuat SO {$soNumber} (GD: {$gdNumber}, AR: {$arNumber}) untuk " . ($customer->name ?? 'Outlet') . " senilai Rp " . number_format((float) $grandTotal, 0, ',', '.') . " ({$totalQtyAll} pcs).",
+                $soNumber,
+                'INFO',
+                null,
+                [
+                    'customer' => $customer->name ?? '-',
+                    'no_gd' => $gdNumber,
+                    'no_ar' => $arNumber,
+                    'total_qty' => $totalQtyAll . ' pcs',
+                    'grand_total' => 'Rp ' . number_format((float) $grandTotal, 0, ',', '.'),
+                ],
+                $user
+            );
+
             $receiptItems = collect($preparedItems)
                 ->sortBy([['type_order', 'asc'], ['name', 'asc']])
                 ->map(fn ($it) => [

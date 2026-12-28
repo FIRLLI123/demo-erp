@@ -237,6 +237,17 @@ class DepositController extends Controller
             ]));
 
             DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'FINANCE',
+                'VOID_DEPOSIT',
+                "Melakukan VOID Deposit {$deposit->doc_number} ({$deposit->deposit_type}) senilai Rp " . number_format((float) $deposit->amount, 0, ',', '.') . ".",
+                $deposit->doc_number,
+                'CRITICAL',
+                ['status' => $deposit->status],
+                ['status' => 'VOID']
+            );
+
             return redirect()->back()->with('success', "Transaksi Deposit [{$deposit->doc_number}] berhasil di-VOID dan Faktur AR belum lunas terkait telah dibatalkan.");
         } catch (\Throwable $e) {
             DB::rollBack();
