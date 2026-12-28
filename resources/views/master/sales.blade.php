@@ -117,6 +117,15 @@
                     @csrf
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 mb-4">
                         
+                        <!-- 0. Kode Sales (Custom / Auto) -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-xs font-bold text-slate-700">Kode Sales</label>
+                                <span class="text-[10px] text-slate-400">Opsional (kosong = auto)</span>
+                            </div>
+                            <input type="text" name="code" maxlength="50" placeholder="Contoh: SF-BGR-001 (atau kosongkan)" class="w-full text-xs font-mono font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+                        </div>
+
                         <!-- 1. Nama Lengkap -->
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Nama Sales <span class="text-rose-500">*</span></label>
@@ -996,7 +1005,12 @@
                         @csrf
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Sales</label>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Kode Sales <span class="text-rose-500">*</span></label>
+                                <input type="text" name="code" x-model="editData.code" required maxlength="50" class="w-full text-xs font-mono font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Sales <span class="text-rose-500">*</span></label>
                                 <input type="text" name="name" x-model="editData.name" required class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                             </div>
 

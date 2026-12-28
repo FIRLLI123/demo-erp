@@ -1215,6 +1215,7 @@ class MasterController extends Controller
     public function storeSales(Request $request)
     {
         $request->validate([
+            'code' => 'nullable|string|max:50|unique:sales,code',
             'name' => 'required|string|max:100',
             'tap_id' => 'required|exists:taps,id',
             'phone' => 'nullable|string|max:20',
@@ -1226,6 +1227,8 @@ class MasterController extends Controller
             'supervisor_id' => 'nullable|exists:sales,id',
             'bakulku_phone' => 'nullable|string|max:20',
             'ngrs_type' => 'nullable|string|max:30',
+        ], [
+            'code.unique' => 'Kode Sales tersebut sudah digunakan oleh sales lain!',
         ]);
 
         if (!TerritoryScope::canAccessTap((int) $request->tap_id)) {
@@ -1246,20 +1249,25 @@ class MasterController extends Controller
             $supervisorId = (int) $spvRow->id;
         }
 
-        $existingCodes = DB::table('sales')
-            ->where('code', 'like', 'SLS-%')
-            ->pluck('code');
-        $maxNum = 0;
-        foreach ($existingCodes as $code) {
-            if (preg_match('/^SLS-(\d+)$/i', trim((string) $code), $m)) {
-                $maxNum = max($maxNum, (int) $m[1]);
+        $customCode = trim((string) $request->input('code', ''));
+        if ($customCode !== '') {
+            $salesCode = $customCode;
+        } else {
+            $existingCodes = DB::table('sales')
+                ->where('code', 'like', 'SLS-%')
+                ->pluck('code');
+            $maxNum = 0;
+            foreach ($existingCodes as $code) {
+                if (preg_match('/^SLS-(\d+)$/i', trim((string) $code), $m)) {
+                    $maxNum = max($maxNum, (int) $m[1]);
+                }
             }
-        }
-        $nextNum = $maxNum + 1;
-        $salesCode = 'SLS-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
-        while (DB::table('sales')->where('code', $salesCode)->exists()) {
-            $nextNum++;
+            $nextNum = $maxNum + 1;
             $salesCode = 'SLS-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+            while (DB::table('sales')->where('code', $salesCode)->exists()) {
+                $nextNum++;
+                $salesCode = 'SLS-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+            }
         }
         $limit = $request->sales_limit ?? 20000000;
 
@@ -1314,6 +1322,7 @@ class MasterController extends Controller
     public function updateSales(Request $request, $id)
     {
         $request->validate([
+            'code' => 'required|string|max:50|unique:sales,code,' . $id,
             'name' => 'required|string|max:100',
             'tap_id' => 'required|exists:taps,id',
             'phone' => 'nullable|string|max:20',
@@ -1326,6 +1335,8 @@ class MasterController extends Controller
             'bakulku_phone' => 'nullable|string|max:20',
             'ngrs_type' => 'nullable|string|max:30',
             'status' => 'required|in:ACTIVE,INACTIVE',
+        ], [
+            'code.unique' => 'Kode Sales tersebut sudah digunakan oleh sales lain!',
         ]);
 
         if (!TerritoryScope::canAccessTap((int) $request->tap_id)) {
@@ -1347,6 +1358,7 @@ class MasterController extends Controller
         }
 
         $updateData = [
+            'code' => trim((string) $request->input('code')),
             'name' => $request->name,
             'tap_id' => $request->tap_id,
             'phone' => $request->phone,
