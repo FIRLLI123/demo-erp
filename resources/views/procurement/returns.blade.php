@@ -98,10 +98,7 @@
                     <span class="text-[11px] font-semibold text-slate-400">&bull; Standar SLA Retur Vendor Max. 7 Hari Kerja</span>
                 </div>
 
-                <div class="relative w-full md:w-64">
-                    <input type="text" x-model="search" placeholder="Cari no. PR, ref PO, vendor..." class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:ring-slate-900 focus:border-slate-900">
-                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2"></i>
-                </div>
+                <x-search-input model="search" placeholder="Cari no. PR, ref PO, vendor..." width="w-full md:w-80" />
             </div>
 
             <!-- Table -->
