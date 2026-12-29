@@ -2317,44 +2317,66 @@ class MobileOrderController extends Controller
 
         $tapRow = $sales->tap_id ? DB::table('taps')->where('id', $sales->tap_id)->first() : null;
         $tapName = $tapRow ? (string) ($tapRow->name ?? '-') : '-';
+        $actorClusterId = $tapRow && $tapRow->cluster_id ? (int) $tapRow->cluster_id : null;
+
+        $actorProfile = [
+            'id' => (int) $sales->id,
+            'sales_level' => (string) ($sales->sales_level ?? 'SALES'),
+            'tap_id' => $sales->tap_id ? (int) $sales->tap_id : null,
+            'cluster_id' => $actorClusterId,
+        ];
+        $reqClusterId = $request->filled('cluster_id') ? (int) $request->query('cluster_id') : null;
+        $reqTapId = $request->filled('tap_id') ? (int) $request->query('tap_id') : null;
+        $reqSalesId = $request->filled('sales_id') ? (int) $request->query('sales_id') : null;
+
+        $scope = \App\Services\MobileScopeService::resolveScope($actorProfile, $reqClusterId, $reqTapId, $reqSalesId);
+        $scopedSalesIds = $scope['sales_ids'];
 
         $hasProgramTable = Schema::hasTable('program_events');
         $hasProgramCol = Schema::hasColumn('sales_orders', 'program_event_id');
 
-        $ordersQuery = DB::table('sales_orders')
-            ->leftJoin('customers', 'sales_orders.customer_id', '=', 'customers.id')
-            ->leftJoin('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
-            ->where('sales_orders.sales_id', $sales->id)
-            ->whereDate('sales_orders.order_date', '>=', $startStr)
-            ->whereDate('sales_orders.order_date', '<=', $endStr)
-            ->whereNotIn('sales_orders.status', $excludedStatuses)
-            ->select(
-                'sales_orders.id',
-                'sales_orders.doc_number',
-                'sales_orders.order_date',
-                'sales_orders.created_at',
-                'sales_orders.status',
-                'sales_orders.grand_total',
-                'sales_orders.notes',
-                'customers.id as customer_id',
-                'customers.name as customer_name',
-                'customers.code as customer_code',
-                'customers.address as customer_address',
-                'customers.kecamatan_name',
-                'customers.kota_name',
-                'warehouses.name as warehouse_name'
-            );
+        $orders = collect();
+        if (!empty($scopedSalesIds)) {
+            $ordersQuery = DB::table('sales_orders')
+                ->leftJoin('customers', 'sales_orders.customer_id', '=', 'customers.id')
+                ->leftJoin('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
+                ->leftJoin('sales as ord_sales', 'sales_orders.sales_id', '=', 'ord_sales.id')
+                ->leftJoin('taps as ord_taps', 'sales_orders.tap_id', '=', 'ord_taps.id')
+                ->whereIn('sales_orders.sales_id', $scopedSalesIds)
+                ->whereDate('sales_orders.order_date', '>=', $startStr)
+                ->whereDate('sales_orders.order_date', '<=', $endStr)
+                ->whereNotIn('sales_orders.status', $excludedStatuses)
+                ->select(
+                    'sales_orders.id',
+                    'sales_orders.doc_number',
+                    'sales_orders.order_date',
+                    'sales_orders.created_at',
+                    'sales_orders.status',
+                    'sales_orders.grand_total',
+                    'sales_orders.notes',
+                    'customers.id as customer_id',
+                    'customers.name as customer_name',
+                    'customers.code as customer_code',
+                    'customers.address as customer_address',
+                    'customers.kecamatan_name',
+                    'customers.kota_name',
+                    'warehouses.name as warehouse_name',
+                    'ord_sales.name as ord_sales_name',
+                    'ord_sales.code as ord_sales_code',
+                    'ord_taps.name as ord_tap_name'
+                );
 
-        if ($hasProgramTable && $hasProgramCol) {
-            $ordersQuery->leftJoin('program_events', 'sales_orders.program_event_id', '=', 'program_events.id')
-                ->addSelect('program_events.name as program_name');
+            if ($hasProgramTable && $hasProgramCol) {
+                $ordersQuery->leftJoin('program_events', 'sales_orders.program_event_id', '=', 'program_events.id')
+                    ->addSelect('program_events.name as program_name');
+            }
+
+            $orders = $ordersQuery
+                ->orderByDesc('sales_orders.order_date')
+                ->orderByDesc('sales_orders.created_at')
+                ->orderByDesc('sales_orders.id')
+                ->get();
         }
-
-        $orders = $ordersQuery
-            ->orderByDesc('sales_orders.order_date')
-            ->orderByDesc('sales_orders.created_at')
-            ->orderByDesc('sales_orders.id')
-            ->get();
 
         $orderIds = $orders->pluck('id')->all();
 
@@ -2486,9 +2508,9 @@ class MobileOrderController extends Controller
                 'order_date' => $orderDateCarbon->format('d M Y'),
                 'order_time' => $createdCarbon->format('H:i') . ' WIB',
                 'due_date' => $dueDateFormatted,
-                'sales_name' => (string) ($sales->name ?? '-'),
-                'sales_code' => (string) ($sales->code ?? '-'),
-                'tap_name' => $tapName,
+                'sales_name' => (string) ($ord->ord_sales_name ?? $sales->name ?? '-'),
+                'sales_code' => (string) ($ord->ord_sales_code ?? $sales->code ?? '-'),
+                'tap_name' => (string) ($ord->ord_tap_name ?? $tapName),
                 'customer_name' => (string) ($ord->customer_name ?? '-'),
                 'customer_code' => (string) ($ord->customer_code ?? '-'),
                 'customer_address' => $custAddr !== '' ? $custAddr : '-',
@@ -2515,6 +2537,8 @@ class MobileOrderController extends Controller
                 'status' => (string) ($ord->status ?? 'APPROVED'),
                 'customer_name' => (string) ($ord->customer_name ?? '-'),
                 'customer_code' => (string) ($ord->customer_code ?? '-'),
+                'sales_name' => (string) ($ord->ord_sales_name ?? $sales->name ?? '-'),
+                'tap_name' => (string) ($ord->ord_tap_name ?? $tapName),
                 'program_name' => $ord->program_name ?? null,
                 'notes' => $ord->notes ?? null,
                 'total_qty' => $soTotalQty,
@@ -2533,10 +2557,10 @@ class MobileOrderController extends Controller
         // Daftar Deposit (LA/FINPAY) pada periode ini KHUSUS untuk tampil & cetak struk per outlet
         // (TIDAK dihitung ke dalam summary total penjualan fisik di atas)
         $outletDepositsPayload = [];
-        if (Schema::hasTable('deposits')) {
+        if (Schema::hasTable('deposits') && !empty($scopedSalesIds)) {
             $depRows = DB::table('deposits')
                 ->join('customers', 'deposits.customer_id', '=', 'customers.id')
-                ->where('deposits.sales_id', $sales->id)
+                ->whereIn('deposits.sales_id', $scopedSalesIds)
                 ->where('deposits.status', '!=', 'VOID')
                 ->whereDate('deposits.deposit_date', '>=', $startStr)
                 ->whereDate('deposits.deposit_date', '<=', $endStr)

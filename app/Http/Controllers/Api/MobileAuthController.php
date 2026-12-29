@@ -259,6 +259,10 @@ class MobileAuthController extends Controller
             );
         }
 
+        $reqClusterId = $request->filled('cluster_id') ? (int) $request->query('cluster_id') : null;
+        $reqTapId = $request->filled('tap_id') ? (int) $request->query('tap_id') : null;
+        $reqSalesId = $request->filled('sales_id') ? (int) $request->query('sales_id') : null;
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -271,8 +275,30 @@ class MobileAuthController extends Controller
                 ],
                 'sales' => $salesProfile,
                 'menus' => MobileMenuController::getActiveMenusPayload($salesProfile['sales_level'] ?? null),
-                'dashboard' => $this->buildDashboardSummary($salesProfile),
+                'dashboard' => $this->buildDashboardSummary($salesProfile, $reqClusterId, $reqTapId, $reqSalesId),
             ],
+        ]);
+    }
+
+    /**
+     * GET /api/mobile/scope-filters
+     * Mengembalikan daftar Cluster, TAP, dan Sales yang boleh dipilih untuk filter Dashboard & Riwayat Penjualan.
+     */
+    public function scopeFilters(Request $request): JsonResponse
+    {
+        $user = $request->attributes->get('mobile_user');
+        $salesProfile = $this->resolveSalesProfile($user);
+
+        if (!$salesProfile) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data Master Sales tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => \App\Services\MobileScopeService::getFilterOptions($salesProfile),
         ]);
     }
 
@@ -508,23 +534,33 @@ class MobileAuthController extends Controller
 
     /**
      * Ringkasan data real-time untuk layar Dashboard Mobile (Velo Force).
+     * Mendukung scope level: SALES (pribadi), SPV/BM (1 Cluster, filter TAP/Sales), GM (Semua Cluster/TAP/Sales).
      */
-    private function buildDashboardSummary(array $salesProfile): array
-    {
+    private function buildDashboardSummary(
+        array $salesProfile,
+        ?int $reqClusterId = null,
+        ?int $reqTapId = null,
+        ?int $reqSalesId = null
+    ): array {
         $salesId = (int) ($salesProfile['id'] ?? 0);
+        $scope = \App\Services\MobileScopeService::resolveScope($salesProfile, $reqClusterId, $reqTapId, $reqSalesId);
+        $scopedSalesIds = $scope['sales_ids'];
+
         $warehouseId = $salesProfile['warehouse_id'] ? (int) $salesProfile['warehouse_id'] : null;
         $today = now();
         $todayStr = $today->toDateString();
         $start7d = $today->copy()->subDays(6)->toDateString();
         $excludedStatuses = ['VOID', 'REJECTED', 'CANCELLED'];
 
-        // 1. Penjualan hari ini (nominal & total pcs)
-        $todayOrderIds = DB::table('sales_orders')
-            ->where('sales_id', $salesId)
-            ->whereDate('order_date', $todayStr)
-            ->whereNotIn('status', $excludedStatuses)
-            ->pluck('id')
-            ->all();
+        // 1. Penjualan hari ini (nominal & total pcs) sesuai scope
+        $todayOrderIds = empty($scopedSalesIds)
+            ? []
+            : DB::table('sales_orders')
+                ->whereIn('sales_id', $scopedSalesIds)
+                ->whereDate('order_date', $todayStr)
+                ->whereNotIn('status', $excludedStatuses)
+                ->pluck('id')
+                ->all();
 
         $salesTodayAmount = empty($todayOrderIds)
             ? 0
@@ -539,13 +575,15 @@ class MobileAuthController extends Controller
                 ->sum('quantity');
 
         // 2. Grafik 7 hari (6 hari sebelumnya s/d hari ini) — agregasi di PHP agar aman di MySQL ONLY_FULL_GROUP_BY
-        $orders7d = DB::table('sales_orders')
-            ->where('sales_id', $salesId)
-            ->whereDate('order_date', '>=', $start7d)
-            ->whereDate('order_date', '<=', $todayStr)
-            ->whereNotIn('status', $excludedStatuses)
-            ->select('order_date', 'grand_total')
-            ->get();
+        $orders7d = empty($scopedSalesIds)
+            ? collect()
+            : DB::table('sales_orders')
+                ->whereIn('sales_id', $scopedSalesIds)
+                ->whereDate('order_date', '>=', $start7d)
+                ->whereDate('order_date', '<=', $todayStr)
+                ->whereNotIn('status', $excludedStatuses)
+                ->select('order_date', 'grand_total')
+                ->get();
 
         $totalsByDate = [];
         foreach ($orders7d as $ord) {
@@ -611,15 +649,24 @@ class MobileAuthController extends Controller
             }
         }
 
-        // 4. Maksimal 5 transaksi penjualan terbaru hari ini milik sales ini
-        $recentOrders = DB::table('sales_orders')
-            ->where('sales_id', $salesId)
-            ->whereDate('order_date', $todayStr)
-            ->whereNotIn('status', $excludedStatuses)
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->limit(5)
-            ->get();
+        // 4. Maksimal 5 transaksi penjualan terbaru hari ini sesuai scope
+        $recentOrders = empty($scopedSalesIds)
+            ? collect()
+            : DB::table('sales_orders')
+                ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
+                ->leftJoin('customers', 'sales_orders.customer_id', '=', 'customers.id')
+                ->whereIn('sales_orders.sales_id', $scopedSalesIds)
+                ->whereDate('sales_orders.order_date', $todayStr)
+                ->whereNotIn('sales_orders.status', $excludedStatuses)
+                ->select(
+                    'sales_orders.*',
+                    'sales.name as sales_name',
+                    'customers.name as customer_name'
+                )
+                ->orderByDesc('sales_orders.created_at')
+                ->orderByDesc('sales_orders.id')
+                ->limit(5)
+                ->get();
 
         $recentTransactions = [];
         foreach ($recentOrders as $order) {
@@ -657,6 +704,8 @@ class MobileAuthController extends Controller
                 'payment_method' => $paymentMethod,
                 'time' => $ts->format('H.i'),
                 'amount' => (int) round((float) ($order->grand_total ?? 0)),
+                'sales_name' => (string) ($order->sales_name ?? ''),
+                'customer_name' => (string) ($order->customer_name ?? ''),
             ];
         }
 
@@ -676,7 +725,7 @@ class MobileAuthController extends Controller
         $activePrograms = $this->getActiveProgramsForBanner($salesId, $todayStr);
 
         // 8. Rincian Penjualan Hari Ini (Fisik, Deposit LA, Deposit Finpay & Perbandingan Kemarin) untuk 3D Flip Card
-        $todayBreakdown = $this->computeTodaySalesBreakdown($salesId, $today, $todayStr, $excludedStatuses);
+        $todayBreakdown = $this->computeTodaySalesBreakdown($scopedSalesIds, $today, $todayStr, $excludedStatuses);
 
         return [
             'company_name' => 'PT Wahana Putra Yudha',
@@ -974,19 +1023,28 @@ class MobileAuthController extends Controller
      * Menghitung rincian penjualan fisik hari ini (Jumlah SO, Outlet Belanja, Omzet) & total kemarin
      * untuk sisi belakang 3D Flip Card pada Dashboard Mobile (murni SO Fisik, tanpa Deposit).
      */
-    private function computeTodaySalesBreakdown(int $salesId, \Carbon\Carbon $today, string $todayStr, array $excludedStatuses): array
+    private function computeTodaySalesBreakdown(array $scopedSalesIds, \Carbon\Carbon $today, string $todayStr, array $excludedStatuses): array
     {
+        if (empty($scopedSalesIds)) {
+            return [
+                'fisik_amount' => 0,
+                'fisik_count' => 0,
+                'fisik_outlet_count' => 0,
+                'yesterday_total_amount' => 0,
+            ];
+        }
+
         $yesterdayStr = $today->copy()->subDay()->toDateString();
 
         $fisikToday = DB::table('sales_orders')
-            ->where('sales_id', $salesId)
+            ->whereIn('sales_id', $scopedSalesIds)
             ->whereDate('order_date', $todayStr)
             ->whereNotIn('status', $excludedStatuses)
             ->selectRaw('COUNT(*) as cnt, COUNT(DISTINCT customer_id) as outlet_cnt, COALESCE(SUM(grand_total), 0) as amt')
             ->first();
 
         $fisikYesterday = (float) DB::table('sales_orders')
-            ->where('sales_id', $salesId)
+            ->whereIn('sales_id', $scopedSalesIds)
             ->whereDate('order_date', $yesterdayStr)
             ->whereNotIn('status', $excludedStatuses)
             ->sum('grand_total');
