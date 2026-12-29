@@ -578,10 +578,13 @@
         </div>
 
         <!-- ============================================================== -->
-        <!-- KOMPONEN UI: FILTER CLIENT-SIDE (TANGGAL, WILAYAH & SEARCH)    -->
+        <!-- KOMPONEN UI: FILTER SERVER-SIDE (TANGGAL, WILAYAH & SEARCH)    -->
         <!-- ============================================================== -->
-        <div class="space-y-3 mb-5">
-            <!-- Filter Tanggal Client-Side (100% Cepat Tanpa Reload Halaman) -->
+        <form id="soFilterForm" x-ref="soFilterForm" method="GET" action="{{ route('sales.index') }}" class="space-y-3 mb-5">
+            <input type="hidden" name="date_preset" :value="datePreset">
+            <input type="hidden" name="per_page" value="{{ $perPage ?? 15 }}">
+
+            <!-- Filter Tanggal Server-Side -->
             <div class="bg-slate-200/75 border border-slate-300 rounded-2xl p-3.5 shadow-2xs">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -589,75 +592,96 @@
                             <i data-lucide="calendar" class="w-3.5 h-3.5 text-rose-600"></i>
                             <span>Periode Tanggal SO:</span>
                         </span>
-                        <!-- Preset Tanggal Client-Side -->
                         <div class="inline-flex items-center p-0.5 bg-slate-100 rounded-xl gap-0.5">
                             <button type="button"
-                                    @click="setClientDatePreset('all')"
-                                    :class="!startDate && !endDate ? 'bg-slate-900 text-white font-extrabold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold'"
-                                    class="px-3 py-1 rounded-lg text-xs transition-all cursor-pointer">
+                                    @click="applyServerDatePreset('all')"
+                                    class="px-3 py-1 rounded-lg text-xs transition-all cursor-pointer {{ ($datePreset ?? 'today') === 'all' ? 'bg-slate-900 text-white font-extrabold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold' }}">
                                 Semua
                             </button>
                             <button type="button"
-                                    @click="setClientDatePreset('today')"
-                                    :class="isPresetActive('today') ? 'bg-rose-600 text-white font-extrabold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold'"
-                                    class="px-3 py-1 rounded-lg text-xs transition-all cursor-pointer">
+                                    @click="applyServerDatePreset('today')"
+                                    class="px-3 py-1 rounded-lg text-xs transition-all cursor-pointer {{ ($datePreset ?? 'today') === 'today' ? 'bg-rose-600 text-white font-extrabold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold' }}">
                                 Hari Ini
                             </button>
                             <button type="button"
-                                    @click="setClientDatePreset('7days')"
-                                    :class="isPresetActive('7days') ? 'bg-rose-600 text-white font-extrabold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold'"
-                                    class="px-3 py-1 rounded-lg text-xs transition-all cursor-pointer">
+                                    @click="applyServerDatePreset('7days')"
+                                    class="px-3 py-1 rounded-lg text-xs transition-all cursor-pointer {{ ($datePreset ?? 'today') === '7days' ? 'bg-rose-600 text-white font-extrabold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold' }}">
                                 7 Hari
                             </button>
                             <button type="button"
-                                    @click="setClientDatePreset('this_month')"
-                                    :class="isPresetActive('this_month') ? 'bg-rose-600 text-white font-extrabold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold'"
-                                    class="px-3 py-1 rounded-lg text-xs transition-all cursor-pointer">
+                                    @click="applyServerDatePreset('this_month')"
+                                    class="px-3 py-1 rounded-lg text-xs transition-all cursor-pointer {{ ($datePreset ?? 'today') === 'this_month' ? 'bg-rose-600 text-white font-extrabold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold' }}">
                                 Bulan Ini
                             </button>
                         </div>
                     </div>
 
-                    <!-- Input Tanggal Custom (Client-Side) -->
+                    <!-- Input Tanggal Custom (Server-Side) -->
                     <div class="flex items-center gap-2 flex-wrap">
                         <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
                             <span class="text-[11px] text-slate-400 font-semibold">Dari:</span>
                             <input type="date"
+                                   name="start_date"
                                    x-model="startDate"
-                                   @change="resetPage(); syncSelection(); refreshIcons()"
+                                   @change="datePreset = 'custom'; submitFilterForm()"
                                    class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer">
                         </div>
                         <span class="text-slate-300 text-xs">-</span>
                         <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
                             <span class="text-[11px] text-slate-400 font-semibold">Sampai:</span>
                             <input type="date"
+                                   name="end_date"
                                    x-model="endDate"
-                                   @change="resetPage(); syncSelection(); refreshIcons()"
+                                   @change="datePreset = 'custom'; submitFilterForm()"
                                    class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer">
                         </div>
-                        <button type="button"
-                                x-show="startDate || endDate"
-                                @click="setClientDatePreset('all')"
-                                title="Reset Filter Tanggal"
-                                class="px-2.5 py-1 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl border border-rose-200 flex items-center gap-1 transition-colors cursor-pointer">
-                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                            <span>Reset Tanggal</span>
-                        </button>
+                        @if(!empty($startDate) || !empty($endDate))
+                            <button type="button"
+                                    @click="applyServerDatePreset('all')"
+                                    title="Reset Filter Tanggal"
+                                    class="px-2.5 py-1 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl border border-rose-200 flex items-center gap-1 transition-colors cursor-pointer">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                <span>Reset Tanggal</span>
+                            </button>
+                        @endif
                     </div>
                 </div>
             </div>
 
-            <!-- Filter Wilayah (Sinkron Client-Side dengan x-filter-territory) -->
-            <x-filter-territory
-                tab="so"
-                :show-area="true"
-                :show-cluster="true"
-                :show-tap="true"
-                :show-search="false"
-                :areas="$areas"
-                :clusters="$clusters"
-                :taps="$taps" />
-        </div>
+            <!-- Filter Wilayah Server-Side -->
+            <div class="bg-slate-200/75 border border-slate-300 rounded-2xl p-3 shadow-2xs flex flex-wrap items-center gap-2.5">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mr-1">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-600"></i>
+                    <span>Wilayah:</span>
+                </span>
+                <select name="area_id" x-model="selectedArea" @change="selectedCluster = ''; selectedTap = ''; submitFilterForm()"
+                        class="text-xs font-bold bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-800 focus:outline-none cursor-pointer">
+                    <option value="">Semua Area</option>
+                    @foreach($areas as $area)
+                        <option value="{{ $area->id }}">{{ $area->name }}</option>
+                    @endforeach
+                </select>
+                <select name="cluster_id" x-model="selectedCluster" @change="selectedTap = ''; submitFilterForm()"
+                        class="text-xs font-bold bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-800 focus:outline-none cursor-pointer">
+                    <option value="">Semua Cluster</option>
+                    <template x-for="c in clusterOptions" :key="'flt-c-' + c.id">
+                        <option :value="String(c.id)" :selected="String(selectedCluster) === String(c.id)" x-text="c.name"></option>
+                    </template>
+                </select>
+                <select name="tap_id" x-model="selectedTap" @change="submitFilterForm()"
+                        class="text-xs font-bold bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-800 focus:outline-none cursor-pointer">
+                    <option value="">Semua TAP</option>
+                    <template x-for="t in tapOptions" :key="'flt-t-' + t.id">
+                        <option :value="String(t.id)" :selected="String(selectedTap) === String(t.id)" x-text="t.name"></option>
+                    </template>
+                </select>
+                @if(!empty($areaId) || !empty($clusterId) || !empty($tapId) || !empty($sourceFilter) || !empty($statusFilter) || !empty($showVoid) || !empty($searchSo))
+                    <a href="{{ route('sales.index') }}" class="ml-auto px-3 py-1.5 rounded-xl bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold transition-colors">
+                        Reset Semua Filter
+                    </a>
+                @endif
+            </div>
+        </form>
 
         <!-- ============================================== -->
         <!-- BAGIAN 1: HEADER TABLE (DAFTAR DOKUMEN SO)     -->
@@ -668,49 +692,74 @@
                     <h3 class="font-extrabold text-slate-900 text-xs flex items-center gap-2">
                         <i data-lucide="shopping-bag" class="w-4 h-4 text-slate-700"></i>
                         <span>Daftar Sales Order (SO)</span>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold font-mono" x-text="filteredOrders.length + ' data'"></span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold font-mono">{{ number_format($orders->total()) }} data</span>
                     </h3>
                 </div>
 
-                <!-- Kontrol Filter Status & Checkbox Void Client-Side -->
+                <!-- Kontrol Filter Status, Void & Search Server-Side (Enter / Klik Cari) -->
                 <div class="flex items-center gap-2.5 flex-wrap">
-                    <!-- Dropdown Filter Status SO -->
+                    <!-- Dropdown Filter Sumber & Status SO -->
                     <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1 text-xs shadow-2xs">
                         <span class="text-slate-400 font-semibold text-[11px]">Sumber:</span>
-                        <select x-model="sourceFilter" @change="resetPage(); syncSelection(); refreshIcons()" class="text-xs font-bold text-teal-800 bg-transparent focus:outline-none cursor-pointer">
-                            <option value="">Semua SO</option>
-                            <option value="DIRECT">SO Langsung</option>
-                            <option value="CONSIGNMENT">SO Konsinyasi</option>
+                        <select form="soFilterForm" name="source" @change="submitFilterForm()" class="text-xs font-bold text-teal-800 bg-transparent focus:outline-none cursor-pointer">
+                            <option value="" {{ empty($sourceFilter) ? 'selected' : '' }}>Semua SO</option>
+                            <option value="DIRECT" {{ ($sourceFilter ?? '') === 'DIRECT' ? 'selected' : '' }}>SO Langsung</option>
+                            <option value="CONSIGNMENT" {{ ($sourceFilter ?? '') === 'CONSIGNMENT' ? 'selected' : '' }}>SO Konsinyasi</option>
                         </select>
                         <span class="text-slate-300">|</span>
                         <span class="text-slate-400 font-semibold text-[11px]">Status:</span>
-                        <select x-model="statusFilter" @change="resetPage(); syncSelection(); refreshIcons()" class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer">
-                            <option value="">Semua Status</option>
-                            <option value="DRAFT">DRAFT</option>
-                            <option value="PENDING_APPROVAL">PENDING APPROVAL</option>
-                            <option value="APPROVED">APPROVED</option>
-                            <option value="DELIVERED">DELIVERED</option>
-                            <option value="COMPLETED">COMPLETED</option>
+                        <select form="soFilterForm" name="status" @change="submitFilterForm()" class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer">
+                            <option value="" {{ empty($statusFilter) ? 'selected' : '' }}>Semua Status</option>
+                            <option value="DRAFT" {{ ($statusFilter ?? '') === 'DRAFT' ? 'selected' : '' }}>DRAFT</option>
+                            <option value="PENDING_APPROVAL" {{ ($statusFilter ?? '') === 'PENDING_APPROVAL' ? 'selected' : '' }}>PENDING APPROVAL</option>
+                            <option value="APPROVED" {{ ($statusFilter ?? '') === 'APPROVED' ? 'selected' : '' }}>APPROVED</option>
+                            <option value="DELIVERED" {{ ($statusFilter ?? '') === 'DELIVERED' ? 'selected' : '' }}>DELIVERED</option>
+                            <option value="COMPLETED" {{ ($statusFilter ?? '') === 'COMPLETED' ? 'selected' : '' }}>COMPLETED</option>
                         </select>
                     </div>
 
                     <!-- Checkbox Void -->
-                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all cursor-pointer select-none text-xs font-bold"
-                           :class="showVoid ? 'bg-rose-50 border-rose-300 text-rose-800 shadow-2xs' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'">
+                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all cursor-pointer select-none text-xs font-bold {{ !empty($showVoid) ? 'bg-rose-50 border-rose-300 text-rose-800 shadow-2xs' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50' }}">
                         <input type="checkbox"
-                               x-model="showVoid"
-                               @change="resetPage(); syncSelection(); refreshIcons()"
+                               form="soFilterForm"
+                               name="show_void"
+                               value="1"
+                               {{ !empty($showVoid) ? 'checked' : '' }}
+                               @change="submitFilterForm()"
                                class="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer border-slate-300">
                         <span class="flex items-center gap-1.5">
-                            <i data-lucide="ban" class="w-3.5 h-3.5" :class="showVoid ? 'text-rose-600' : 'text-slate-400'"></i>
+                            <i data-lucide="ban" class="w-3.5 h-3.5 {{ !empty($showVoid) ? 'text-rose-600' : 'text-slate-400' }}"></i>
                             <span>Tampilkan SO yang Di-VOID</span>
                         </span>
-                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold"
-                              :class="showVoid ? 'bg-rose-200/80 text-rose-900' : 'bg-slate-100 text-slate-500'"
-                              x-text="voidCount + ' Void'">
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold {{ !empty($showVoid) ? 'bg-rose-200/80 text-rose-900' : 'bg-slate-100 text-slate-500' }}">
+                            {{ number_format($voidCount ?? 0) }} Void
                         </span>
                     </label>
-                    <x-search-input model="searchSo" placeholder="Cari No. SO, Customer, Sales, Deskripsi..." width="w-full sm:w-72" />
+
+                    <!-- Search Server-Side: Baru proses saat tekan Enter atau klik tombol Cari -->
+                    <div class="flex items-center gap-1.5 w-full sm:w-auto">
+                        <div class="vd-search-wrap relative inline-flex items-center w-full sm:w-64">
+                            <div class="vd-search-icon absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
+                                <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                            </div>
+                            <input type="text"
+                                   form="soFilterForm"
+                                   name="q"
+                                   value="{{ $searchSo ?? '' }}"
+                                   placeholder="Cari No. SO, Customer, Sales, Deskripsi..."
+                                   class="vd-search-field w-full text-xs font-semibold bg-white border-[1.5px] border-slate-400 rounded-xl pl-8 pr-3 py-1.5 text-slate-900 placeholder-slate-400 shadow-xs focus:outline-none focus:border-slate-700">
+                        </div>
+                        <button type="submit" form="soFilterForm" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shrink-0 shadow-xs">
+                            Cari
+                        </button>
+                        @if(!empty($searchSo))
+                            <button type="button"
+                                    @click="document.querySelector('input[form=soFilterForm][name=q]').value = ''; submitFilterForm()"
+                                    class="px-2.5 py-1.5 rounded-xl bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold cursor-pointer shrink-0">
+                                Reset
+                            </button>
+                        @endif
+                    </div>
                 </div>
             </div>
 
@@ -730,9 +779,8 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-medium">
-                        @foreach($orders as $so)
-                            <tr x-show="paginatedOrderIds.includes({{ $so->id }})"
-                                @click="selectSoById({{ $so->id }})"
+                        @forelse($orders as $so)
+                            <tr @click="selectSoById({{ $so->id }})"
                                 class="cursor-pointer transition-colors"
                                 :class="selectedSo && selectedSo.id === {{ $so->id }} ? 'bg-amber-50/80 border-l-4 border-amber-500' : 'hover:bg-slate-50/70'">
                                 
@@ -828,61 +876,39 @@
                                     </div>
                                 </td>
                             </tr>
-                        @endforeach
-
-                        <tr x-show="filteredOrders.length === 0" x-cloak>
-                            <td colspan="9" class="py-8">
-                                <x-empty-state title="Tidak Ada Dokumen SO" description="Belum ada Sales Order yang sesuai dengan filter wilayah, tanggal, status, atau pencarian Anda." icon="file-search" />
-                            </td>
-                        </tr>
+                        @empty
+                            <tr>
+                                <td colspan="9" class="py-8">
+                                    <x-empty-state title="Tidak Ada Dokumen SO" description="Belum ada Sales Order yang sesuai dengan filter wilayah, tanggal, status, atau pencarian Anda." icon="file-search" />
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
 
-            <!-- Client-Side Pagination Bar SO -->
+            <!-- Server-Side Pagination Bar SO -->
             <div class="p-4 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
                 <div class="flex items-center gap-3">
                     <div>
-                        Menampilkan <strong class="text-slate-800" x-text="soPaginationStart"></strong> - <strong class="text-slate-800" x-text="soPaginationEnd"></strong> dari <strong class="text-slate-800" x-text="filteredOrders.length"></strong> data SO
+                        Menampilkan <strong class="text-slate-800">{{ $orders->firstItem() ?? 0 }}</strong> - <strong class="text-slate-800">{{ $orders->lastItem() ?? 0 }}</strong> dari <strong class="text-slate-800">{{ number_format($orders->total()) }}</strong> data SO
                     </div>
                     <span class="text-slate-300">|</span>
-                    <label class="flex items-center gap-1.5 text-xs">
+                    <form method="GET" action="{{ route('sales.index') }}" class="inline-flex items-center gap-1.5 text-xs">
+                        @foreach(request()->except('page', 'per_page') as $k => $v)
+                            <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                        @endforeach
                         <span>Baris:</span>
-                        <select x-model="soPerPage" @change="soPage = 1; refreshIcons()" class="border border-slate-200 rounded-lg px-2 py-1 bg-white text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">
-                            <option value="10">10</option>
-                            <option value="25">25</option>
-                            <option value="50">50</option>
-                            <option value="ALL">Semua</option>
+                        <select name="per_page" onchange="this.form.submit()" class="border border-slate-200 rounded-lg px-2 py-1 bg-white text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">
+                            @foreach([10, 15, 25, 50, 100] as $pp)
+                                <option value="{{ $pp }}" {{ ($perPage ?? 15) == $pp ? 'selected' : '' }}>{{ $pp }}</option>
+                            @endforeach
                         </select>
-                    </label>
+                    </form>
                 </div>
 
-                <div class="flex items-center gap-1" x-show="totalSoPages > 1">
-                    <button type="button"
-                            @click="soPage = Math.max(1, soPage - 1); refreshIcons()"
-                            :disabled="soPage === 1"
-                            class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 text-xs font-bold flex items-center gap-1 cursor-pointer">
-                        <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
-                        <span>Prev</span>
-                    </button>
-
-                    <template x-for="(p, idx) in displayedSoPages" :key="idx">
-                        <button type="button"
-                                @click="if (p !== '...') { soPage = p; refreshIcons(); }"
-                                :disabled="p === '...'"
-                                :class="soPage === p ? 'bg-amber-600 text-white font-extrabold border-amber-600 shadow-xs' : (p === '...' ? 'cursor-default border-transparent text-slate-400' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold')"
-                                class="min-w-[30px] h-7 px-1.5 rounded-lg border text-xs flex items-center justify-center transition-all cursor-pointer"
-                                x-text="p">
-                        </button>
-                    </template>
-
-                    <button type="button"
-                            @click="soPage = Math.min(totalSoPages, soPage + 1); refreshIcons()"
-                            :disabled="soPage === totalSoPages"
-                            class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 text-xs font-bold flex items-center gap-1 cursor-pointer">
-                        <span>Next</span>
-                        <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
-                    </button>
+                <div>
+                    {{ $orders->links() }}
                 </div>
             </div>
         </div>
@@ -1187,17 +1213,14 @@
     @push('scripts')
     <script>
         function salesApp() {
-            const rawOrders = @json($orders);
-            const now = new Date();
-            const pad = n => String(n).padStart(2, '0');
-            const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+            const rawOrders = @json($orders->items());
 
             return {
                 createSoOpen: false,
                 returnModalOpen: false,
                 isSubmitting: false,
                 iccidEnabled: {{ ($iccidEnabled ?? config('erp.enable_iccid', false)) ? 'true' : 'false' }},
-                selectedSo: null,
+                selectedSo: rawOrders.length > 0 ? rawOrders[0] : null,
                 selectedWarehouseId: '',
                 selectedWarehouseName: '',
                 selectedSalesId: '',
@@ -1215,22 +1238,40 @@
                 soDescSearchText: '',
                 soDescDropdownOpen: false,
 
-                // Data Records
+                // Data Records (hanya halaman aktif dari Server-Side Pagination)
                 allOrders: rawOrders,
                 allClusters: @json($clusters ?? []),
                 allTaps: @json($taps ?? []),
                 allSoDescriptions: @json($soDescriptions ?? []),
 
-                // Filter Client-Side: Tanggal, Wilayah, Status & Search (Default AUTO HARI INI)
-                startDate: todayStr,
-                endDate: todayStr,
-                selectedArea: '',
-                selectedCluster: '',
-                selectedTap: '',
-                searchSo: '',
-                sourceFilter: '',
-                statusFilter: '',
-                showVoid: false,
+                // Filter Server-Side State
+                datePreset: @json($datePreset ?? 'today'),
+                startDate: @json($startDate ?? ''),
+                endDate: @json($endDate ?? ''),
+                selectedArea: @json($areaId ?? ''),
+                selectedCluster: @json($clusterId ?? ''),
+                selectedTap: @json($tapId ?? ''),
+                searchSo: @json($searchSo ?? ''),
+                sourceFilter: @json($sourceFilter ?? ''),
+                statusFilter: @json($statusFilter ?? ''),
+                showVoid: {{ !empty($showVoid) ? 'true' : 'false' }},
+
+                submitFilterForm() {
+                    this.$nextTick(() => {
+                        if (this.$refs.soFilterForm) {
+                            this.$refs.soFilterForm.submit();
+                        }
+                    });
+                },
+
+                applyServerDatePreset(preset) {
+                    this.datePreset = preset;
+                    if (preset !== 'custom') {
+                        this.startDate = '';
+                        this.endDate = '';
+                    }
+                    this.submitFilterForm();
+                },
 
                 // Pagination SO
                 soPage: 1,

@@ -10,12 +10,47 @@ use Carbon\Carbon;
 
 class SalesController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $hasSoDesc = Schema::hasTable('so_descriptions') && Schema::hasColumn('sales_orders', 'so_description_id');
 
-        // 1. Ambil daftar Sales Orders (Header) terfilter TerritoryScope
-        $ordersQuery = TerritoryScope::applyTapScope(DB::table('sales_orders'), 'sales_orders.tap_id')
+        // Filter Server-Side (Default: Hari Ini saat pertama buka /sales tanpa parameter)
+        $hasAnyQuery = $request->hasAny(['date_preset', 'start_date', 'end_date', 'area_id', 'cluster_id', 'tap_id', 'source', 'status', 'show_void', 'q', 'per_page', 'page']);
+        $datePreset = trim((string) $request->input('date_preset', $hasAnyQuery ? 'custom' : 'today'));
+        $startDate = trim((string) $request->input('start_date', ''));
+        $endDate = trim((string) $request->input('end_date', ''));
+
+        if ($datePreset === 'all') {
+            $startDate = '';
+            $endDate = '';
+        } elseif ($datePreset === 'today') {
+            $today = now()->toDateString();
+            $startDate = $today;
+            $endDate = $today;
+        } elseif ($datePreset === '7days') {
+            $startDate = now()->subDays(6)->toDateString();
+            $endDate = now()->toDateString();
+        } elseif ($datePreset === 'this_month') {
+            $startDate = now()->startOfMonth()->toDateString();
+            $endDate = now()->endOfMonth()->toDateString();
+        } elseif ($startDate === '' && $endDate === '') {
+            $datePreset = 'all';
+        }
+
+        $areaId = trim((string) $request->input('area_id', ''));
+        $clusterId = trim((string) $request->input('cluster_id', ''));
+        $tapId = trim((string) $request->input('tap_id', ''));
+        $sourceFilter = strtoupper(trim((string) $request->input('source', '')));
+        $statusFilter = strtoupper(trim((string) $request->input('status', '')));
+        $showVoid = $request->boolean('show_void', false);
+        $searchSo = trim((string) $request->input('q', ''));
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [10, 15, 25, 50, 100], true)) {
+            $perPage = 15;
+        }
+
+        // 1. Ambil daftar Sales Orders (Header) terfilter TerritoryScope + Server-Side Filter & Pagination
+        $baseQuery = TerritoryScope::applyTapScope(DB::table('sales_orders'), 'sales_orders.tap_id')
             ->join('customers', 'sales_orders.customer_id', '=', 'customers.id')
             ->join('sales', 'sales_orders.sales_id', '=', 'sales.id')
             ->join('taps', 'sales_orders.tap_id', '=', 'taps.id')
@@ -23,6 +58,63 @@ class SalesController extends Controller
             ->leftJoin('areas', 'clusters.area_id', '=', 'areas.id')
             ->join('warehouses', 'sales_orders.warehouse_id', '=', 'warehouses.id')
             ->leftJoin('consignments', 'sales_orders.consignment_id', '=', 'consignments.id');
+
+        if ($hasSoDesc) {
+            $baseQuery->leftJoin('so_descriptions', 'sales_orders.so_description_id', '=', 'so_descriptions.id');
+        }
+
+        // Filter Tanggal & Wilayah (dipakai bersama untuk hitung voidCount)
+        if ($startDate !== '') {
+            $baseQuery->whereDate('sales_orders.order_date', '>=', $startDate);
+        }
+        if ($endDate !== '') {
+            $baseQuery->whereDate('sales_orders.order_date', '<=', $endDate);
+        }
+        if ($areaId !== '') {
+            $baseQuery->where('clusters.area_id', (int) $areaId);
+        }
+        if ($clusterId !== '') {
+            $baseQuery->where('taps.cluster_id', (int) $clusterId);
+        }
+        if ($tapId !== '') {
+            $baseQuery->where('sales_orders.tap_id', (int) $tapId);
+        }
+        if (in_array($sourceFilter, ['DIRECT', 'CONSIGNMENT'], true)) {
+            if ($sourceFilter === 'DIRECT') {
+                $baseQuery->whereRaw("COALESCE(sales_orders.order_source, 'DIRECT') = 'DIRECT'");
+            } else {
+                $baseQuery->where('sales_orders.order_source', 'CONSIGNMENT');
+            }
+        }
+
+        $voidCount = (clone $baseQuery)->where('sales_orders.status', 'VOID')->count();
+
+        $ordersQuery = clone $baseQuery;
+        if (!$showVoid) {
+            $ordersQuery->where('sales_orders.status', '!=', 'VOID');
+        }
+        if ($statusFilter !== '') {
+            $ordersQuery->where('sales_orders.status', $statusFilter);
+        }
+
+        if ($searchSo !== '') {
+            $like = '%' . $searchSo . '%';
+            $ordersQuery->leftJoin('goods_deliveries as gd_search', 'sales_orders.id', '=', 'gd_search.sales_order_id')
+                ->where(function ($q) use ($like, $hasSoDesc) {
+                    $q->where('sales_orders.doc_number', 'like', $like)
+                      ->orWhere('gd_search.doc_number', 'like', $like)
+                      ->orWhere('customers.name', 'like', $like)
+                      ->orWhere('customers.code', 'like', $like)
+                      ->orWhere('sales.name', 'like', $like)
+                      ->orWhere('warehouses.name', 'like', $like)
+                      ->orWhere('taps.name', 'like', $like)
+                      ->orWhere('clusters.name', 'like', $like)
+                      ->orWhere('sales_orders.notes', 'like', $like);
+                    if ($hasSoDesc) {
+                        $q->orWhere('so_descriptions.name', 'like', $like);
+                    }
+                });
+        }
 
         $selectCols = [
             'sales_orders.*',
@@ -40,19 +132,20 @@ class SalesController extends Controller
             'consignments.doc_number as consignment_number',
         ];
         if ($hasSoDesc) {
-            $ordersQuery->leftJoin('so_descriptions', 'sales_orders.so_description_id', '=', 'so_descriptions.id');
             $selectCols[] = DB::raw("COALESCE(NULLIF(so_descriptions.name, ''), NULLIF(sales_orders.notes, '')) as so_description_name");
             $selectCols[] = 'so_descriptions.code as so_description_code';
         } else {
             $selectCols[] = 'sales_orders.notes as so_description_name';
         }
 
-        $ordersRaw = $ordersQuery
+        $orders = $ordersQuery
             ->select($selectCols)
             ->orderBy('sales_orders.id', 'desc')
-            ->get();
+            ->paginate($perPage)
+            ->withQueryString();
 
-        $soIds = $ordersRaw->pluck('id')->toArray();
+        $ordersPageCollection = $orders->getCollection();
+        $soIds = $ordersPageCollection->pluck('id')->toArray();
         $itemsBySo = [];
         if (!empty($soIds)) {
             $items = DB::table('sales_order_items')
@@ -72,23 +165,27 @@ class SalesController extends Controller
             }
         }
 
-        // Ambil data GD terkait
+        // Ambil data GD terkait (hanya untuk SO di halaman aktif)
         $deliveriesBySo = [];
-        $gdList = DB::table('goods_deliveries')->whereIn('sales_order_id', $soIds)->get();
+        $gdList = !empty($soIds)
+            ? DB::table('goods_deliveries')->whereIn('sales_order_id', $soIds)->get()
+            : collect([]);
         foreach ($gdList as $gd) {
             $deliveriesBySo[$gd->sales_order_id] = $gd;
         }
 
-        // Ambil data AR terkait
+        // Ambil data AR terkait (hanya untuk SO di halaman aktif)
         $invoicesBySo = [];
-        $arList = DB::table('accounts_receivable')->whereIn('sales_order_id', $soIds)->get();
+        $arList = !empty($soIds)
+            ? DB::table('accounts_receivable')->whereIn('sales_order_id', $soIds)->get()
+            : collect([]);
         foreach ($arList as $ar) {
             $invoicesBySo[$ar->sales_order_id] = $ar;
         }
 
         // Ambil ICCID terkait SO (jika fitur ICCID diaktifkan)
         $iccidEnabled = (bool) config('erp.enable_iccid', false);
-        $soDocNumbers = $ordersRaw->pluck('doc_number')->toArray();
+        $soDocNumbers = $ordersPageCollection->pluck('doc_number')->toArray();
         $gdDocNumbers = $gdList->pluck('doc_number')->toArray();
         $allDocRefs = array_unique(array_merge($soDocNumbers, $gdDocNumbers));
 
@@ -104,7 +201,7 @@ class SalesController extends Controller
             }
         }
 
-        $orders = $ordersRaw->map(function ($so) use ($itemsBySo, $deliveriesBySo, $invoicesBySo, $iccidsByDoc) {
+        $orders->setCollection($ordersPageCollection->map(function ($so) use ($itemsBySo, $deliveriesBySo, $invoicesBySo, $iccidsByDoc) {
             $so->items = $itemsBySo[$so->id] ?? [];
             $so->delivery = $deliveriesBySo[$so->id] ?? null;
             $so->invoice = $invoicesBySo[$so->id] ?? null;
@@ -117,7 +214,7 @@ class SalesController extends Controller
             $so->iccids = $iccids;
             $so->total_qty = collect($so->items)->sum('quantity');
             return $so;
-        });
+        }));
 
         // 2. Daftar Surat Jalan (GD) terfilter TerritoryScope
         $deliveries = TerritoryScope::applyWarehouseScope(DB::table('goods_deliveries'), 'goods_deliveries.warehouse_id')
@@ -245,7 +342,19 @@ class SalesController extends Controller
             'areas',
             'clusters',
             'taps',
-            'soDescriptions'
+            'soDescriptions',
+            'datePreset',
+            'startDate',
+            'endDate',
+            'areaId',
+            'clusterId',
+            'tapId',
+            'sourceFilter',
+            'statusFilter',
+            'showVoid',
+            'searchSo',
+            'perPage',
+            'voidCount'
         ));
     }
 
