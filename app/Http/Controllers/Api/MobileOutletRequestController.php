@@ -263,6 +263,30 @@ class MobileOutletRequestController extends Controller
         $digiposId = $isDigipos ? trim((string) $request->input('digipos_id')) : null;
         $nomorRs = trim((string) $request->input('nomor_rs', '')) ?: null;
 
+        // Validasi unik ID DigiPOS terhadap outlet terdaftar & pengajuan PENDING
+        if ($isDigipos && $digiposId !== null && $digiposId !== '') {
+            $dupCust = DB::table('customers')
+                ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($digiposId)])
+                ->first();
+            if ($dupCust) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "ID DigiPOS [{$digiposId}] sudah terdaftar pada outlet [{$dupCust->code}] {$dupCust->name}.",
+                ], 422);
+            }
+
+            $dupReq = DB::table('customer_requests')
+                ->where('status', 'PENDING')
+                ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($digiposId)])
+                ->first();
+            if ($dupReq) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "ID DigiPOS [{$digiposId}] sudah diajukan sebelumnya ({$dupReq->request_code} - {$dupReq->name}) dan sedang menunggu persetujuan.",
+                ], 422);
+            }
+        }
+
         DB::beginTransaction();
         try {
             $clusterDocCode = DocumentNumberService::resolveClusterDocCode(null, (int) $sales->tap_id);

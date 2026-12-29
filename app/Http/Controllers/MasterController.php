@@ -1932,7 +1932,25 @@ class MasterController extends Controller
 
         $isDigipos = $request->boolean('is_digipos');
         $isConsignment = $request->has('is_consignment') ? $request->boolean('is_consignment') : true;
-        $digiposId = $isDigipos ? ($request->digipos_id ?: 'DGP-' . rand(100000, 999999)) : null;
+        $rawDigipos = trim((string) $request->input('digipos_id', ''));
+        if ($isDigipos && $rawDigipos !== '') {
+            $dupCust = DB::table('customers')
+                ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($rawDigipos)])
+                ->first();
+            if ($dupCust) {
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    "ID DigiPOS [{$rawDigipos}] sudah terdaftar pada outlet [{$dupCust->code}] {$dupCust->name}!"
+                );
+            }
+            $digiposId = $rawDigipos;
+        } elseif ($isDigipos) {
+            do {
+                $digiposId = 'DGP-' . rand(100000, 999999);
+            } while (DB::table('customers')->where('digipos_id', $digiposId)->exists());
+        } else {
+            $digiposId = null;
+        }
 
         DB::table('customers')->insert(AuditStamp::onCreate('customers', [
             'tap_id' => $request->tap_id,
@@ -1990,6 +2008,17 @@ class MasterController extends Controller
         if ($reqRow->status !== 'PENDING') {
             return redirect()->route('master.customers', ['tab' => 'requests'])
                 ->with('error', "Pengajuan [{$reqRow->request_code}] sudah diproses sebelumnya ({$reqRow->status}).");
+        }
+
+        $reqDigipos = $reqRow->is_digipos ? trim((string) ($reqRow->digipos_id ?? '')) : '';
+        if ($reqDigipos !== '') {
+            $dupCust = DB::table('customers')
+                ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($reqDigipos)])
+                ->first();
+            if ($dupCust) {
+                return redirect()->route('master.customers', ['tab' => 'requests'])
+                    ->with('error', "Gagal menyetujui: ID DigiPOS [{$reqDigipos}] sudah terdaftar pada outlet [{$dupCust->code}] {$dupCust->name}!");
+            }
         }
 
         $creditLimit = $request->filled('credit_limit') ? (float) $request->input('credit_limit') : 10000000;
@@ -2205,7 +2234,21 @@ class MasterController extends Controller
 
         $isDigipos = $request->boolean('is_digipos');
         $isConsignment = $request->has('is_consignment') ? $request->boolean('is_consignment') : true;
-        $digiposId = $isDigipos ? ($request->digipos_id ?: null) : null;
+        $rawDigipos = trim((string) $request->input('digipos_id', ''));
+        $digiposId = ($isDigipos && $rawDigipos !== '') ? $rawDigipos : null;
+
+        if ($digiposId !== null) {
+            $dupCust = DB::table('customers')
+                ->where('id', '!=', (int) $id)
+                ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($digiposId)])
+                ->first();
+            if ($dupCust) {
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    "ID DigiPOS [{$digiposId}] sudah digunakan oleh outlet lain: [{$dupCust->code}] {$dupCust->name}!"
+                );
+            }
+        }
 
         DB::table('customers')->where('id', $id)->update(AuditStamp::onUpdate('customers', [
             'name' => $request->name,

@@ -116,7 +116,7 @@
 
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Limit Plafon Piutang (Rp) <span class="text-rose-500">*</span></label>
-                            <input type="number" name="credit_limit" value="10000000" min="0" step="500000" required class="w-full text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
+                            <input type="number" name="credit_limit" value="10000000" min="0" step="1" required class="w-full text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
                             <span class="text-[10px] text-slate-500 block mt-0.5">Batas maksimal piutang penjualan toko</span>
                         </div>
                     </div>
@@ -310,7 +310,7 @@
                                     </div>
                                     <div>
                                         <label class="block text-xs font-bold text-slate-700 mb-1">Limit Plafon Piutang (Rp)</label>
-                                        <input type="number" name="credit_limit" x-model.number="editData.credit_limit" min="0" step="500000" class="w-full text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
+                                        <input type="number" name="credit_limit" x-model.number="editData.credit_limit" min="0" step="1" class="w-full text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none">
                                     </div>
                                 </div>
 
@@ -937,7 +937,7 @@
                         @csrf
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Limit Plafon Piutang (Rp)</label>
-                            <input type="number" name="credit_limit" value="10000000" min="0" step="500000"
+                            <input type="number" name="credit_limit" value="10000000" min="0" step="1"
                                    class="w-full text-xs font-mono font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
                         </div>
                         <div>
