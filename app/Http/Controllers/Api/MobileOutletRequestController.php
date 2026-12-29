@@ -263,15 +263,16 @@ class MobileOutletRequestController extends Controller
         $digiposId = $isDigipos ? trim((string) $request->input('digipos_id')) : null;
         $nomorRs = trim((string) $request->input('nomor_rs', '')) ?: null;
 
-        // Validasi unik ID DigiPOS terhadap outlet terdaftar & pengajuan PENDING
+        // Validasi unik ID DigiPOS terhadap outlet AKTIF terdaftar & pengajuan PENDING
         if ($isDigipos && $digiposId !== null && $digiposId !== '') {
             $dupCust = DB::table('customers')
+                ->where('status', 'ACTIVE')
                 ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($digiposId)])
                 ->first();
             if ($dupCust) {
                 return response()->json([
                     'success' => false,
-                    'message' => "ID DigiPOS [{$digiposId}] sudah terdaftar pada outlet [{$dupCust->code}] {$dupCust->name}.",
+                    'message' => "ID DigiPOS [{$digiposId}] sudah terdaftar pada outlet aktif [{$dupCust->code}] {$dupCust->name}.",
                 ], 422);
             }
 

@@ -1947,12 +1947,13 @@ class MasterController extends Controller
         $rawDigipos = trim((string) $request->input('digipos_id', ''));
         if ($isDigipos && $rawDigipos !== '') {
             $dupCust = DB::table('customers')
+                ->where('status', 'ACTIVE')
                 ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($rawDigipos)])
                 ->first();
             if ($dupCust) {
                 return redirect()->back()->withInput()->with(
                     'error',
-                    "ID DigiPOS [{$rawDigipos}] sudah terdaftar pada outlet [{$dupCust->code}] {$dupCust->name}!"
+                    "ID DigiPOS [{$rawDigipos}] sudah terdaftar pada outlet aktif [{$dupCust->code}] {$dupCust->name}!"
                 );
             }
             $digiposId = $rawDigipos;
@@ -2025,11 +2026,12 @@ class MasterController extends Controller
         $reqDigipos = $reqRow->is_digipos ? trim((string) ($reqRow->digipos_id ?? '')) : '';
         if ($reqDigipos !== '') {
             $dupCust = DB::table('customers')
+                ->where('status', 'ACTIVE')
                 ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($reqDigipos)])
                 ->first();
             if ($dupCust) {
                 return redirect()->route('master.customers', ['tab' => 'requests'])
-                    ->with('error', "Gagal menyetujui: ID DigiPOS [{$reqDigipos}] sudah terdaftar pada outlet [{$dupCust->code}] {$dupCust->name}!");
+                    ->with('error', "Gagal menyetujui: ID DigiPOS [{$reqDigipos}] sudah terdaftar pada outlet aktif [{$dupCust->code}] {$dupCust->name}!");
             }
         }
 
@@ -2249,15 +2251,16 @@ class MasterController extends Controller
         $rawDigipos = trim((string) $request->input('digipos_id', ''));
         $digiposId = ($isDigipos && $rawDigipos !== '') ? $rawDigipos : null;
 
-        if ($digiposId !== null) {
+        if ($digiposId !== null && strtoupper((string) $request->status) === 'ACTIVE') {
             $dupCust = DB::table('customers')
                 ->where('id', '!=', (int) $id)
+                ->where('status', 'ACTIVE')
                 ->whereRaw('LOWER(TRIM(digipos_id)) = ?', [mb_strtolower($digiposId)])
                 ->first();
             if ($dupCust) {
                 return redirect()->back()->withInput()->with(
                     'error',
-                    "ID DigiPOS [{$digiposId}] sudah digunakan oleh outlet lain: [{$dupCust->code}] {$dupCust->name}!"
+                    "ID DigiPOS [{$digiposId}] sudah digunakan oleh outlet aktif lain: [{$dupCust->code}] {$dupCust->name}!"
                 );
             }
         }
