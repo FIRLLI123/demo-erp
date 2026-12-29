@@ -700,6 +700,185 @@ class InventoryController extends Controller
     }
 
     /**
+     * Simpan Stock Adjustment Multi-Gudang sekaligus (hasil Paste Excel: SKU | QTY | GUDANG) dalam 1 TAP.
+     * - Item/SKU sama pada gudang berbeda diperbolehkan.
+     * - Dikelompokkan per gudang -> 1 nomor dokumen ADJ per gudang dalam 1 transaksi database atomik.
+     */
+    public function storeMultiWarehouseAdjustment(Request $request)
+    {
+        $request->validate([
+            'tap_id' => 'required|exists:taps,id',
+            'date' => 'required|date',
+            'notes' => 'required|string|max:255',
+            'entries' => 'required|array|min:1',
+            'entries.*.warehouse_id' => 'required|exists:warehouses,id',
+            'entries.*.product_id' => 'required|exists:products,id',
+            'entries.*.type' => 'required|in:PLUS,MINUS',
+            'entries.*.quantity' => 'required|integer|min:1',
+        ]);
+
+        $tapId = (int) $request->input('tap_id');
+        $date = (string) $request->input('date');
+        $notes = trim((string) $request->input('notes'));
+        $entries = $request->input('entries', []);
+
+        if (!TerritoryScope::canAccessTap($tapId)) {
+            return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki wewenang pada TAP terpilih.');
+        }
+
+        // Validasi anti-duplikat pasangan (warehouse_id + product_id)
+        $seenPairs = [];
+        $groupedByWh = [];
+        foreach ($entries as $row) {
+            $whId = (int) $row['warehouse_id'];
+            $pid = (int) $row['product_id'];
+            $pairKey = "{$whId}:{$pid}";
+            if (isset($seenPairs[$pairKey])) {
+                return redirect()->back()->with('error', 'Terdapat duplikat SKU pada gudang yang sama. Harap gabungkan atau perbaiki terlebih dahulu.');
+            }
+            $seenPairs[$pairKey] = true;
+            $groupedByWh[$whId][$pid] = [
+                'warehouse_id' => $whId,
+                'product_id' => $pid,
+                'type' => strtoupper((string) $row['type']),
+                'quantity' => (int) $row['quantity'],
+            ];
+        }
+
+        $whIds = array_keys($groupedByWh);
+        sort($whIds);
+
+        $whMap = DB::table('warehouses')
+            ->whereIn('id', $whIds)
+            ->where('status', 'ACTIVE')
+            ->get()
+            ->keyBy('id');
+
+        foreach ($whIds as $whId) {
+            if (!isset($whMap[$whId])) {
+                return redirect()->back()->with('error', "Gudang ID #{$whId} tidak valid atau non-aktif.");
+            }
+            if ((int) $whMap[$whId]->tap_id !== $tapId) {
+                return redirect()->back()->with('error', "Gudang [{$whMap[$whId]->name}] tidak berada di TAP yang dipilih.");
+            }
+            if (!TerritoryScope::canAccessWarehouse($whId)) {
+                return redirect()->back()->with('error', "Akses ditolak untuk gudang [{$whMap[$whId]->name}].");
+            }
+        }
+
+        $allProdIds = collect($entries)->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->all();
+        $prodMap = DB::table('products')->whereIn('id', $allProdIds)->get()->keyBy('id');
+
+        DB::beginTransaction();
+        try {
+            $createdDocs = [];
+            $totalItemsSaved = 0;
+
+            foreach ($whIds as $whId) {
+                $wh = $whMap[$whId];
+                $itemsForWh = $groupedByWh[$whId];
+                ksort($itemsForWh); // urut product_id ASC agar bebas deadlock
+
+                $docNumber = \App\Services\DocumentNumberService::generate(
+                    'ADJ',
+                    'stock_mutations',
+                    ['warehouse_id' => $whId],
+                    $date,
+                    ['doc_type' => 'ADJ']
+                );
+
+                foreach ($itemsForWh as $pid => $it) {
+                    $prod = $prodMap[$pid] ?? null;
+                    $prodLabel = $prod ? "{$prod->name} ({$prod->sku})" : "Produk #{$pid}";
+                    $qty = (int) $it['quantity'];
+                    $type = $it['type'];
+
+                    $balRow = DB::table('stock_balances')
+                        ->where('warehouse_id', $whId)
+                        ->where('product_id', $pid)
+                        ->lockForUpdate()
+                        ->first();
+
+                    $currStock = $balRow ? (int) $balRow->quantity : 0;
+
+                    if ($type === 'MINUS' && $currStock < $qty) {
+                        throw new \Exception("Stok {$prodLabel} di {$wh->name} tidak mencukupi (Tersedia: {$currStock}, Pengurangan: {$qty}).");
+                    }
+
+                    if ($type === 'PLUS') {
+                        $newBalance = $currStock + $qty;
+                        if ($balRow) {
+                            DB::table('stock_balances')
+                                ->where('id', $balRow->id)
+                                ->update(['quantity' => $newBalance, 'updated_at' => now()]);
+                        } else {
+                            DB::table('stock_balances')->insert([
+                                'warehouse_id' => $whId,
+                                'product_id' => $pid,
+                                'quantity' => $newBalance,
+                                'reserved_quantity' => 0,
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        }
+                        $mutType = 'IN';
+                        $mutNote = "[Penyesuaian Fisik +] {$notes}";
+                    } else {
+                        $newBalance = $currStock - $qty;
+                        DB::table('stock_balances')
+                            ->where('id', $balRow->id)
+                            ->update(['quantity' => $newBalance, 'updated_at' => now()]);
+                        $mutType = 'OUT';
+                        $mutNote = "[Penyesuaian Fisik -] {$notes}";
+                    }
+
+                    DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
+                        'date' => $date,
+                        'warehouse_id' => $whId,
+                        'product_id' => $pid,
+                        'doc_type' => 'ADJ',
+                        'doc_number' => $docNumber,
+                        'mutation_type' => $mutType,
+                        'quantity' => $qty,
+                        'balance_after' => $newBalance,
+                        'notes' => $mutNote,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]));
+
+                    $totalItemsSaved++;
+                }
+
+                $createdDocs[] = $docNumber;
+            }
+
+            DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'STOCK_ADJUSTMENT',
+                "Stock Adjustment Multi-Gudang: " . count($createdDocs) . " gudang, {$totalItemsSaved} baris penyesuaian (" . implode(', ', array_slice($createdDocs, 0, 5)) . (count($createdDocs) > 5 ? ', ...' : '') . "). Alasan: {$notes}",
+                $createdDocs[0] ?? null,
+                'WARNING',
+                null,
+                [
+                    'jumlah_gudang' => count($createdDocs),
+                    'total_baris' => $totalItemsSaved,
+                    'alasan' => $notes,
+                ]
+            );
+
+            return redirect()->route('inventory.adjustment')->with(
+                'success',
+                "Penyesuaian Multi-Gudang berhasil! {$totalItemsSaved} item pada " . count($createdDocs) . " gudang resmi disimpan (" . implode(', ', array_slice($createdDocs, 0, 4)) . (count($createdDocs) > 4 ? ' +' . (count($createdDocs) - 4) . ' dok' : '') . ")."
+            );
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return redirect()->back()->with('error', 'Gagal menyimpan penyesuaian multi-gudang: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Halaman Stock Adjustment (+/-)
      */
     public function adjustment(Request $request)
@@ -745,6 +924,14 @@ class InventoryController extends Controller
         TerritoryScope::applyWarehouseScope($balancesQuery, 'warehouse_id');
         $balances = $balancesQuery->get();
 
+        $tapsQuery = DB::table('taps')
+            ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
+            ->where('taps.status', 'ACTIVE')
+            ->select('taps.id', 'taps.code', 'taps.name', 'taps.cluster_id', 'clusters.name as cluster_name')
+            ->orderBy('taps.name');
+        TerritoryScope::applyTapScope($tapsQuery, 'taps.id');
+        $taps = $tapsQuery->get();
+
         $totalAdj = $adjustments->count();
         $totalPlus = $adjustments->where('mutation_type', 'IN')->sum('quantity');
         $totalMinus = $adjustments->where('mutation_type', 'OUT')->sum('quantity');
@@ -753,6 +940,7 @@ class InventoryController extends Controller
         return view('inventory.adjustment', compact(
             'adjustments',
             'warehouses',
+            'taps',
             'products',
             'balances',
             'totalAdj',

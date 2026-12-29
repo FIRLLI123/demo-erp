@@ -315,28 +315,49 @@
                      x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                      class="inline-block align-bottom bg-white rounded-3xl text-left overflow-visible shadow-2xl transform transition-all sm:my-6 sm:align-middle sm:max-w-5xl sm:w-full border border-slate-200">
                     
-                    <form action="{{ route('inventory.adjustment.store') }}" 
+                    <!-- Header Modal + Tab Switcher (1 Gudang vs Multi-Gudang Paste Excel) -->
+                    <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/80 rounded-t-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                                <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-900">Form Stock Adjustment</h3>
+                                <p class="text-[11px] text-slate-500" x-text="modalTab === 'SINGLE' ? 'Mode 1 Gudang: pilih gudang lalu isi qty di baris produk.' : 'Mode Multi-Gudang: pilih TAP lalu paste SKU | QTY | GUDANG langsung dari Excel.'"></p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <div class="inline-flex rounded-xl p-1 bg-slate-200/80 text-xs font-extrabold">
+                                <button type="button"
+                                        @click="modalTab = 'SINGLE'"
+                                        :class="modalTab === 'SINGLE' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                                        class="px-3 py-1.5 rounded-lg transition-all cursor-pointer">
+                                    1 Gudang
+                                </button>
+                                <button type="button"
+                                        @click="modalTab = 'MULTI_WH'; $nextTick(() => { if (window.lucide) lucide.createIcons(); })"
+                                        :class="modalTab === 'MULTI_WH' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                                        class="px-3 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1">
+                                    <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+                                    <span>Multi-Gudang (Excel)</span>
+                                </button>
+                            </div>
+                            <button type="button" @click="closeModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer">
+                                <i data-lucide="x" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TAB 1: FORM 1 GUDANG (MULTI-ITEM EXISTING — TIDAK DISENGGOL) -->
+                    <form x-show="modalTab === 'SINGLE'"
+                          action="{{ route('inventory.adjustment.store') }}" 
                           method="POST" 
                           @submit="handleFormSubmit($event)" 
                           data-loading-title="Memproses Penyesuaian Stok"
                           data-loading-sub="Menyesuaikan saldo fisik gudang & mencatat kartu mutasi..."
                           data-doctype="ADJ">
                         @csrf
-                        <!-- Header Modal -->
-                        <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/80 rounded-t-3xl flex items-center justify-between">
-                            <div class="flex items-center gap-3">
-                                <div class="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center">
-                                    <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
-                                </div>
-                                <div>
-                                    <h3 class="text-sm font-extrabold text-slate-900">Form Stock Adjustment Multi-Item</h3>
-                                    <p class="text-[11px] text-slate-500">Pilih gudang, lalu isi qty langsung di baris produk yang ingin disesuaikan (baris kosong otomatis diabaikan).</p>
-                                </div>
-                            </div>
-                            <button type="button" @click="closeModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer">
-                                <i data-lucide="x" class="w-5 h-5"></i>
-                            </button>
-                        </div>
 
                         <!-- Form Body -->
                         <div class="p-5 space-y-4 text-xs">
@@ -706,6 +727,200 @@
                             </div>
                         </div>
                     </form>
+
+                    <!-- TAB 2: FORM MULTI-GUDANG (PASTE EXCEL: SKU | QTY | GUDANG PER TAP) -->
+                    <form x-show="modalTab === 'MULTI_WH'" x-cloak
+                          action="{{ route('inventory.adjustment.store-multi-warehouse') }}"
+                          method="POST"
+                          @submit="handleMultiWhSubmit($event)"
+                          data-loading-title="Memproses SA Multi-Gudang"
+                          data-loading-sub="Menyesuaikan saldo banyak gudang sekaligus secara atomik..."
+                          data-doctype="ADJ">
+                        @csrf
+
+                        <div class="p-5 space-y-4 text-xs">
+                            <!-- 1. Pilih TAP, Tanggal, Alasan -->
+                            <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                                <div class="md:col-span-5">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block font-bold text-slate-700">Pilih TAP <span class="text-rose-500">*</span></label>
+                                        <span x-show="mwTapId" x-cloak class="text-[10px] font-bold text-indigo-700" x-text="mwTapWarehouses.length + ' gudang aktif'"></span>
+                                    </div>
+                                    <select name="tap_id"
+                                            x-model="mwTapId"
+                                            @change="onMwTapChange()"
+                                            required
+                                            class="w-full text-xs font-bold bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer">
+                                        <option value="">-- Pilih TAP Terlebih Dahulu --</option>
+                                        @foreach(($taps ?? []) as $tap)
+                                            <option value="{{ $tap->id }}">{{ $tap->name }}{{ !empty($tap->cluster_name) ? ' (' . $tap->cluster_name . ')' : '' }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <div class="md:col-span-3">
+                                    <label class="block font-bold text-slate-700 mb-1">Tanggal <span class="text-rose-500">*</span></label>
+                                    <input type="date" name="date" x-model="mwDate" required
+                                           class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-indigo-500 focus:border-indigo-500">
+                                </div>
+
+                                <div class="md:col-span-4">
+                                    <label class="block font-bold text-slate-700 mb-1">Alasan Penyesuaian <span class="text-rose-500">*</span></label>
+                                    <input type="text" name="notes" x-model="mwNotes" required maxlength="255"
+                                           placeholder="Contoh: SA Saldo Awal Sales TAP Tajur"
+                                           class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:ring-indigo-500 focus:border-indigo-500">
+                                </div>
+                            </div>
+
+                            <!-- 2. Area Paste 3 Kolom dari Excel -->
+                            <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2.5">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <div class="font-extrabold text-indigo-950 flex items-center gap-1.5">
+                                            <i data-lucide="clipboard-paste" class="w-4 h-4 text-indigo-600"></i>
+                                            <span>Paste 3 Kolom dari Excel: <span class="font-mono">SKU | QTY | GUDANG (Nama Sales)</span></span>
+                                        </div>
+                                        <p class="text-[11px] text-indigo-800/80 mt-0.5">
+                                            SKU wajib persis. Nama gudang boleh nama pendek sales (misal <strong>ANWAR</strong> &rarr; otomatis dicocokkan ke gudang di TAP terpilih). Item sama di gudang berbeda <strong>tidak dianggap duplikat</strong>.
+                                        </p>
+                                    </div>
+                                    <button type="button"
+                                            x-show="mwRawText"
+                                            @click="clearMwPaste()"
+                                            class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11px] font-bold cursor-pointer shrink-0">
+                                        Bersihkan
+                                    </button>
+                                </div>
+
+                                <textarea x-model="mwRawText"
+                                          @input="parseMwPaste()"
+                                          :disabled="!mwTapId"
+                                          rows="5"
+                                          :placeholder="!mwTapId ? 'Pilih TAP terlebih dahulu di atas sebelum paste data dari Excel...' : 'Paste langsung 3 kolom dari Excel di sini (Tab / titik koma):\nVF-0K-BYU-FISIK-BY-U\t100\tANWAR\nVF-0K-BYU-FISIK-BY-U\t50\tFIRMAN\nSP-TELKOMSEL-3GB\t-10\tANWAR'"
+                                          class="w-full font-mono text-xs bg-white border border-indigo-300 rounded-xl p-3 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed"></textarea>
+
+                                <!-- Ringkasan & Preview Validasi -->
+                                <template x-if="mwParsedRows.length > 0">
+                                    <div class="space-y-2.5 pt-1">
+                                        <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                                            <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-800">
+                                                Total: <span class="font-mono" x-text="mwParsedRows.length"></span> baris
+                                            </span>
+                                            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+                                                Valid: <span class="font-mono" x-text="mwValidCount"></span>
+                                            </span>
+                                            <span x-show="mwAmbiguousCount > 0" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300">
+                                                Ambigu (Pilih Gudang): <span class="font-mono" x-text="mwAmbiguousCount"></span>
+                                            </span>
+                                            <span x-show="mwErrorCount > 0" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white">
+                                                Error / Duplikat: <span class="font-mono" x-text="mwErrorCount"></span>
+                                            </span>
+                                            <span x-show="mwAffectedWhCount > 0" class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800">
+                                                Gudang: <span class="font-mono" x-text="mwAffectedWhCount"></span>
+                                            </span>
+                                        </div>
+
+                                        <div class="max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-2xs">
+                                            <table class="w-full text-left text-[11px] border-collapse">
+                                                <thead class="bg-slate-100 text-slate-600 font-bold uppercase sticky top-0 z-10 border-b border-slate-200">
+                                                    <tr>
+                                                        <th class="py-2 px-2.5 w-10 text-center">#</th>
+                                                        <th class="py-2 px-2.5">SKU &amp; Produk</th>
+                                                        <th class="py-2 px-2.5 text-right w-28">Qty</th>
+                                                        <th class="py-2 px-2.5">Excel Gudang</th>
+                                                        <th class="py-2 px-2.5">Gudang Tujuan (Smart-Match)</th>
+                                                        <th class="py-2 px-2.5">Status</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="divide-y divide-slate-100">
+                                                    <template x-for="row in mwParsedRows" :key="'mw-row-' + row.line">
+                                                        <tr :class="row.status === 'VALID' ? 'bg-emerald-50/30' : (row.status === 'AMBIGUOUS' ? 'bg-amber-50/60' : 'bg-rose-50/60')">
+                                                            <td class="py-2 px-2.5 text-center font-mono text-slate-400" x-text="row.line"></td>
+                                                            <td class="py-2 px-2.5">
+                                                                <span class="font-mono font-bold text-slate-900 block" x-text="row.sku"></span>
+                                                                <span class="text-[10px] text-slate-500 block truncate max-w-[200px]" x-text="row.productName || '-'"></span>
+                                                            </td>
+                                                            <td class="py-2 px-2.5 text-right font-mono font-extrabold whitespace-nowrap"
+                                                                :class="row.type === 'PLUS' ? 'text-emerald-700' : 'text-rose-700'"
+                                                                x-text="row.qty > 0 ? ((row.type === 'PLUS' ? '+' : '-') + row.qty.toLocaleString('id-ID')) : '-'"></td>
+                                                            <td class="py-2 px-2.5 font-mono text-slate-700" x-text="row.rawWh || '-'"></td>
+                                                            <td class="py-2 px-2.5">
+                                                                <template x-if="row.status === 'AMBIGUOUS'">
+                                                                    <select @change="resolveMwAmbiguous(row.rawWhKey, $event.target.value)"
+                                                                            class="w-full text-[11px] font-bold bg-white border-2 border-amber-400 rounded-lg px-2 py-1 text-slate-900 focus:outline-none cursor-pointer">
+                                                                        <option value="">-- Pilih Gudang (otomatis samakan semua) --</option>
+                                                                        <template x-for="cand in row.candidates" :key="'cand-' + row.line + '-' + cand.id">
+                                                                            <option :value="cand.id" x-text="cand.name + ' [' + cand.type + ']'"></option>
+                                                                        </template>
+                                                                    </select>
+                                                                </template>
+                                                                <template x-if="row.status !== 'AMBIGUOUS' && row.warehouseName">
+                                                                    <div>
+                                                                        <span class="font-bold text-slate-900 block" x-text="row.warehouseName"></span>
+                                                                        <span class="text-[10px] font-mono text-slate-500"
+                                                                              x-text="'Stok: ' + row.currStock.toLocaleString('id-ID') + ' → ' + row.afterStock.toLocaleString('id-ID')"></span>
+                                                                    </div>
+                                                                </template>
+                                                                <template x-if="row.status !== 'AMBIGUOUS' && !row.warehouseName">
+                                                                    <span class="text-rose-600 font-semibold italic">Tidak ditemukan di TAP ini</span>
+                                                                </template>
+                                                            </td>
+                                                            <td class="py-2 px-2.5">
+                                                                <template x-if="row.status === 'VALID'">
+                                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">OK</span>
+                                                                </template>
+                                                                <template x-if="row.status === 'AMBIGUOUS'">
+                                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900">Pilih Gudang</span>
+                                                                </template>
+                                                                <template x-if="row.status === 'ERROR'">
+                                                                    <span class="text-rose-700 font-bold text-[10.5px]" x-text="row.error"></span>
+                                                                </template>
+                                                            </td>
+                                                        </tr>
+                                                    </template>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Hidden Inputs Payload Baris Valid -->
+                            <template x-for="(vRow, vIdx) in mwValidRows" :key="'mw-hid-' + vIdx">
+                                <div>
+                                    <input type="hidden" :name="'entries[' + vIdx + '][warehouse_id]'" :value="vRow.warehouseId">
+                                    <input type="hidden" :name="'entries[' + vIdx + '][product_id]'" :value="vRow.productId">
+                                    <input type="hidden" :name="'entries[' + vIdx + '][type]'" :value="vRow.type">
+                                    <input type="hidden" :name="'entries[' + vIdx + '][quantity]'" :value="vRow.qty">
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Footer Modal Multi-Gudang -->
+                        <div class="px-6 py-4 border-t border-slate-200 bg-slate-50/80 rounded-b-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="text-xs text-slate-600 font-semibold">
+                                <span x-show="!mwCanSubmit && mwParsedRows.length > 0" class="text-amber-700">
+                                    Pastikan semua baris berstatus <strong>OK</strong> (tidak ada error / ambigu) serta Alasan terisi.
+                                </span>
+                                <span x-show="mwCanSubmit" class="text-emerald-700 font-bold">
+                                    Siap menyimpan <span class="font-mono" x-text="mwValidCount"></span> item ke <span class="font-mono" x-text="mwAffectedWhCount"></span> gudang sekaligus.
+                                </span>
+                            </div>
+                            <div class="flex items-center justify-end gap-2.5">
+                                <button type="button" @click="closeModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">
+                                    Batal
+                                </button>
+                                <button type="submit"
+                                        :disabled="!mwCanSubmit"
+                                        :class="!mwCanSubmit ? 'opacity-50 cursor-not-allowed bg-slate-400' : 'bg-indigo-600 hover:bg-indigo-700'"
+                                        class="px-5 py-2 rounded-xl text-xs font-bold text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
+                                    <i x-show="!isSubmitting" data-lucide="check" class="w-4 h-4"></i>
+                                    <span x-show="isSubmitting" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                                    <span x-text="isSubmitting ? 'Menyimpan...' : ('Simpan SA Multi-Gudang (' + mwValidCount + ' Item • ' + mwAffectedWhCount + ' Gudang)')"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>
@@ -717,6 +932,7 @@
         function stockAdjustmentApp() {
             return {
                 isModalOpen: false,
+                modalTab: 'SINGLE', // 'SINGLE' | 'MULTI_WH'
                 isSubmitting: false,
                 typeFilter: 'ALL',
                 whFilter: 'ALL',
@@ -729,6 +945,212 @@
                 balances: @json($balances),
                 allProducts: @json($products),
                 allWarehouses: @json($warehouses),
+                allTaps: @json($taps ?? []),
+
+                // Tab 2: SA Multi-Gudang (Paste Excel: SKU | QTY | GUDANG per TAP)
+                mwTapId: '',
+                mwDate: '{{ date("Y-m-d") }}',
+                mwNotes: '',
+                mwRawText: '',
+                mwManualWhMap: {}, // { [normalizedRawWh]: warehouseId } untuk resolve ambigu 1x -> semua baris
+                mwParsedRows: [],
+
+                get mwTapWarehouses() {
+                    if (!this.mwTapId) return [];
+                    return this.allWarehouses.filter(w => String(w.tap_id) === String(this.mwTapId));
+                },
+
+                get mwValidRows() {
+                    return this.mwParsedRows.filter(r => r.status === 'VALID');
+                },
+
+                get mwValidCount() {
+                    return this.mwValidRows.length;
+                },
+
+                get mwAmbiguousCount() {
+                    return this.mwParsedRows.filter(r => r.status === 'AMBIGUOUS').length;
+                },
+
+                get mwErrorCount() {
+                    return this.mwParsedRows.filter(r => r.status === 'ERROR').length;
+                },
+
+                get mwAffectedWhCount() {
+                    return new Set(this.mwValidRows.map(r => r.warehouseId)).size;
+                },
+
+                get mwCanSubmit() {
+                    return !this.isSubmitting
+                        && Boolean(this.mwTapId)
+                        && Boolean(this.mwDate)
+                        && String(this.mwNotes || '').trim().length > 0
+                        && this.mwValidCount > 0
+                        && this.mwAmbiguousCount === 0
+                        && this.mwErrorCount === 0;
+                },
+
+                onMwTapChange() {
+                    this.mwManualWhMap = {};
+                    if (this.mwRawText) {
+                        this.parseMwPaste();
+                    } else {
+                        this.mwParsedRows = [];
+                    }
+                },
+
+                clearMwPaste() {
+                    this.mwRawText = '';
+                    this.mwManualWhMap = {};
+                    this.mwParsedRows = [];
+                },
+
+                resolveMwAmbiguous(rawWhKey, chosenWhId) {
+                    if (!rawWhKey || !chosenWhId) return;
+                    this.mwManualWhMap[rawWhKey] = Number(chosenWhId);
+                    this.parseMwPaste();
+                },
+
+                getStockFor(whId, prodId) {
+                    const found = this.balances.find(b => String(b.warehouse_id) === String(whId) && String(b.product_id) === String(prodId));
+                    return found ? Number(found.quantity || 0) : 0;
+                },
+
+                matchWarehouseInTap(rawWh) {
+                    const clean = String(rawWh || '').trim();
+                    const key = clean.toUpperCase();
+                    if (!clean) return { status: 'NOT_FOUND', warehouse: null, candidates: [] };
+
+                    const list = this.mwTapWarehouses;
+                    // 1. Jika user sudah pernah memilih resolusi manual untuk teks ini
+                    if (this.mwManualWhMap[key]) {
+                        const manual = list.find(w => Number(w.id) === Number(this.mwManualWhMap[key]));
+                        if (manual) return { status: 'EXACT', warehouse: manual, candidates: [manual] };
+                    }
+
+                    // 2. Exact match kode atau nama gudang
+                    const exact = list.find(w =>
+                        String(w.name || '').trim().toUpperCase() === key ||
+                        String(w.code || '').trim().toUpperCase() === key
+                    );
+                    if (exact) return { status: 'EXACT', warehouse: exact, candidates: [exact] };
+
+                    // 3. Smart-match: cocokkan nama pendek sales / sebagian nama gudang (case-insensitive)
+                    const partial = list.filter(w =>
+                        String(w.name || '').toUpperCase().includes(key) ||
+                        String(w.code || '').toUpperCase().includes(key)
+                    );
+                    if (partial.length === 1) {
+                        return { status: 'EXACT', warehouse: partial[0], candidates: partial };
+                    }
+                    if (partial.length > 1) {
+                        return { status: 'AMBIGUOUS', warehouse: null, candidates: partial };
+                    }
+
+                    return { status: 'NOT_FOUND', warehouse: null, candidates: [] };
+                },
+
+                parseMwPaste() {
+                    const raw = String(this.mwRawText || '');
+                    const lines = raw.split(/\r?\n/);
+                    const skuMap = this.productBySkuMap;
+                    const seenPairs = new Set();
+                    const rows = [];
+
+                    lines.forEach((lineStr, idx) => {
+                        const trimmed = lineStr.trim();
+                        if (!trimmed) return;
+
+                        // Pisahkan berdasarkan Tab (Excel copy), atau titik koma / pipa
+                        const cols = trimmed.includes('\t')
+                            ? trimmed.split('\t').map(c => c.trim())
+                            : trimmed.split(/[;|]/).map(c => c.trim());
+
+                        // Lewati baris header jika user ikut copy header (SKU | QTY | GUDANG)
+                        if (idx === 0 && cols.length >= 2 && /^(sku|kode)$/i.test(cols[0]) && /^(qty|jumlah|kuantitas)$/i.test(cols[1])) {
+                            return;
+                        }
+
+                        const lineNo = idx + 1;
+                        const skuRaw = (cols[0] || '').trim();
+                        const qtyRaw = (cols[1] || '').trim();
+                        const whRaw = (cols[2] || '').trim();
+                        const whKey = whRaw.toUpperCase();
+
+                        // Parse angka qty (dukung -10, +50, 1.000, 1,000)
+                        const normalizedQty = qtyRaw.replace(/\s+/g, '').replace(/\./g, '').replace(/,/g, '');
+                        const parsedNum = Number(normalizedQty);
+                        const qtyValid = normalizedQty !== '' && Number.isFinite(parsedNum) && Number.isInteger(parsedNum) && parsedNum !== 0;
+                        const adjType = parsedNum < 0 ? 'MINUS' : 'PLUS';
+                        const absQty = qtyValid ? Math.abs(parsedNum) : 0;
+
+                        const prod = skuRaw ? skuMap[skuRaw.toUpperCase()] : null;
+                        const whMatch = this.matchWarehouseInTap(whRaw);
+
+                        let status = 'VALID';
+                        let error = '';
+                        let currStock = 0;
+                        let afterStock = 0;
+
+                        if (cols.length < 3 || !skuRaw || !qtyRaw || !whRaw) {
+                            status = 'ERROR';
+                            error = 'Wajib 3 kolom: SKU | QTY | GUDANG';
+                        } else if (!prod) {
+                            status = 'ERROR';
+                            error = 'SKU tidak ditemukan (wajib persis)';
+                        } else if (!qtyValid) {
+                            status = 'ERROR';
+                            error = 'Qty harus bilangan bulat ≠ 0';
+                        } else if (whMatch.status === 'NOT_FOUND') {
+                            status = 'ERROR';
+                            error = 'Gudang tidak ditemukan di TAP ini';
+                        } else if (whMatch.status === 'AMBIGUOUS') {
+                            status = 'AMBIGUOUS';
+                        } else {
+                            const pairKey = `${whMatch.warehouse.id}:${prod.id}`;
+                            currStock = this.getStockFor(whMatch.warehouse.id, prod.id);
+                            afterStock = adjType === 'PLUS' ? (currStock + absQty) : (currStock - absQty);
+
+                            if (seenPairs.has(pairKey)) {
+                                status = 'ERROR';
+                                error = 'Duplikat SKU di gudang yang sama';
+                            } else if (adjType === 'MINUS' && currStock < absQty) {
+                                status = 'ERROR';
+                                error = `Stok kurang (Tersedia: ${currStock.toLocaleString('id-ID')})`;
+                            } else {
+                                seenPairs.add(pairKey);
+                            }
+                        }
+
+                        rows.push({
+                            line: lineNo,
+                            sku: skuRaw,
+                            productId: prod ? prod.id : null,
+                            productName: prod ? prod.name : '',
+                            type: adjType,
+                            qty: absQty,
+                            rawWh: whRaw,
+                            rawWhKey: whKey,
+                            warehouseId: whMatch.warehouse ? whMatch.warehouse.id : null,
+                            warehouseName: whMatch.warehouse ? whMatch.warehouse.name : '',
+                            candidates: whMatch.candidates || [],
+                            currStock,
+                            afterStock,
+                            status,
+                            error,
+                        });
+                    });
+
+                    this.mwParsedRows = rows;
+                },
+
+                handleMultiWhSubmit(e) {
+                    if (!this.mwCanSubmit) {
+                        e.preventDefault();
+                        return;
+                    }
+                    this.isSubmitting = true;
+                },
 
                 // Form Multi-Item states
                 formWarehouse: '',
