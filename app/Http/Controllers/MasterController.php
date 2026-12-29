@@ -1630,7 +1630,7 @@ class MasterController extends Controller
 
         $customerIds = $customers->pluck('id')->all();
 
-        // Hitung outstanding piutang hanya untuk customer di halaman aktif
+        // Hitung outstanding piutang + SO aktif (PENDING_APPROVAL/APPROVED) hanya untuk customer di halaman aktif
         $outstandingAr = !empty($customerIds)
             ? DB::table('accounts_receivable')
                 ->whereIn('customer_id', $customerIds)
@@ -1640,6 +1640,15 @@ class MasterController extends Controller
                 ->groupBy('customer_id')
                 ->get()
                 ->keyBy('customer_id')
+            : collect();
+
+        $activeSoByCustomer = !empty($customerIds)
+            ? DB::table('sales_orders')
+                ->whereIn('customer_id', $customerIds)
+                ->whereIn('status', ['PENDING_APPROVAL', 'APPROVED'])
+                ->select('customer_id', DB::raw('sum(grand_total) as total_active_so'))
+                ->groupBy('customer_id')
+                ->pluck('total_active_so', 'customer_id')
             : collect();
 
         // Ambil nomor RS hanya untuk customer di halaman aktif
@@ -1653,8 +1662,11 @@ class MasterController extends Controller
             : collect();
 
         foreach ($customers as $c) {
-            $c->unpaid_ar_amount = $outstandingAr[$c->id]->total_unpaid ?? 0;
-            $c->unpaid_ar_count = $outstandingAr[$c->id]->unpaid_count ?? 0;
+            $c->unpaid_ar_amount = (float) ($outstandingAr[$c->id]->total_unpaid ?? 0);
+            $c->unpaid_ar_count = (int) ($outstandingAr[$c->id]->unpaid_count ?? 0);
+            $c->active_so_amount = (float) ($activeSoByCustomer[$c->id] ?? 0);
+            $c->used_limit = $c->unpaid_ar_amount + $c->active_so_amount;
+            $c->remaining_limit = max(0, (float) ($c->credit_limit ?? 0) - $c->used_limit);
 
             $c->rs_list = $allRs[$c->id] ?? collect([]);
             $primaryRs = $c->rs_list->firstWhere('is_primary', 1);

@@ -314,6 +314,40 @@
                                     </div>
                                 </div>
 
+                                <!-- Info Live Sisa Limit + Kalkulator Tambah Cepat -->
+                                <div class="mb-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200/90 text-xs space-y-2" x-data="{ addAmount: '' }">
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <div>
+                                            <span class="text-[10px] font-semibold text-slate-500 block">Piutang + SO Terpakai</span>
+                                            <span class="font-mono font-extrabold text-rose-700" x-text="'Rp ' + Number(editData.used_limit || 0).toLocaleString('id-ID')"></span>
+                                        </div>
+                                        <div>
+                                            <span class="text-[10px] font-semibold text-slate-500 block">Sisa Limit Saat Ini</span>
+                                            <span class="font-mono font-extrabold text-slate-700" x-text="'Rp ' + Number(editData.remaining_limit || 0).toLocaleString('id-ID')"></span>
+                                        </div>
+                                        <div>
+                                            <span class="text-[10px] font-semibold text-slate-500 block">Estimasi Sisa Limit Baru</span>
+                                            <span class="font-mono font-extrabold"
+                                                  :class="((Number(editData.credit_limit) || 0) - (Number(editData.used_limit) || 0)) > 0 ? 'text-emerald-700' : 'text-rose-600'"
+                                                  x-text="'Rp ' + Math.max(0, (Number(editData.credit_limit) || 0) - (Number(editData.used_limit) || 0)).toLocaleString('id-ID')"></span>
+                                        </div>
+                                    </div>
+                                    <div class="pt-2 border-t border-amber-200/70 flex items-center gap-2">
+                                        <span class="text-[10.5px] font-bold text-amber-900 shrink-0">Tambah Cepat:</span>
+                                        <input type="number"
+                                               x-model.number="addAmount"
+                                               min="0"
+                                               step="1"
+                                               placeholder="Misal: 5000000"
+                                               class="flex-1 text-xs font-mono font-bold bg-white border border-amber-300 rounded-lg px-2.5 py-1 focus:outline-none">
+                                        <button type="button"
+                                                @click="if ((Number(addAmount) || 0) > 0) { editData.credit_limit = (Number(editData.credit_limit) || 0) + Number(addAmount); addAmount = ''; }"
+                                                class="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer shrink-0">
+                                            + Tambahkan ke Plafon
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <!-- Hidden Default Konsinyasi -->
                                 <input type="hidden" name="is_consignment" value="1">
 
@@ -621,8 +655,11 @@
                                         {{ $c->type }}
                                     </span>
                                 </td>
-                                <td class="py-3.5 px-4 text-right font-mono font-bold text-slate-800">
-                                    Rp {{ number_format($c->credit_limit, 0, ',', '.') }}
+                                <td class="py-3.5 px-4 text-right font-mono">
+                                    <span class="font-bold text-slate-800 block">Rp {{ number_format($c->credit_limit, 0, ',', '.') }}</span>
+                                    <span class="text-[10.5px] font-extrabold block mt-0.5 {{ ($c->remaining_limit ?? 0) > 0 ? 'text-emerald-700' : 'text-rose-600' }}">
+                                        Sisa: Rp {{ number_format($c->remaining_limit ?? 0, 0, ',', '.') }}
+                                    </span>
                                 </td>
                                 <td class="py-3.5 px-4 text-right">
                                     @if($c->unpaid_ar_amount > 0)
