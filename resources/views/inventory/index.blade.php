@@ -99,7 +99,56 @@
                 
                 <!-- MULTI-LEVEL FILTER BAR -->
                 <div class="mb-5 p-4 rounded-2xl bg-slate-200/75 border border-slate-300 space-y-3.5">
-                    
+
+                    <!-- Baris 0: Posisi Saldo Per Tanggal (Cut-Off Date) -->
+                    @php
+                        $todayStr = now()->toDateString();
+                        $yesterdayStr = now()->subDay()->toDateString();
+                        $activeAsOf = $asOfDate ?? $todayStr;
+                        $isHist = (bool) ($isHistoricalBalance ?? false);
+                    @endphp
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-3 border-b border-slate-300/80">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-bold text-slate-600 mr-1 flex items-center gap-1">
+                                <i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-slate-500"></i> Per Tanggal:
+                            </span>
+                            <a href="{{ route('inventory.index') }}"
+                               class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer {{ !$isHist ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-300' }}">
+                                Hari Ini (Live)
+                            </a>
+                            <a href="{{ route('inventory.index', ['as_of_date' => $yesterdayStr]) }}"
+                               class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer {{ $activeAsOf === $yesterdayStr ? 'bg-amber-600 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-amber-50 border border-slate-300' }}">
+                                Kemarin ({{ date('d M', strtotime($yesterdayStr)) }})
+                            </a>
+                            <div class="flex items-center gap-1.5 bg-white border border-slate-400 rounded-xl px-2.5 py-1">
+                                <span class="text-[11px] font-bold text-slate-500">Pilih Tanggal:</span>
+                                <input type="date"
+                                       value="{{ $activeAsOf }}"
+                                       max="{{ $todayStr }}"
+                                       @change="applyAsOfDate($event.target.value)"
+                                       class="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer">
+                            </div>
+                        </div>
+
+                        @if($isHist)
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                                    <i data-lucide="history" class="w-3.5 h-3.5 text-amber-700"></i>
+                                    Mode Historis • Saldo per {{ date('d M Y', strtotime($activeAsOf)) }}
+                                </span>
+                                <a href="{{ route('inventory.index') }}"
+                                   class="text-[11px] font-bold text-rose-600 hover:text-rose-800 underline underline-offset-2">
+                                    Kembali ke Hari Ini
+                                </a>
+                            </div>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 self-start lg:self-auto">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                Live • Posisi Stok Saat Ini ({{ date('d M Y') }})
+                            </span>
+                        @endif
+                    </div>
+
                     <!-- Baris 1: Filter Tipe Gudang (Pills) -->
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <!-- Tipe Gudang Pills -->
@@ -230,9 +279,14 @@
                 <!-- TABEL DATA SALDO STOK -->
                 <div class="rounded-xl border border-slate-200 shadow-xs overflow-hidden">
                     <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
                             <span class="text-xs font-extrabold text-slate-800">Daftar Saldo Stok per Gudang</span>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 text-slate-700" x-text="filteredBalances.length + ' baris'"></span>
+                            @if(!empty($isHistoricalBalance))
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                    Per {{ date('d M Y', strtotime($asOfDate)) }}
+                                </span>
+                            @endif
                         </div>
                         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                             <a :href="exportBalancesUrl"
@@ -824,6 +878,9 @@
                 exportMutationsBaseUrl: @json(route('inventory.export-mutations')),
 
                 // Filters for Tab 1 (Balances)
+                asOfDate: @json($asOfDate ?? now()->toDateString()),
+                todayDate: @json(now()->toDateString()),
+                inventoryIndexBaseUrl: @json(route('inventory.index')),
                 selectedWhType: 'ALL',       // 'ALL', 'MAIN', 'INVENTORY', 'SALES'
                 selectedSpecificWh: 'ALL',   // 'ALL' or warehouse_id
                 whSearchText: '',
@@ -926,8 +983,18 @@
                     this.whDropdownOpen = true;
                 },
 
+                applyAsOfDate(val) {
+                    const picked = String(val || '').trim();
+                    if (!picked || picked >= this.todayDate) {
+                        window.location.href = this.inventoryIndexBaseUrl;
+                        return;
+                    }
+                    window.location.href = this.inventoryIndexBaseUrl + '?as_of_date=' + encodeURIComponent(picked);
+                },
+
                 get exportBalancesUrl() {
                     const params = new URLSearchParams({
+                        as_of_date: this.asOfDate || this.todayDate,
                         wh_type: this.selectedWhType || 'ALL',
                         warehouse_id: this.selectedSpecificWh || 'ALL',
                         product_type: this.selectedProductType || 'ALL',

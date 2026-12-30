@@ -8,8 +8,65 @@ use Illuminate\Support\Facades\DB;
 
 class InventoryController extends Controller
 {
-    public function index()
+    /**
+     * Normalisasi parameter as_of_date (maksimal hari ini, default hari ini).
+     *
+     * @return array{0: string, 1: bool} [$asOfDate, $isHistorical]
+     */
+    private function resolveAsOfDate(Request $request): array
     {
+        $today = now()->toDateString();
+        $raw = trim((string) $request->input('as_of_date', ''));
+
+        if ($raw === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+            return [$today, false];
+        }
+
+        if ($raw >= $today) {
+            return [$today, false];
+        }
+
+        return [$raw, true];
+    }
+
+    /**
+     * Rollback saldo stok saat ini ke posisi akhir tanggal $asOfDate (Cut-Off Date)
+     * menggunakan agregasi mutasi setelah tanggal tersebut:
+     *   qty_as_of = current_qty - SUM(IN > asOfDate) + SUM(OUT > asOfDate)
+     */
+    private function applyAsOfDateRollback($rows, string $asOfDate): void
+    {
+        if ($rows->isEmpty()) {
+            return;
+        }
+
+        $deltas = TerritoryScope::applyWarehouseScope(DB::table('stock_mutations'), 'stock_mutations.warehouse_id')
+            ->whereDate('stock_mutations.date', '>', $asOfDate)
+            ->select(
+                'stock_mutations.warehouse_id',
+                'stock_mutations.product_id',
+                DB::raw("SUM(CASE WHEN stock_mutations.mutation_type = 'IN' THEN stock_mutations.quantity ELSE -stock_mutations.quantity END) as net_delta_after")
+            )
+            ->groupBy('stock_mutations.warehouse_id', 'stock_mutations.product_id')
+            ->get();
+
+        $deltaMap = [];
+        foreach ($deltas as $d) {
+            $deltaMap[$d->warehouse_id . ':' . $d->product_id] = (int) $d->net_delta_after;
+        }
+
+        foreach ($rows as $row) {
+            $key = $row->warehouse_id . ':' . $row->product_id;
+            if (isset($deltaMap[$key])) {
+                $row->quantity = max(0, (int) $row->quantity - $deltaMap[$key]);
+            }
+        }
+    }
+
+    public function index(Request $request)
+    {
+        [$asOfDate, $isHistoricalBalance] = $this->resolveAsOfDate($request);
+
         // 1. Stock Balances grouped by Warehouse with product details and tap info
         $stockBalances = TerritoryScope::applyWarehouseScope(DB::table('stock_balances'), 'stock_balances.warehouse_id')
             ->join('warehouses', 'stock_balances.warehouse_id', '=', 'warehouses.id')
@@ -35,6 +92,10 @@ class InventoryController extends Controller
             ->orderBy('warehouses.name')
             ->orderBy('products.name')
             ->get();
+
+        if ($isHistoricalBalance) {
+            $this->applyAsOfDateRollback($stockBalances, $asOfDate);
+        }
 
         // 2. ICCID Units with warehouse & product info (hanya jika fitur aktif di env)
         $iccidEnabled = (bool) config('erp.enable_iccid', false);
@@ -93,7 +154,9 @@ class InventoryController extends Controller
             'taps',
             'productCategories',
             'products',
-            'iccidEnabled'
+            'iccidEnabled',
+            'asOfDate',
+            'isHistoricalBalance'
         ));
     }
 
@@ -398,6 +461,8 @@ class InventoryController extends Controller
      */
     public function exportBalances(Request $request)
     {
+        [$asOfDate, $isHistorical] = $this->resolveAsOfDate($request);
+
         $whType = strtoupper(trim((string) $request->input('wh_type', 'ALL')));
         $warehouseId = trim((string) $request->input('warehouse_id', 'ALL'));
         $productType = trim((string) $request->input('product_type', 'ALL'));
@@ -410,6 +475,8 @@ class InventoryController extends Controller
             ->join('products', 'stock_balances.product_id', '=', 'products.id')
             ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
             ->select(
+                'stock_balances.warehouse_id',
+                'stock_balances.product_id',
                 'stock_balances.quantity',
                 'warehouses.name as warehouse_name',
                 'warehouses.code as warehouse_code',
@@ -432,7 +499,9 @@ class InventoryController extends Controller
             $query->where('stock_balances.warehouse_id', (int) $warehouseId);
         }
 
-        if ($hideZero) {
+        // Saat mode Live, filter quantity > 0 bisa langsung di SQL;
+        // saat mode Historis, filter quantity > 0 wajib dijalankan SETELAH rollback agar stok yang hari ini 0 tapi kemarin > 0 tidak hilang.
+        if ($hideZero && !$isHistorical) {
             $query->where('stock_balances.quantity', '>', 0);
         }
 
@@ -452,6 +521,13 @@ class InventoryController extends Controller
             ->orderBy('warehouses.name')
             ->orderBy('products.name')
             ->get();
+
+        if ($isHistorical) {
+            $this->applyAsOfDateRollback($rows, $asOfDate);
+            if ($hideZero) {
+                $rows = $rows->filter(fn ($r) => (int) ($r->quantity ?? 0) > 0)->values();
+            }
+        }
 
         // Filter kategori produk (sama persis dengan logic frontend termasuk fallback produk lama)
         if ($productType !== '' && $productType !== 'ALL') {
@@ -480,18 +556,21 @@ class InventoryController extends Controller
         $sheet->setTitle('Saldo Stok Gudang');
 
         // Judul & Info Filter
-        $sheet->setCellValue('A1', 'LAPORAN SALDO STOK PER GUDANG — PT WAHANA PUTRA YUDHA');
+        $asOfFormatted = date('d/m/Y', strtotime($asOfDate));
+        $titleSuffix = $isHistorical ? " (PER TANGGAL {$asOfFormatted})" : '';
+        $sheet->setCellValue('A1', 'LAPORAN SALDO STOK PER GUDANG' . $titleSuffix . ' — PT WAHANA PUTRA YUDHA');
         $sheet->mergeCells('A1:K1');
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setRGB('0F172A');
 
         $filterNotes = [];
+        $filterNotes[] = $isHistorical ? "Posisi Stok: Per {$asOfFormatted} (Historis)" : 'Posisi Stok: Hari Ini (Live)';
         if ($whType !== 'ALL') $filterNotes[] = "Tipe: {$whType}";
         if ($warehouseId !== 'ALL' && is_numeric($warehouseId)) {
             $whLabel = DB::table('warehouses')->where('id', (int) $warehouseId)->value('name');
             if ($whLabel) $filterNotes[] = "Gudang: {$whLabel}";
         }
         if ($search !== '') $filterNotes[] = "Cari: \"{$search}\"";
-        $filterSummary = !empty($filterNotes) ? implode(' | ', $filterNotes) : 'Semua Gudang & Produk';
+        $filterSummary = implode(' | ', $filterNotes);
 
         $sheet->setCellValue('A2', 'Dicetak: ' . now()->format('d/m/Y H:i') . ' WIB   •   Filter: ' . $filterSummary);
         $sheet->mergeCells('A2:K2');
@@ -600,7 +679,9 @@ class InventoryController extends Controller
         }
         $sheet->freezePane('A5');
 
-        $filename = 'Saldo_Stok_Gudang_' . now()->format('Ymd_Hi') . '.xlsx';
+        $filename = $isHistorical
+            ? 'Saldo_Stok_Per_' . str_replace('-', '', $asOfDate) . '.xlsx'
+            : 'Saldo_Stok_Gudang_' . now()->format('Ymd_Hi') . '.xlsx';
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
