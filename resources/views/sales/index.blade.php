@@ -850,6 +850,19 @@
                                             <i data-lucide="chevron-down" class="w-3 h-3 transition-transform" :class="selectedSo && selectedSo.id === {{ $so->id }} ? 'rotate-180 text-white' : ''"></i>
                                         </button>
 
+                                        {{-- Tombol Edit Deskripsi SO (hanya deskripsi, dari master aktif atau manual) --}}
+                                        @canany(['so.create', 'so.approve', 'approvals.manage'])
+                                        @if($so->status !== 'VOID')
+                                            <button type="button"
+                                                    @click.stop="openEditDescModal({{ $so->id }})"
+                                                    title="Edit Deskripsi SO"
+                                                    class="px-2 py-1 rounded-lg text-xs font-bold bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 transition-all cursor-pointer flex items-center gap-1">
+                                                <i data-lucide="pencil" class="w-3 h-3"></i>
+                                                <span>Edit</span>
+                                            </button>
+                                        @endif
+                                        @endcanany
+
                                         {{-- Tombol Void Cepat di Baris Tabel jika SO belum lunas/selesai --}}
                                         @can('so.void')
                                         @if(!in_array($so->status, ['COMPLETED', 'VOID']) && (!$so->invoice || ($so->invoice->status === 'UNPAID' && (float)$so->invoice->paid_amount == 0)))
@@ -1053,12 +1066,27 @@
                     </div>
 
                     <!-- Deskripsi SO Banner -->
-                    <template x-if="selectedSo && selectedSo.so_description_name">
-                        <div class="mb-4 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 text-xs">
-                            <span class="font-bold text-slate-700">Deskripsi SO:</span>
-                            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold border"
-                                  :class="selectedSo.so_description_id ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200'"
-                                  x-text="selectedSo.so_description_name"></span>
+                    <template x-if="selectedSo">
+                        <div class="mb-4 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2 text-xs">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="font-bold text-slate-700 shrink-0">Deskripsi SO:</span>
+                                <template x-if="selectedSo.so_description_name">
+                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-bold border truncate"
+                                          :class="selectedSo.so_description_id ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200'"
+                                          x-text="selectedSo.so_description_name"></span>
+                                </template>
+                                <template x-if="!selectedSo.so_description_name">
+                                    <span class="text-slate-400 italic">Belum ada deskripsi</span>
+                                </template>
+                            </div>
+                            @canany(['so.create', 'so.approve', 'approvals.manage'])
+                            <button type="button"
+                                    x-show="selectedSo.status !== 'VOID'"
+                                    @click="openEditDescModal(selectedSo.id)"
+                                    class="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-[11px] font-bold transition cursor-pointer">
+                                Ubah Deskripsi
+                            </button>
+                            @endcanany
                         </div>
                     </template>
 
@@ -1208,6 +1236,97 @@
         </div>
         --}}
 
+        <!-- MODAL EDIT DESKRIPSI SO (HANYA DESKRIPSI: MASTER AKTIF ATAU MANUAL) -->
+        <template x-if="editDescModalOpen && editDescTarget">
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="editDescModalOpen = false">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-2xl overflow-visible" @click.stop>
+                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-sm">Edit Deskripsi Sales Order</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                <span class="font-mono font-bold text-indigo-700" x-text="editDescTarget.doc_number"></span>
+                                • <span x-text="editDescTarget.customer_name || '-'"></span>
+                            </p>
+                        </div>
+                        <button type="button" @click="editDescModalOpen = false" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none cursor-pointer">&times;</button>
+                    </div>
+
+                    <form :action="'/sales/update-description/' + editDescTarget.id" method="POST" class="p-5 space-y-4 text-xs">
+                        @csrf
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">Deskripsi Saat Ini</div>
+                            <div class="font-bold text-slate-800" x-text="editDescTarget.so_description_name || '-'"></div>
+                        </div>
+
+                        <div class="relative" @click.outside="editDescDropdownOpen = false">
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-xs font-bold text-slate-700">Deskripsi SO Baru <span class="text-rose-500">*</span></label>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                      :class="editDescSelectedId ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'"
+                                      x-text="editDescSelectedId ? 'Dari Master Aktif' : 'Teks Manual / Custom'"></span>
+                            </div>
+
+                            <input type="hidden" name="so_description_id" :value="editDescSelectedId">
+
+                            <div class="relative flex items-center">
+                                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+                                <input type="text"
+                                       name="so_description_text"
+                                       x-model="editDescSearchText"
+                                       @focus="editDescDropdownOpen = true"
+                                       @click="editDescDropdownOpen = true"
+                                       @input="editDescDropdownOpen = true; editDescSelectedId = '';"
+                                       required
+                                       maxlength="255"
+                                       autocomplete="off"
+                                       placeholder="Pilih dari Master Deskripsi aktif atau ketik manual..."
+                                       class="w-full text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl pl-8 pr-8 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                                <button type="button"
+                                        x-show="editDescSearchText"
+                                        @click="editDescSearchText = ''; editDescSelectedId = ''; editDescDropdownOpen = true;"
+                                        class="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                        title="Bersihkan">
+                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+
+                            <div x-show="editDescDropdownOpen"
+                                 x-cloak
+                                 class="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 divide-y divide-slate-100">
+                                <template x-for="d in filteredEditDescOptions" :key="'edit-sodesc-' + d.id">
+                                    <button type="button"
+                                            @click="selectEditDescMaster(d)"
+                                            :class="String(editDescSelectedId) === String(d.id) ? 'bg-indigo-50 text-indigo-800' : 'hover:bg-slate-50 text-slate-800'"
+                                            class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                                        <span class="text-xs font-bold truncate" x-text="d.name"></span>
+                                        <span class="shrink-0 text-[10px] font-mono text-slate-400" x-text="d.code || ''"></span>
+                                    </button>
+                                </template>
+                                <template x-if="filteredEditDescOptions.length === 0">
+                                    <div class="px-3 py-3 text-[11px] text-slate-500">
+                                        Tidak ada di master aktif — teks yang Anda ketik akan disimpan sebagai <strong>Deskripsi Manual</strong>.
+                                    </div>
+                                </template>
+                            </div>
+
+                            <p class="text-[10px] text-slate-500 mt-1.5">
+                                Hanya menampilkan Master Deskripsi SO aktif (yang belum di-VOID) untuk cluster terkait. Perubahan tidak memengaruhi stok, GD, maupun AR dan tercatat di Audit Trail.
+                            </p>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" @click="editDescModalOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">
+                                Batal
+                            </button>
+                            <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl text-xs cursor-pointer shadow-xs">
+                                Simpan Deskripsi
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
+
     </div>
 
     @push('scripts')
@@ -1243,6 +1362,45 @@
                 allClusters: @json($clusters ?? []),
                 allTaps: @json($taps ?? []),
                 allSoDescriptions: @json($soDescriptions ?? []),
+
+                // Modal Edit Deskripsi SO
+                editDescModalOpen: false,
+                editDescTarget: null,
+                editDescSelectedId: '',
+                editDescSearchText: '',
+                editDescDropdownOpen: false,
+
+                openEditDescModal(soId) {
+                    const found = (this.allOrders || []).find(o => Number(o.id) === Number(soId));
+                    if (!found) return;
+                    this.editDescTarget = found;
+                    this.editDescSelectedId = found.so_description_id ? String(found.so_description_id) : '';
+                    this.editDescSearchText = found.so_description_name || '';
+                    this.editDescDropdownOpen = false;
+                    this.editDescModalOpen = true;
+                    this.$nextTick(() => {
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    });
+                },
+
+                get filteredEditDescOptions() {
+                    let list = Array.isArray(this.allSoDescriptions) ? this.allSoDescriptions : [];
+                    if (this.editDescTarget && this.editDescTarget.cluster_id) {
+                        list = list.filter(d => String(d.cluster_id) === String(this.editDescTarget.cluster_id));
+                    }
+                    const q = String(this.editDescSearchText || '').trim().toLowerCase();
+                    if (!q) return list;
+                    return list.filter(d =>
+                        String(d.name || '').toLowerCase().includes(q) ||
+                        String(d.code || '').toLowerCase().includes(q)
+                    );
+                },
+
+                selectEditDescMaster(item) {
+                    this.editDescSelectedId = String(item.id);
+                    this.editDescSearchText = item.name;
+                    this.editDescDropdownOpen = false;
+                },
 
                 // Filter Server-Side State
                 datePreset: @json($datePreset ?? 'today'),

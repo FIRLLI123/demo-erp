@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ActivityLogger;
 use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -1549,5 +1550,123 @@ class SalesController extends Controller
             ->get();
 
         return view('sales.returns', compact('returns', 'kpi', 'deliveredSos'));
+    }
+
+    /**
+     * Edit Deskripsi SO saja (dari Master Deskripsi SO aktif atau teks manual/custom).
+     * Tidak mengubah item, qty, harga, stok, GD, maupun AR.
+     * Mencatat pelaku pada sales_orders.updated_by dan Audit Trail (before -> after).
+     */
+    public function updateDescription(Request $request, $id)
+    {
+        $so = DB::table('sales_orders')->where('id', (int) $id)->first();
+        if (!$so) {
+            return redirect()->back()->with('error', 'Dokumen Sales Order tidak ditemukan.');
+        }
+
+        if (!TerritoryScope::canAccessWarehouse((int) $so->warehouse_id)) {
+            return redirect()->back()->with('error', 'Akses ditolak: Dokumen SO berada di luar wilayah Anda.');
+        }
+
+        if (strtoupper((string) $so->status) === 'VOID') {
+            return redirect()->back()->with('error', "SO {$so->doc_number} sudah berstatus VOID sehingga deskripsinya tidak dapat diubah.");
+        }
+
+        $hasSoDesc = Schema::hasTable('so_descriptions') && Schema::hasColumn('sales_orders', 'so_description_id');
+        $soDescriptionId = $request->filled('so_description_id') ? (int) $request->input('so_description_id') : null;
+        $soDescriptionText = trim((string) $request->input('so_description_text', ''));
+
+        if (!$soDescriptionId && $soDescriptionText === '') {
+            return redirect()->back()->with('error', 'Deskripsi SO wajib dipilih dari master atau diketik secara manual.');
+        }
+
+        $whClusterId = DB::table('warehouses')
+            ->join('taps', 'warehouses.tap_id', '=', 'taps.id')
+            ->where('warehouses.id', (int) $so->warehouse_id)
+            ->value('taps.cluster_id');
+
+        // Ambil deskripsi lama untuk catatan Audit Trail
+        $oldDescName = null;
+        if ($hasSoDesc && !empty($so->so_description_id)) {
+            $oldDescName = DB::table('so_descriptions')->where('id', (int) $so->so_description_id)->value('name');
+        }
+        $oldDescLabel = trim((string) ($oldDescName ?: ($so->notes ?? ''))) ?: '-';
+
+        $newSoDescId = null;
+        $newNotes = '';
+        $newDescLabel = $soDescriptionText;
+
+        if ($hasSoDesc) {
+            if ($soDescriptionId) {
+                $soDescRow = DB::table('so_descriptions')
+                    ->where('id', $soDescriptionId)
+                    ->where('status', 'ACTIVE')
+                    ->first();
+
+                if (!$soDescRow) {
+                    return redirect()->back()->with('error', 'Deskripsi SO yang dipilih tidak valid atau sudah di-VOID.');
+                }
+                if ($whClusterId && (int) $soDescRow->cluster_id !== (int) $whClusterId) {
+                    return redirect()->back()->with('error', 'Deskripsi SO yang dipilih bukan milik Cluster gudang SO tersebut.');
+                }
+                $newSoDescId = (int) $soDescRow->id;
+                $newNotes = '';
+                $newDescLabel = (string) $soDescRow->name;
+            } else {
+                // Jika teks manual persis sama dengan salah satu Master Deskripsi SO aktif di cluster ini, tautkan otomatis
+                $matchedMaster = DB::table('so_descriptions')
+                    ->where('status', 'ACTIVE')
+                    ->when($whClusterId, fn ($q) => $q->where('cluster_id', $whClusterId))
+                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($soDescriptionText)])
+                    ->first();
+
+                if ($matchedMaster) {
+                    $newSoDescId = (int) $matchedMaster->id;
+                    $newNotes = '';
+                    $newDescLabel = (string) $matchedMaster->name;
+                } else {
+                    $newSoDescId = null;
+                    $newNotes = $soDescriptionText;
+                    $newDescLabel = $soDescriptionText;
+                }
+            }
+        } else {
+            $newNotes = $soDescriptionText;
+            $newDescLabel = $soDescriptionText;
+        }
+
+        $updatePayload = [
+            'notes' => $newNotes,
+            'updated_at' => now(),
+        ];
+        if ($hasSoDesc) {
+            $updatePayload['so_description_id'] = $newSoDescId;
+        }
+
+        DB::table('sales_orders')
+            ->where('id', (int) $so->id)
+            ->update(\App\Services\AuditStamp::onUpdateTx('sales_orders', $updatePayload));
+
+        ActivityLogger::log(
+            'SALES',
+            'UPDATE_SO_DESCRIPTION',
+            (string) $so->doc_number,
+            "Mengubah Deskripsi SO {$so->doc_number}: \"{$oldDescLabel}\" → \"{$newDescLabel}\"",
+            'INFO',
+            [
+                'so_id' => (int) $so->id,
+                'source' => $newSoDescId ? 'MASTER' : 'MANUAL',
+                'before' => [
+                    'description' => $oldDescLabel,
+                    'so_description_id' => $so->so_description_id ?? null,
+                ],
+                'after' => [
+                    'description' => $newDescLabel,
+                    'so_description_id' => $newSoDescId,
+                ],
+            ]
+        );
+
+        return redirect()->back()->with('success', "Deskripsi SO {$so->doc_number} berhasil diperbarui menjadi \"{$newDescLabel}\".");
     }
 }

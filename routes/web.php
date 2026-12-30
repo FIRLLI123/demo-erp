@@ -248,6 +248,7 @@ Route::middleware(['auth', 'single.session'])->group(function () {
         Route::get('/returns', [SalesController::class, 'returnsIndex'])->middleware('perm:so.view|delivery.view')->name('returns');
         Route::get('/targets', [SalesController::class, 'targets'])->middleware('perm:so.view')->name('targets');
         Route::post('/store', [SalesController::class, 'store'])->middleware('perm:so.create')->name('store');
+        Route::post('/update-description/{id}', [SalesController::class, 'updateDescription'])->middleware('perm:so.create|so.approve|approvals.manage')->name('update-description');
         Route::post('/void/{id}', [SalesController::class, 'void'])->middleware('perm:so.void')->name('void');
         Route::get('/customer-credit/{customerId}', [SalesController::class, 'getCustomerCreditInfo'])->middleware('perm:so.view|so.create')->name('customer-credit');
         Route::post('/approve/{id}', [SalesController::class, 'approve'])->middleware('perm:so.approve|approvals.manage')->name('approve');
