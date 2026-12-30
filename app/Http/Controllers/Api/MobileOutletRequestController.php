@@ -174,6 +174,7 @@ class MobileOutletRequestController extends Controller
                 'customer_ktp' => (string) ($r->customer_ktp ?? ''),
                 'npwp' => (string) ($r->npwp ?? ''),
                 'alamat_npwp' => (string) ($r->alamat_npwp ?? ''),
+                'hari_pjp' => (string) ($r->hari_pjp ?? ''),
                 'provinsi_name' => (string) $r->provinsi_name,
                 'kota_name' => (string) $r->kota_name,
                 'kecamatan_name' => (string) $r->kecamatan_name,
@@ -222,7 +223,11 @@ class MobileOutletRequestController extends Controller
 
         $isDigipos = filter_var($request->input('is_digipos', false), FILTER_VALIDATE_BOOLEAN);
 
-        $validator = Validator::make($request->all(), [
+        $rawHariPjp = strtoupper(trim((string) $request->input('hari_pjp', '')));
+        $inputData = $request->all();
+        $inputData['hari_pjp'] = $rawHariPjp !== '' ? $rawHariPjp : null;
+
+        $validator = Validator::make($inputData, [
             'name' => 'required|string|max:150',
             'nomor_rs' => 'nullable|string|max:30',
             'digipos_id' => $isDigipos ? 'required|string|max:50' : 'nullable|string|max:50',
@@ -231,6 +236,7 @@ class MobileOutletRequestController extends Controller
             'customer_ktp' => 'nullable|string|max:30',
             'npwp' => 'nullable|string|max:30',
             'alamat_npwp' => 'nullable|string|max:500',
+            'hari_pjp' => 'nullable|in:SENIN,SELASA,RABU,KAMIS,JUMAT,SABTU,MINGGU',
             'provinsi_name' => 'required|string|max:100',
             'kota_name' => 'required|string|max:100',
             'kecamatan_name' => 'required|string|max:100',
@@ -307,7 +313,7 @@ class MobileOutletRequestController extends Controller
             }
             $requestCode = $basePrefix . str_pad((string) $nextSeq, 5, '0', STR_PAD_LEFT);
 
-            $reqId = DB::table('customer_requests')->insertGetId(\App\Services\AuditStamp::onCreateTx('customer_requests', [
+            $insertPayload = [
                 'request_code' => $requestCode,
                 'tap_id' => (int) $sales->tap_id,
                 'sales_id' => (int) $sales->id,
@@ -330,7 +336,11 @@ class MobileOutletRequestController extends Controller
                 'status' => 'PENDING',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ], $user));
+            ];
+            if (Schema::hasColumn('customer_requests', 'hari_pjp')) {
+                $insertPayload['hari_pjp'] = $rawHariPjp !== '' ? $rawHariPjp : null;
+            }
+            $reqId = DB::table('customer_requests')->insertGetId(\App\Services\AuditStamp::onCreateTx('customer_requests', $insertPayload, $user));
 
             if (Schema::hasTable('sales_activities')) {
                 DB::table('sales_activities')->insert([

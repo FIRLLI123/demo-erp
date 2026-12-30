@@ -895,6 +895,10 @@
                                                 <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200"
                                                       x-text="'RS: ' + r.nomor_rs"></span>
                                             </template>
+                                            <template x-if="r.hari_pjp">
+                                                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                                      x-text="'Usulan PJP: ' + r.hari_pjp"></span>
+                                            </template>
                                         </div>
                                         <template x-if="r.approved_customer_code">
                                             <div class="mt-1 text-[10px] font-mono font-bold text-emerald-700"
@@ -960,8 +964,8 @@
                                             <div class="flex items-center justify-center gap-1.5">
                                                 <button type="button"
                                                         @click="openApproveModal(r)"
-                                                        class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer transition">
-                                                    Setujui
+                                                        class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer transition inline-flex items-center gap-1">
+                                                    <span>Review &amp; Setujui</span>
                                                 </button>
                                                 <button type="button"
                                                         @click="openRejectModal(r)"
@@ -971,10 +975,18 @@
                                             </div>
                                         </template>
                                         <template x-if="r.status !== 'PENDING'">
-                                            <span class="text-[10px] text-slate-400">Selesai</span>
+                                            <button type="button"
+                                                    @click="openApproveModal(r)"
+                                                    class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] cursor-pointer transition">
+                                                Lihat Detail
+                                            </button>
                                         </template>
                                         @else
-                                        <span class="text-[10px] text-slate-400 italic">Hanya lihat</span>
+                                        <button type="button"
+                                                @click="openApproveModal(r)"
+                                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] cursor-pointer transition">
+                                            Lihat Detail
+                                        </button>
                                         @endcan
                                     </td>
                                 </tr>
@@ -1016,43 +1028,204 @@
             </div>
         </template>
 
-        <!-- MODAL APPROVE PENGAJUAN OUTLET -->
+        <!-- MODAL REVIEW & APPROVE PENGAJUAN OUTLET -->
         <template x-if="approveModalOpen && approveTarget">
-            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="approveModalOpen = false">
-                <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 shadow-2xl" @click.stop>
-                    <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto" @click.self="approveModalOpen = false">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col" @click.stop>
+                    <!-- Header -->
+                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-start justify-between gap-3 shrink-0">
                         <div>
-                            <h3 class="font-extrabold text-slate-900 text-sm">Setujui Pengajuan Outlet</h3>
-                            <p class="text-[11px] text-slate-500" x-text="approveTarget.request_code + ' • ' + approveTarget.name"></p>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h3 class="font-extrabold text-slate-900 text-sm" x-text="approveTarget.status === 'PENDING' ? 'Review & Persetujuan Pengajuan Outlet' : 'Detail Pengajuan Outlet'"></h3>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border"
+                                      :class="approveTarget.status === 'PENDING' ? 'bg-amber-100 text-amber-800 border-amber-200' : (approveTarget.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-200')"
+                                      x-text="approveTarget.status"></span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                <span class="font-mono font-bold text-indigo-700" x-text="approveTarget.request_code"></span>
+                                • Diajukan oleh <strong class="text-slate-700" x-text="approveTarget.sales_name || '-'"></strong>
+                                (<span x-text="approveTarget.tap_name || '-'"></span>)
+                                • <span x-text="formatDateShort(approveTarget.created_at)"></span>
+                            </p>
                         </div>
-                        <button type="button" @click="approveModalOpen = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+                        <button type="button" @click="approveModalOpen = false" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none cursor-pointer">&times;</button>
                     </div>
-                    <form :action="'/master/customers/requests/' + approveTarget.id + '/approve'" method="POST" class="space-y-3.5">
-                        @csrf
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Limit Plafon Piutang (Rp)</label>
-                            <input type="number" name="credit_limit" value="10000000" min="0" step="1"
-                                   class="w-full text-xs font-mono font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
+
+                    <!-- Scrollable Body -->
+                    <div class="p-5 overflow-y-auto space-y-4 text-xs">
+                        <!-- Checklist Kelengkapan Data -->
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">Checklist Kelengkapan Data Sales</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800"
+                                      x-text="getReviewChecklist(approveTarget).filter(i => i.ok).length + ' / ' + getReviewChecklist(approveTarget).length + ' Terisi'"></span>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                <template x-for="chk in getReviewChecklist(approveTarget)" :key="chk.label">
+                                    <div class="px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 text-[11px] font-bold"
+                                         :class="chk.ok ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50/70 text-amber-800 border-amber-200'">
+                                        <span class="font-extrabold" x-text="chk.ok ? '✓' : '–'"></span>
+                                        <span class="truncate" x-text="chk.label"></span>
+                                    </div>
+                                </template>
+                            </div>
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Hari Kunjungan PJP (Opsional)</label>
-                            <select name="hari_pjp" class="w-full text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none">
-                                <option value="">-- Belum Ditentukan (Atur nanti di Master PJP) --</option>
-                                <option value="SENIN">SENIN</option>
-                                <option value="SELASA">SELASA</option>
-                                <option value="RABU">RABU</option>
-                                <option value="KAMIS">KAMIS</option>
-                                <option value="JUMAT">JUMAT</option>
-                                <option value="SABTU">SABTU</option>
-                                <option value="MINGGU">MINGGU</option>
-                            </select>
-                            <p class="text-[10px] text-slate-500 mt-1">Jika dipilih, outlet otomatis masuk jadwal PJP sales pengaju.</p>
+
+                        <!-- Blok 1 & 2: Profil Toko + Identitas Pemilik -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2">
+                                <div class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider border-b border-slate-100 pb-1.5">1. Profil Toko</div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">Nama Outlet</span>
+                                    <span class="col-span-2 font-extrabold text-slate-900" x-text="approveTarget.name || '-'"></span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">Status DigiPOS</span>
+                                    <span class="col-span-2 font-bold" :class="approveTarget.is_digipos ? 'text-rose-700' : 'text-slate-500'"
+                                          x-text="approveTarget.is_digipos ? ('DigiPOS • ' + (approveTarget.digipos_id || '-')) : 'Non-DigiPOS'"></span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">Nomor RS</span>
+                                    <span class="col-span-2 font-mono font-bold text-slate-800" x-text="approveTarget.nomor_rs || '-'"></span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">Usulan PJP</span>
+                                    <span class="col-span-2">
+                                        <template x-if="approveTarget.hari_pjp">
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-indigo-100 text-indigo-800" x-text="approveTarget.hari_pjp"></span>
+                                        </template>
+                                        <template x-if="!approveTarget.hari_pjp">
+                                            <span class="text-slate-400 italic">Tidak diisi sales</span>
+                                        </template>
+                                    </span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">Catatan Sales</span>
+                                    <span class="col-span-2 text-slate-700" x-text="approveTarget.notes || '-'"></span>
+                                </div>
+                            </div>
+
+                            <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2">
+                                <div class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider border-b border-slate-100 pb-1.5">2. Identitas Pemilik &amp; Pajak</div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">Nama Pemilik</span>
+                                    <span class="col-span-2 font-bold text-slate-900" x-text="approveTarget.customer_pic || '-'"></span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">No. HP / WA</span>
+                                    <span class="col-span-2 font-mono font-bold text-slate-800" x-text="approveTarget.phone || '-'"></span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">No. KTP (NIK)</span>
+                                    <span class="col-span-2 font-mono text-slate-700" x-text="approveTarget.customer_ktp || '-'"></span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">No. NPWP</span>
+                                    <span class="col-span-2 font-mono text-slate-700" x-text="approveTarget.npwp || '-'"></span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <span class="text-slate-500">Alamat NPWP</span>
+                                    <span class="col-span-2 text-slate-700" x-text="approveTarget.alamat_npwp || '-'"></span>
+                                </div>
+                            </div>
                         </div>
-                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                            <button type="button" @click="approveModalOpen = false" class="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">Batal</button>
-                            <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs cursor-pointer">Setujui &amp; Aktifkan Outlet</button>
+
+                        <!-- Blok 3: Wilayah & Alamat + GPS -->
+                        <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2">
+                            <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                                <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">3. Wilayah, Alamat &amp; Titik Lokasi GPS</span>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" @click="openMapPreview(approveTarget)"
+                                            class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer">
+                                        Lihat Peta
+                                    </button>
+                                    <a :href="'https://maps.google.com/?q=' + approveTarget.latitude + ',' + approveTarget.longitude"
+                                       target="_blank"
+                                       class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                        Google Maps
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div>
+                                    <span class="text-[10px] text-slate-400 block">Provinsi</span>
+                                    <span class="font-bold text-slate-800" x-text="approveTarget.provinsi_name || '-'"></span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] text-slate-400 block">Kota / Kabupaten</span>
+                                    <span class="font-bold text-slate-800" x-text="approveTarget.kota_name || '-'"></span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] text-slate-400 block">Kecamatan</span>
+                                    <span class="font-bold text-slate-800" x-text="approveTarget.kecamatan_name || '-'"></span>
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 block">Alamat Lengkap</span>
+                                <span class="font-semibold text-slate-800" x-text="approveTarget.address || '-'"></span>
+                            </div>
+                            <div class="text-[10px] font-mono text-slate-500"
+                                 x-text="'Koordinat: ' + Number(approveTarget.latitude || 0).toFixed(6) + ', ' + Number(approveTarget.longitude || 0).toFixed(6)"></div>
                         </div>
-                    </form>
+
+                        <!-- Panel Keputusan PIC (Hanya saat PENDING dan punya permission approve) -->
+                        @can('master.customers.approve')
+                        <template x-if="approveTarget.status === 'PENDING'">
+                            <form :action="'/master/customers/requests/' + approveTarget.id + '/approve'" method="POST"
+                                  class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3.5">
+                                @csrf
+                                <div class="text-[11px] font-extrabold text-emerald-900 uppercase tracking-wider">Keputusan &amp; Pengaturan Persetujuan PIC</div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Limit Plafon Piutang (Rp)</label>
+                                        <input type="number" name="credit_limit" value="10000000" min="0" step="1"
+                                               class="w-full text-xs font-mono font-bold bg-white border border-emerald-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Hari Kunjungan PJP (Opsional)</label>
+                                        <select name="hari_pjp" x-model="approveHariPjp"
+                                                class="w-full text-xs font-bold bg-white border border-emerald-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+                                            <option value="">-- Belum Ditentukan (Atur nanti di Master PJP) --</option>
+                                            <option value="SENIN">SENIN</option>
+                                            <option value="SELASA">SELASA</option>
+                                            <option value="RABU">RABU</option>
+                                            <option value="KAMIS">KAMIS</option>
+                                            <option value="JUMAT">JUMAT</option>
+                                            <option value="SABTU">SABTU</option>
+                                            <option value="MINGGU">MINGGU</option>
+                                        </select>
+                                        <p class="text-[10px] text-emerald-800 mt-1"
+                                           x-text="approveTarget.hari_pjp ? ('Otomatis terisi sesuai usulan sales (' + approveTarget.hari_pjp + '), bisa diubah PIC jika perlu.') : 'Sales tidak memilih hari kunjungan; PIC dapat menentukan di sini atau nanti di Master PJP.'"></p>
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-emerald-200/80">
+                                    <button type="button"
+                                            @click="const t = approveTarget; approveModalOpen = false; openRejectModal(t);"
+                                            class="px-4 py-2 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-bold rounded-xl text-xs cursor-pointer transition">
+                                        Data Salah / Tolak Pengajuan
+                                    </button>
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" @click="approveModalOpen = false" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">Batal</button>
+                                        <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs cursor-pointer shadow-xs">
+                                            Setujui &amp; Aktifkan Outlet
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </template>
+                        @endcan
+
+                        <!-- Info Hasil Keputusan (Jika sudah APPROVED / REJECTED) -->
+                        <template x-if="approveTarget.status !== 'PENDING'">
+                            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                                <div class="text-[11px] text-slate-600">
+                                    <span x-show="approveTarget.status === 'APPROVED'" x-text="'Disetujui oleh ' + (approveTarget.reviewed_by_name || '-') + (approveTarget.approved_hari_pjp ? ' • PJP: ' + approveTarget.approved_hari_pjp : '')"></span>
+                                    <span x-show="approveTarget.status === 'REJECTED'" class="text-rose-700 font-semibold" x-text="'Ditolak: ' + (approveTarget.rejection_reason || '-')"></span>
+                                </div>
+                                <button type="button" @click="approveModalOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">Tutup</button>
+                            </div>
+                        </template>
+                    </div>
                 </div>
             </div>
         </template>
@@ -1359,6 +1532,7 @@
                 leafletMap: null,
                 approveModalOpen: false,
                 approveTarget: null,
+                approveHariPjp: '',
                 rejectModalOpen: false,
                 rejectTarget: null,
 
@@ -1396,7 +1570,22 @@
 
                 openApproveModal(r) {
                     this.approveTarget = r;
+                    this.approveHariPjp = (r && r.hari_pjp) ? String(r.hari_pjp).toUpperCase() : '';
                     this.approveModalOpen = true;
+                },
+
+                getReviewChecklist(r) {
+                    if (!r) return [];
+                    return [
+                        { label: 'Nama Outlet', ok: !!(r.name && String(r.name).trim()) },
+                        { label: r.is_digipos ? 'ID DigiPOS' : 'Non-DigiPOS', ok: !r.is_digipos || !!(r.digipos_id && String(r.digipos_id).trim()) },
+                        { label: 'Nomor RS', ok: !!(r.nomor_rs && String(r.nomor_rs).trim()) },
+                        { label: 'PIC & No. HP', ok: !!(r.customer_pic && r.phone) },
+                        { label: 'No. KTP', ok: !!(r.customer_ktp && String(r.customer_ktp).trim()) },
+                        { label: 'NPWP', ok: !!(r.npwp && String(r.npwp).trim()) },
+                        { label: 'Alamat & GPS', ok: !!(r.address && r.latitude && r.longitude) },
+                        { label: 'Hari PJP', ok: !!(r.hari_pjp && String(r.hari_pjp).trim()) },
+                    ];
                 },
 
                 openRejectModal(r) {
