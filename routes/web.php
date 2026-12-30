@@ -166,9 +166,7 @@ Route::middleware(['auth', 'single.session'])->group(function () {
             Route::post('/cluster-cutoffs/mobile-print-settings', [ClusterCutoffController::class, 'updateMobilePrintSettings'])->name('cluster-cutoffs.mobile-print-settings');
             Route::post('/cluster-cutoffs/{id}', [ClusterCutoffController::class, 'update'])->name('cluster-cutoffs.update');
             Route::post('/cluster-cutoffs/{id}/toggle-force', [ClusterCutoffController::class, 'toggleForceClose'])->name('cluster-cutoffs.toggle-force');
-            Route::post('/so-descriptions/update/{id}', [\App\Http\Controllers\SoDescriptionController::class, 'update'])->name('so-descriptions.update');
-            Route::post('/so-descriptions/toggle/{id}', [\App\Http\Controllers\SoDescriptionController::class, 'toggleStatus'])->name('so-descriptions.toggle');
-            Route::post('/so-descriptions/delete/{id}', [\App\Http\Controllers\SoDescriptionController::class, 'destroy'])->name('so-descriptions.delete');
+            Route::post('/so-descriptions/void/{id}', [\App\Http\Controllers\SoDescriptionController::class, 'void'])->name('so-descriptions.void');
             Route::post('/mobile-menus/headers/update/{id}', [MobileMenuController::class, 'updateHeader'])->name('mobile-menus.headers.update');
             Route::post('/mobile-menus/headers/toggle/{id}', [MobileMenuController::class, 'toggleHeaderActive'])->name('mobile-menus.headers.toggle');
             Route::post('/mobile-menus/headers/delete/{id}', [MobileMenuController::class, 'deleteHeader'])->name('mobile-menus.headers.delete');

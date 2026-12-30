@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ActivityLogger;
 use App\Services\AuditStamp;
 use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
@@ -101,15 +102,16 @@ class SoDescriptionController extends Controller
 
         $name = trim((string) $request->input('name'));
 
-        // Cek duplikasi nama dalam 1 cluster
+        // Cek duplikasi nama aktif dalam 1 cluster (deskripsi yang sudah di-VOID tidak menghalangi pembuatan baru)
         $duplicate = DB::table('so_descriptions')
             ->where('cluster_id', $clusterId)
+            ->where('status', 'ACTIVE')
             ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
             ->exists();
 
         if ($duplicate) {
             return redirect()->route('master.so-descriptions.index')
-                ->with('error', "Deskripsi SO \"{$name}\" sudah terdaftar pada Cluster tersebut.");
+                ->with('error', "Deskripsi SO aktif \"{$name}\" sudah terdaftar pada Cluster tersebut.");
         }
 
         $code = strtoupper(trim((string) $request->input('code', '')));
@@ -122,7 +124,7 @@ class SoDescriptionController extends Controller
             }
         }
 
-        DB::table('so_descriptions')->insert(AuditStamp::onCreate('so_descriptions', [
+        $newId = DB::table('so_descriptions')->insertGetId(AuditStamp::onCreate('so_descriptions', [
             'cluster_id' => $clusterId,
             'code' => $code,
             'name' => $name,
@@ -131,11 +133,25 @@ class SoDescriptionController extends Controller
             'updated_at' => now(),
         ]));
 
+        ActivityLogger::log(
+            'MASTER',
+            'CREATE_SO_DESCRIPTION',
+            $code,
+            "Menambahkan Master Deskripsi SO [{$code}] {$name}",
+            'INFO',
+            ['id' => $newId, 'cluster_id' => $clusterId, 'code' => $code, 'name' => $name]
+        );
+
         return redirect()->route('master.so-descriptions.index')
             ->with('success', "Deskripsi SO [{$code}] {$name} berhasil ditambahkan.");
     }
 
-    public function update(Request $request, int $id)
+    /**
+     * Void Deskripsi SO (soft non-aktif).
+     * Baris tidak dihapus agar SO lama & laporan historis tetap menampilkan deskripsi aslinya,
+     * namun tidak akan muncul lagi pada pilihan buat SO baru (Web & Mobile).
+     */
+    public function void(int $id)
     {
         $row = DB::table('so_descriptions')->where('id', $id)->first();
         if (!$row) {
@@ -147,90 +163,26 @@ class SoDescriptionController extends Controller
                 ->with('error', 'Akses ditolak: Data Deskripsi SO berada di luar wilayah Cluster Anda.');
         }
 
-        $request->validate([
-            'cluster_id' => 'required|integer|exists:clusters,id',
-            'name' => 'required|string|max:150',
-            'code' => 'required|string|max:40|unique:so_descriptions,code,' . $id,
-            'status' => 'required|in:ACTIVE,INACTIVE',
-        ]);
-
-        $newClusterId = (int) $request->input('cluster_id');
-        if (!TerritoryScope::canAccessCluster($newClusterId)) {
+        if (strtoupper((string) $row->status) !== 'ACTIVE') {
             return redirect()->route('master.so-descriptions.index')
-                ->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk Cluster tujuan.');
-        }
-
-        $name = trim((string) $request->input('name'));
-        $duplicate = DB::table('so_descriptions')
-            ->where('id', '!=', $id)
-            ->where('cluster_id', $newClusterId)
-            ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
-            ->exists();
-
-        if ($duplicate) {
-            return redirect()->route('master.so-descriptions.index')
-                ->with('error', "Deskripsi SO \"{$name}\" sudah ada pada Cluster tersebut.");
+                ->with('error', "Deskripsi SO [{$row->name}] sudah berstatus VOID.");
         }
 
         DB::table('so_descriptions')->where('id', $id)->update(AuditStamp::onUpdate('so_descriptions', [
-            'cluster_id' => $newClusterId,
-            'code' => strtoupper(trim((string) $request->input('code'))),
-            'name' => $name,
-            'status' => $request->input('status'),
+            'status' => 'INACTIVE',
             'updated_at' => now(),
         ]));
 
-        return redirect()->route('master.so-descriptions.index')
-            ->with('success', "Deskripsi SO [{$name}] berhasil diperbarui.");
-    }
-
-    public function toggleStatus(int $id)
-    {
-        $row = DB::table('so_descriptions')->where('id', $id)->first();
-        if (!$row) {
-            return redirect()->route('master.so-descriptions.index')->with('error', 'Data Deskripsi SO tidak ditemukan.');
-        }
-
-        if (!TerritoryScope::canAccessCluster((int) $row->cluster_id)) {
-            return redirect()->route('master.so-descriptions.index')
-                ->with('error', 'Akses ditolak: Data Deskripsi SO berada di luar wilayah Cluster Anda.');
-        }
-
-        $newStatus = strtoupper((string) $row->status) === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-
-        DB::table('so_descriptions')->where('id', $id)->update(AuditStamp::onUpdate('so_descriptions', [
-            'status' => $newStatus,
-            'updated_at' => now(),
-        ]));
-
-        $label = $newStatus === 'ACTIVE' ? 'AKTIF' : 'NON-AKTIF';
-        return redirect()->route('master.so-descriptions.index')
-            ->with('success', "Status Deskripsi SO [{$row->name}] diubah menjadi {$label}.");
-    }
-
-    public function destroy(int $id)
-    {
-        $row = DB::table('so_descriptions')->where('id', $id)->first();
-        if (!$row) {
-            return redirect()->route('master.so-descriptions.index')->with('error', 'Data Deskripsi SO tidak ditemukan.');
-        }
-
-        if (!TerritoryScope::canAccessCluster((int) $row->cluster_id)) {
-            return redirect()->route('master.so-descriptions.index')
-                ->with('error', 'Akses ditolak: Data Deskripsi SO berada di luar wilayah Cluster Anda.');
-        }
-
-        if (Schema::hasColumn('sales_orders', 'so_description_id')) {
-            $usedCount = DB::table('sales_orders')->where('so_description_id', $id)->count();
-            if ($usedCount > 0) {
-                return redirect()->route('master.so-descriptions.index')
-                    ->with('error', "Deskripsi SO [{$row->name}] tidak dapat dihapus karena sudah dipakai pada {$usedCount} transaksi SO. Silakan ubah statusnya menjadi NON-AKTIF saja.");
-            }
-        }
-
-        DB::table('so_descriptions')->where('id', $id)->delete();
+        ActivityLogger::log(
+            'MASTER',
+            'VOID_SO_DESCRIPTION',
+            (string) ($row->code ?? $id),
+            "Melakukan VOID pada Master Deskripsi SO [{$row->code}] {$row->name}",
+            'WARNING',
+            ['id' => $id, 'cluster_id' => (int) $row->cluster_id, 'status_before' => 'ACTIVE', 'status_after' => 'INACTIVE']
+        );
 
         return redirect()->route('master.so-descriptions.index')
-            ->with('success', "Deskripsi SO [{$row->name}] berhasil dihapus.");
+            ->with('success', "Deskripsi SO [{$row->name}] berhasil di-VOID. Data SO lama tetap aman, dan deskripsi ini tidak akan muncul saat membuat SO baru.");
     }
 }

@@ -3,22 +3,7 @@
     <x-slot name="headerTitle">Master Deskripsi SO (Per Cluster)</x-slot>
     <x-slot name="badge">Master Data</x-slot>
 
-    <div x-data="{
-        addModalOpen: false,
-        editModalOpen: false,
-        editForm: { id: null, cluster_id: '', code: '', name: '', status: 'ACTIVE' },
-        openEdit(item) {
-            this.editForm = {
-                id: item.id,
-                cluster_id: String(item.cluster_id),
-                code: item.code || '',
-                name: item.name || '',
-                status: item.status || 'ACTIVE'
-            };
-            this.editModalOpen = true;
-            this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
-        }
-    }" class="space-y-5">
+    <div x-data="{ addModalOpen: false }" class="space-y-5">
 
         @if(!$tableReady)
             <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
@@ -71,13 +56,13 @@
                     <i data-lucide="check-circle-2" class="w-5 h-5"></i>
                 </div>
             </div>
-            <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between">
+            <div class="bg-white rounded-2xl border border-rose-200/80 p-4 shadow-xs flex items-center justify-between">
                 <div>
-                    <div class="text-[11px] font-bold text-slate-500 uppercase">Non-Aktif</div>
-                    <div class="text-2xl font-extrabold text-slate-500 mt-0.5">{{ number_format($kpi['inactive'], 0, ',', '.') }}</div>
+                    <div class="text-[11px] font-bold text-rose-700 uppercase">Void (Disembunyikan di SO Baru)</div>
+                    <div class="text-2xl font-extrabold text-rose-600 mt-0.5">{{ number_format($kpi['inactive'], 0, ',', '.') }}</div>
                 </div>
-                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center">
-                    <i data-lucide="pause-circle" class="w-5 h-5"></i>
+                <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center">
+                    <i data-lucide="ban" class="w-5 h-5"></i>
                 </div>
             </div>
         </div>
@@ -104,7 +89,7 @@
                         class="w-full bg-white border border-slate-400 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none">
                     <option value="ALL" {{ $status === 'ALL' ? 'selected' : '' }}>-- Semua Status --</option>
                     <option value="ACTIVE" {{ $status === 'ACTIVE' ? 'selected' : '' }}>AKTIF</option>
-                    <option value="INACTIVE" {{ $status === 'INACTIVE' ? 'selected' : '' }}>NON-AKTIF</option>
+                    <option value="INACTIVE" {{ $status === 'INACTIVE' ? 'selected' : '' }}>VOID</option>
                 </select>
             </div>
 
@@ -156,7 +141,7 @@
                                     @if($item->status === 'ACTIVE')
                                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">AKTIF</span>
                                     @else
-                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-500 border border-slate-200">NON-AKTIF</span>
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">VOID</span>
                                     @endif
                                 </td>
                                 <td class="py-3 px-4 text-[11px] text-slate-500">
@@ -165,28 +150,20 @@
                                 </td>
                                 <td class="py-3 px-4 text-center">
                                     @can('master.edit')
-                                    <div class="inline-flex items-center gap-1.5">
-                                        <button type="button" @click='openEdit(@json($item))'
-                                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-700 font-bold text-[11px] transition-colors cursor-pointer">
-                                            Edit
-                                        </button>
-                                        <form method="POST" action="{{ route('master.so-descriptions.toggle', $item->id) }}" class="inline">
-                                            @csrf
-                                            <button type="submit"
-                                                    class="px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer {{ $item->status === 'ACTIVE' ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200' }}"
-                                                    title="Toggle Aktif / Non-Aktif">
-                                                {{ $item->status === 'ACTIVE' ? 'Off' : 'On' }}
-                                            </button>
-                                        </form>
-                                        <form method="POST" action="{{ route('master.so-descriptions.delete', $item->id) }}"
-                                              onsubmit="return confirm('Hapus Deskripsi SO {{ addslashes($item->name) }}?')" class="inline">
-                                            @csrf
-                                            <button type="submit"
-                                                    class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold text-[11px] border border-rose-200 transition-colors cursor-pointer">
-                                                Hapus
-                                            </button>
-                                        </form>
-                                    </div>
+                                        @if($item->status === 'ACTIVE')
+                                            <form method="POST" action="{{ route('master.so-descriptions.void', $item->id) }}"
+                                                  onsubmit="return confirm('Void Deskripsi SO {{ addslashes($item->name) }}?\n\nDeskripsi ini tidak akan muncul lagi saat buat SO baru, namun SO lama yang sudah memakai deskripsi ini tetap aman dan tidak hilang.')"
+                                                  class="inline">
+                                                @csrf
+                                                <button type="submit"
+                                                        class="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold text-[11px] border border-rose-200 transition-colors cursor-pointer inline-flex items-center gap-1">
+                                                    <i data-lucide="ban" class="w-3 h-3"></i>
+                                                    <span>Void</span>
+                                                </button>
+                                            </form>
+                                        @else
+                                            <span class="text-[11px] font-semibold text-slate-400 italic">Sudah di-Void</span>
+                                        @endif
                                     @else
                                         <span class="text-slate-300">-</span>
                                     @endcan
@@ -243,48 +220,5 @@
             </div>
         </div>
 
-        <!-- MODAL EDIT DESKRIPSI SO -->
-        <div x-show="editModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-            <div @click.outside="editModalOpen = false" class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-                    <h3 class="text-sm font-extrabold text-slate-900">Edit Deskripsi SO</h3>
-                    <button type="button" @click="editModalOpen = false" class="text-slate-400 hover:text-slate-700 cursor-pointer">
-                        <i data-lucide="x" class="w-4 h-4"></i>
-                    </button>
-                </div>
-                <form method="POST" :action="'{{ url('/master/so-descriptions/update') }}/' + editForm.id" class="p-5 space-y-4 text-xs">
-                    @csrf
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Cluster <span class="text-rose-500">*</span></label>
-                        <select name="cluster_id" x-model="editForm.cluster_id" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 font-semibold text-slate-800 focus:outline-none focus:border-rose-500">
-                            @foreach($clusters as $c)
-                                <option value="{{ $c->id }}">{{ $c->name }} ({{ $c->area_name }})</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Kode <span class="text-rose-500">*</span></label>
-                        <input type="text" name="code" x-model="editForm.code" required maxlength="40"
-                               class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 font-mono font-semibold text-slate-800 focus:outline-none focus:border-rose-500">
-                    </div>
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Nama Deskripsi SO <span class="text-rose-500">*</span></label>
-                        <input type="text" name="name" x-model="editForm.name" required maxlength="150"
-                               class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 font-semibold text-slate-800 focus:outline-none focus:border-rose-500">
-                    </div>
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Status</label>
-                        <select name="status" x-model="editForm.status" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 font-semibold text-slate-800 focus:outline-none focus:border-rose-500">
-                            <option value="ACTIVE">AKTIF</option>
-                            <option value="INACTIVE">NON-AKTIF</option>
-                        </select>
-                    </div>
-                    <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
-                        <button type="button" @click="editModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">Batal</button>
-                        <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold cursor-pointer">Simpan Perubahan</button>
-                    </div>
-                </form>
-            </div>
-        </div>
     </div>
 </x-app-layout>
