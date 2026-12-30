@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ActivityLogger;
 use App\Services\AuditStamp;
 use App\Services\TerritoryScope;
 use Illuminate\Http\Request;
