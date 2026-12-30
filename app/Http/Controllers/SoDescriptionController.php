@@ -136,9 +136,10 @@ class SoDescriptionController extends Controller
         ActivityLogger::log(
             'MASTER',
             'CREATE_SO_DESCRIPTION',
-            $code,
             "Menambahkan Master Deskripsi SO [{$code}] {$name}",
+            $code,
             'INFO',
+            null,
             ['id' => $newId, 'cluster_id' => $clusterId, 'code' => $code, 'name' => $name]
         );
 
@@ -176,10 +177,11 @@ class SoDescriptionController extends Controller
         ActivityLogger::log(
             'MASTER',
             'VOID_SO_DESCRIPTION',
-            (string) ($row->code ?? $id),
             "Melakukan VOID pada Master Deskripsi SO [{$row->code}] {$row->name}",
+            (string) ($row->code ?? $id),
             'WARNING',
-            ['id' => $id, 'cluster_id' => (int) $row->cluster_id, 'status_before' => 'ACTIVE', 'status_after' => 'INACTIVE']
+            ['status' => 'ACTIVE'],
+            ['status' => 'INACTIVE', 'id' => $id, 'cluster_id' => (int) $row->cluster_id]
         );
 
         return redirect()->route('master.so-descriptions.index')

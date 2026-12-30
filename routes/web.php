@@ -79,8 +79,8 @@ Route::middleware(['auth', 'single.session'])->group(function () {
     // Dashboard Utama
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 
-    // Master Data & Organization
-    Route::prefix('master')->name('master.')->group(function () {
+    // Master Data & Organization (semua mutasi POST/PUT/DELETE otomatis diaudit via AuditMasterMutations)
+    Route::prefix('master')->name('master.')->middleware([\App\Http\Middleware\AuditMasterMutations::class])->group(function () {
         // View Master Data (hanya butuh master.view)
         Route::middleware(['perm:master.view'])->group(function () {
             Route::get('/organization', [MasterController::class, 'organization'])->name('organization');

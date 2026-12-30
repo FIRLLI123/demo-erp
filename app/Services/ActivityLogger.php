@@ -11,6 +11,14 @@ class ActivityLogger
     private static ?bool $hasTable = null;
     private static array $roleCache = [];
 
+    public static function hasLoggedInRequest(): bool
+    {
+        if (!app()->bound('request')) {
+            return false;
+        }
+        return (bool) request()->attributes->get('_activity_logged', false);
+    }
+
     /**
      * Catat aktivitas operasional ke tabel activity_logs secara aman (anti-crash).
      *
@@ -84,6 +92,10 @@ class ActivityLogger
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
+            if ($req) {
+                $req->attributes->set('_activity_logged', true);
+            }
         } catch (\Throwable $e) {
             // Silent fail: audit logging tidak boleh menggagalkan transaksi operasional
         }

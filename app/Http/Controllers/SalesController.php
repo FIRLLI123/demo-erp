@@ -1650,20 +1650,17 @@ class SalesController extends Controller
         ActivityLogger::log(
             'SALES',
             'UPDATE_SO_DESCRIPTION',
-            (string) $so->doc_number,
             "Mengubah Deskripsi SO {$so->doc_number}: \"{$oldDescLabel}\" → \"{$newDescLabel}\"",
+            (string) $so->doc_number,
             'INFO',
             [
-                'so_id' => (int) $so->id,
+                'description' => $oldDescLabel,
+                'so_description_id' => $so->so_description_id ?? null,
+            ],
+            [
+                'description' => $newDescLabel,
+                'so_description_id' => $newSoDescId,
                 'source' => $newSoDescId ? 'MASTER' : 'MANUAL',
-                'before' => [
-                    'description' => $oldDescLabel,
-                    'so_description_id' => $so->so_description_id ?? null,
-                ],
-                'after' => [
-                    'description' => $newDescLabel,
-                    'so_description_id' => $newSoDescId,
-                ],
             ]
         );
 

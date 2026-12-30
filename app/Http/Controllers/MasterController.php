@@ -2025,9 +2025,10 @@ class MasterController extends Controller
             ActivityLogger::log(
                 'MASTER',
                 'CREATE_CUSTOMER',
-                $customerCode,
                 "Menambahkan " . ($isDsEndUser ? 'Outlet DS (End-User)' : 'Outlet') . " [{$customerCode}] {$finalName}",
+                $customerCode,
                 'INFO',
+                null,
                 ['code' => $customerCode, 'name' => $finalName, 'digipos_id' => $digiposId, 'is_ds_end_user' => $isDsEndUser]
             );
         } catch (\Throwable $e) {
