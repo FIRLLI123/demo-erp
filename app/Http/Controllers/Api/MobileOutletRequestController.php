@@ -259,6 +259,7 @@ class MobileOutletRequestController extends Controller
         }
 
         $sales = $ctx['sales'];
+        $user = $ctx['user'];
         $name = trim((string) $request->input('name'));
         $digiposId = $isDigipos ? trim((string) $request->input('digipos_id')) : null;
         $nomorRs = trim((string) $request->input('nomor_rs', '')) ?: null;
