@@ -93,30 +93,82 @@
 
             <form method="POST" action="{{ route('master.customers.store') }}">
                 @csrf
-                
+
+                <!-- Toggle Khusus Outlet DS (END-USER) -->
+                <div class="mb-4 p-3.5 rounded-xl border-2 transition-all"
+                     :class="isDsEndUser ? 'bg-indigo-50/80 border-indigo-400' : 'bg-slate-50 border-slate-200'">
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input type="checkbox"
+                               name="is_ds_end_user"
+                               value="1"
+                               x-model="isDsEndUser"
+                               @change="if (isDsEndUser) { isDigipos = true; }"
+                               class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-extrabold text-slate-900">Khusus Outlet DS (END-USER)</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold"
+                                      :class="isDsEndUser ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'"
+                                      x-text="isDsEndUser ? 'MODE END-USER AKTIF' : 'Outlet Reguler'"></span>
+                            </div>
+                            <p class="text-[11px] text-slate-600 mt-0.5">
+                                Centang jika penjualan ke <strong>End-User / Direct Sales (DS)</strong> bukan toko fisik.
+                                Nama otomatis berawalan <strong>END-USER</strong>; cukup isi <strong>Nama DS</strong>, <strong>ID DigiPOS</strong>, dan <strong>Wilayah TAP</strong> (kolom lainnya boleh kosong).
+                            </p>
+                        </div>
+                    </label>
+                </div>
+
                 <!-- Section 1: Profil Toko, Tipe & Limit Plafon -->
                 <div class="mb-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
                     <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                         <i data-lucide="info" class="w-3.5 h-3.5 text-amber-600"></i>
-                        <span>1. Profil Toko</span>
+                        <span x-text="isDsEndUser ? '1. Profil Outlet DS (END-USER)' : '1. Profil Toko'"></span>
                     </h4>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Toko / Outlet <span class="text-rose-500">*</span></label>
-                            <input type="text" name="name" required class="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
+                        <div :class="isDsEndUser ? 'md:col-span-2' : ''">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">
+                                <span x-text="isDsEndUser ? 'Nama DS / End-User' : 'Nama Toko / Outlet'"></span>
+                                <span class="text-rose-500">*</span>
+                            </label>
+                            <div class="flex items-stretch">
+                                <span x-show="isDsEndUser" x-cloak
+                                      class="inline-flex items-center px-3 rounded-l-xl bg-indigo-600 text-white text-xs font-mono font-extrabold tracking-wide select-none shrink-0">
+                                    END-USER
+                                </span>
+                                <input type="text"
+                                       name="name"
+                                       required
+                                       :placeholder="isDsEndUser ? 'Ketik nama DS, misal: BUDI SANTOSO' : ''"
+                                       :class="isDsEndUser ? 'rounded-r-xl border-l-0 border-indigo-300 focus:ring-indigo-500/20' : 'rounded-xl border-slate-200 focus:ring-amber-500/20'"
+                                       class="w-full text-xs font-semibold bg-white border px-3 py-2.5 focus:outline-none focus:ring-2">
+                            </div>
+                            <span x-show="isDsEndUser" x-cloak class="text-[10px] text-indigo-700 font-semibold block mt-1">
+                                Otomatis tersimpan dengan awalan <strong>END-USER</strong> di depan nama yang Anda ketik.
+                            </span>
                         </div>
 
                         {{-- Tipe Outlet di-hide dan default RETAIL sesuai permintaan user --}}
                         <input type="hidden" name="type" value="RETAIL">
 
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Nomor RS / Chip Mkios Utama</label>
-                            <input type="text" name="nomor_rs" class="w-full text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
+                        <div x-show="isDsEndUser" x-cloak>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">ID DigiPOS <span class="text-rose-500">*</span></label>
+                            <input type="text"
+                                   name="digipos_id"
+                                   :disabled="!isDsEndUser"
+                                   :required="isDsEndUser"
+                                   placeholder="Masukkan ID DigiPOS DS..."
+                                   class="w-full text-xs font-mono font-bold bg-white border border-indigo-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                         </div>
 
-                        <div>
+                        <div x-show="!isDsEndUser">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nomor RS / Chip Mkios Utama</label>
+                            <input type="text" name="nomor_rs" :disabled="isDsEndUser" class="w-full text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
+                        </div>
+
+                        <div x-show="!isDsEndUser">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Limit Plafon Piutang (Rp) <span class="text-rose-500">*</span></label>
-                            <input type="number" name="credit_limit" value="10000000" min="0" step="1" required class="w-full text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
+                            <input type="number" name="credit_limit" value="10000000" min="0" step="1" :disabled="isDsEndUser" :required="!isDsEndUser" class="w-full text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/20">
                             <span class="text-[10px] text-slate-500 block mt-0.5">Batas maksimal piutang penjualan toko</span>
                         </div>
                     </div>
@@ -124,11 +176,11 @@
                     <!-- Hidden Default Konsinyasi -->
                     <input type="hidden" name="is_consignment" value="1">
 
-                    <!-- Toggle Checkbox DigiPOS -->
-                    <div class="mt-4 pt-3.5 border-t border-slate-200/90">
+                    <!-- Toggle Checkbox DigiPOS (khusus Outlet Reguler; untuk DS sudah aktif & input ID DigiPOS di atas) -->
+                    <div x-show="!isDsEndUser" class="mt-4 pt-3.5 border-t border-slate-200/90">
                         <div class="p-3.5 rounded-xl border transition-all" :class="isDigipos ? 'bg-rose-50/50 border-rose-200' : 'bg-white border-slate-200'">
                             <label class="flex items-start gap-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_digipos" value="1" x-model="isDigipos" class="mt-0.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer">
+                                <input type="checkbox" name="is_digipos" value="1" x-model="isDigipos" :disabled="isDsEndUser" class="mt-0.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer">
                                 <div class="flex-1">
                                     <div class="flex items-center gap-2">
                                         <span class="text-xs font-bold text-slate-900">Outlet DigiPOS Telkomsel</span>
@@ -138,7 +190,7 @@
                                     
                                     <div x-show="isDigipos" x-cloak class="mt-2.5">
                                         <label class="block text-[11px] font-bold text-slate-700 mb-1">ID DigiPOS Toko</label>
-                                        <input type="text" name="digipos_id" class="w-full text-xs font-mono font-bold bg-white border border-rose-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500/20">
+                                        <input type="text" name="digipos_id" :disabled="isDsEndUser" class="w-full text-xs font-mono font-bold bg-white border border-rose-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500/20">
                                     </div>
                                 </div>
                             </label>
@@ -147,7 +199,7 @@
                 </div>
 
                 <!-- Section 2: Data Pemilik & Identitas Pajak (KTP & NPWP) -->
-                <div class="mb-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div x-show="!isDsEndUser" class="mb-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
                     <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                         <i data-lucide="shield-check" class="w-3.5 h-3.5 text-indigo-600"></i>
                         <span>2. Identitas Pemilik & Pajak (KTP & NPWP)</span>
@@ -179,25 +231,30 @@
                 <div class="mb-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
                     <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                         <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-600"></i>
-                        <span>3. Wilayah Operasional, Jadwal PJP & Alamat</span>
+                        <span x-text="isDsEndUser ? '2. Wilayah Operasional TAP' : '3. Wilayah Operasional, Jadwal PJP & Alamat'"></span>
                     </h4>
                     <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                        <div>
+                        <div :class="isDsEndUser ? 'md:col-span-2' : ''">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Wilayah TAP <span class="text-rose-500">*</span></label>
-                            <select name="tap_id" required class="w-full text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
+                            <select name="tap_id" required
+                                    :class="isDsEndUser ? 'border-indigo-300 focus:ring-2 focus:ring-indigo-500/20' : 'border-slate-200'"
+                                    class="w-full text-xs font-bold bg-white border rounded-xl px-3 py-2.5 focus:outline-none">
+                                @if(count($taps) > 1)
+                                    <option value="">-- Pilih Wilayah TAP --</option>
+                                @endif
                                 @foreach($taps as $tap)
-                                    <option value="{{ $tap->id }}">{{ $tap->name }}</option>
+                                    <option value="{{ $tap->id }}" {{ count($taps) === 1 ? 'selected' : '' }}>{{ $tap->name }}</option>
                                 @endforeach
                             </select>
                         </div>
 
-                        <div>
+                        <div x-show="!isDsEndUser">
                             <label class="block text-xs font-bold text-slate-700 mb-1">No. Telepon / WA Toko</label>
                             <input type="text" name="phone" placeholder="" class="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
                         </div>
 
                         <!-- Spinner Wilayah Berjenjang: Provinsi -> Kota/Kab -> Kecamatan -->
-                        <div>
+                        <div x-show="!isDsEndUser">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Provinsi</label>
                             <select name="provinsi_name" 
                                     x-model="createRegion.provinsi_name"
@@ -210,7 +267,7 @@
                             </select>
                         </div>
 
-                        <div>
+                        <div x-show="!isDsEndUser">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Kota / Kabupaten</label>
                             <select name="kota_name" 
                                     x-model="createRegion.kota_name"
@@ -224,7 +281,7 @@
                             </select>
                         </div>
 
-                        <div>
+                        <div x-show="!isDsEndUser">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Kecamatan</label>
                             <select name="kecamatan_name" 
                                     x-model="createRegion.kecamatan_name"
@@ -237,17 +294,17 @@
                             </select>
                         </div>
 
-                        <div>
+                        <div x-show="!isDsEndUser">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Alamat Lengkap Toko</label>
                             <input type="text" name="address" placeholder="" class="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
                         </div>
 
-                        <div>
+                        <div x-show="!isDsEndUser">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Latitude</label>
                             <input type="number" step="any" name="latitude" placeholder="" class="w-full text-xs font-mono bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
                         </div>
 
-                        <div>
+                        <div x-show="!isDsEndUser">
                             <label class="block text-xs font-bold text-slate-700 mb-1">Longitude</label>
                             <input type="number" step="any" name="longitude" placeholder="" class="w-full text-xs font-mono bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
                         </div>
@@ -1224,6 +1281,7 @@
         function customerMasterApp() {
             return {
                 createOpen: false,
+                isDsEndUser: false,
                 isDigipos: true,
                 editModalOpen: false,
                 editData: null,

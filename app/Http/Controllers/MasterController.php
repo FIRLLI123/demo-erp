@@ -1910,13 +1910,16 @@ class MasterController extends Controller
 
     public function storeCustomer(Request $request)
     {
+        $isDsEndUser = $request->boolean('is_ds_end_user');
+
         $request->validate([
-            'name' => 'required|string|max:150',
+            'name' => 'required|string|max:140',
             'tap_id' => 'required|exists:taps,id',
             'sales_id' => 'nullable|exists:sales,id',
             'type' => 'nullable|in:RETAIL,GROSIR',
+            'is_ds_end_user' => 'nullable',
             'is_digipos' => 'nullable',
-            'digipos_id' => 'nullable|string|max:50',
+            'digipos_id' => ($isDsEndUser ? 'required' : 'nullable') . '|string|max:50',
             'is_consignment' => 'nullable',
             'nomor_rs' => 'nullable|string|max:30',
             'phone' => 'nullable|string|max:20',
@@ -1933,16 +1936,31 @@ class MasterController extends Controller
             'latitude' => 'nullable|numeric|between:-90,90',
             'longitude' => 'nullable|numeric|between:-180,180',
             'credit_limit' => 'nullable|numeric|min:0',
+        ], [
+            'digipos_id.required' => 'ID DigiPOS wajib diisi untuk Outlet DS (END-USER).',
         ]);
 
         if (!TerritoryScope::canAccessTap((int) $request->tap_id)) {
             return redirect()->route('master.customers')->with('error', 'Akses ditolak: Anda tidak memiliki otorisasi wilayah untuk TAP tersebut.');
         }
 
-        $nextId = DB::table('customers')->count() + 1;
-        $customerCode = 'CST-' . str_pad($nextId, 3, '0', STR_PAD_LEFT);
+        // Format nama: jika Outlet DS (End-User), pastikan selalu diawali "END-USER "
+        $finalName = trim((string) $request->input('name', ''));
+        if ($isDsEndUser) {
+            if (!preg_match('/^END[\s\-]*USER\b/i', $finalName)) {
+                $finalName = 'END-USER ' . $finalName;
+            }
+        }
 
-        $isDigipos = $request->boolean('is_digipos');
+        // Generate kode customer unik (hindari 500 Duplicate entry pada customers_code_unique)
+        $nextId = ((int) DB::table('customers')->max('id')) + 1;
+        $customerCode = 'CST-' . str_pad((string) $nextId, 3, '0', STR_PAD_LEFT);
+        while (DB::table('customers')->where('code', $customerCode)->exists()) {
+            $nextId++;
+            $customerCode = 'CST-' . str_pad((string) $nextId, 3, '0', STR_PAD_LEFT);
+        }
+
+        $isDigipos = $isDsEndUser ? true : $request->boolean('is_digipos');
         $isConsignment = $request->has('is_consignment') ? $request->boolean('is_consignment') : true;
         $rawDigipos = trim((string) $request->input('digipos_id', ''));
         if ($isDigipos && $rawDigipos !== '') {
@@ -1965,36 +1983,62 @@ class MasterController extends Controller
             $digiposId = null;
         }
 
-        DB::table('customers')->insert(AuditStamp::onCreate('customers', [
-            'tap_id' => $request->tap_id,
-            'sales_id' => $request->sales_id,
-            'code' => $customerCode,
-            'is_digipos' => $isDigipos,
-            'digipos_id' => $digiposId,
-            'is_consignment' => $isConsignment,
-            'nomor_rs' => $request->nomor_rs ?? ($request->phone ?? '0812' . rand(10000000, 99999999)),
-            'name' => $request->name,
-            'type' => $request->type ?: 'RETAIL',
-            'phone' => $request->phone ?? '0812' . rand(10000000, 99999999),
-            'customer_pic' => $request->customer_pic,
-            'customer_ktp' => $request->customer_ktp,
-            'npwp' => $request->npwp ? trim($request->npwp) : null,
-            'alamat_npwp' => $request->alamat_npwp ? trim($request->alamat_npwp) : null,
-            'hari_pjp' => $request->hari_pjp,
-            'address' => $request->address ?? 'Area Operasional TAP',
-            'latitude' => $request->latitude,
-            'longitude' => $request->longitude,
-            'kelurahan_name' => $request->kelurahan_name,
-            'kecamatan_name' => $request->kecamatan_name,
-            'kota_name' => $request->kota_name,
-            'provinsi_name' => $request->provinsi_name,
-            'credit_limit' => $request->credit_limit !== null ? (float) $request->credit_limit : 10000000,
-            'status' => 'ACTIVE',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]));
+        try {
+            DB::table('customers')->insert(AuditStamp::onCreate('customers', [
+                'tap_id' => $request->tap_id,
+                'sales_id' => $request->sales_id,
+                'code' => $customerCode,
+                'is_digipos' => $isDigipos,
+                'digipos_id' => $digiposId,
+                'is_consignment' => $isConsignment,
+                'nomor_rs' => $isDsEndUser
+                    ? ($request->filled('nomor_rs') ? trim((string) $request->nomor_rs) : null)
+                    : ($request->nomor_rs ?? ($request->phone ?? '0812' . rand(10000000, 99999999))),
+                'name' => $finalName,
+                'type' => $request->type ?: 'RETAIL',
+                'phone' => $isDsEndUser
+                    ? ($request->filled('phone') ? trim((string) $request->phone) : null)
+                    : ($request->phone ?? '0812' . rand(10000000, 99999999)),
+                'customer_pic' => $isDsEndUser ? null : $request->customer_pic,
+                'customer_ktp' => $isDsEndUser ? null : $request->customer_ktp,
+                'npwp' => $isDsEndUser ? null : ($request->npwp ? trim($request->npwp) : null),
+                'alamat_npwp' => $isDsEndUser ? null : ($request->alamat_npwp ? trim($request->alamat_npwp) : null),
+                'hari_pjp' => $isDsEndUser ? null : $request->hari_pjp,
+                'address' => $isDsEndUser
+                    ? ($request->filled('address') ? trim((string) $request->address) : null)
+                    : ($request->address ?? 'Area Operasional TAP'),
+                'latitude' => $isDsEndUser ? null : $request->latitude,
+                'longitude' => $isDsEndUser ? null : $request->longitude,
+                'kelurahan_name' => $isDsEndUser ? null : $request->kelurahan_name,
+                'kecamatan_name' => $isDsEndUser ? null : $request->kecamatan_name,
+                'kota_name' => $isDsEndUser ? null : $request->kota_name,
+                'provinsi_name' => $isDsEndUser ? null : $request->provinsi_name,
+                'credit_limit' => $request->filled('credit_limit')
+                    ? (float) $request->credit_limit
+                    : ($isDsEndUser ? 0 : 10000000),
+                'status' => 'ACTIVE',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]));
 
-        return redirect()->route('master.customers')->with('success', "Outlet / Toko [{$customerCode}] {$request->name} berhasil ditambahkan ke database.");
+            ActivityLogger::log(
+                'MASTER',
+                'CREATE_CUSTOMER',
+                $customerCode,
+                "Menambahkan " . ($isDsEndUser ? 'Outlet DS (End-User)' : 'Outlet') . " [{$customerCode}] {$finalName}",
+                'INFO',
+                ['code' => $customerCode, 'name' => $finalName, 'digipos_id' => $digiposId, 'is_ds_end_user' => $isDsEndUser]
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('storeCustomer failed', [
+                'message' => $e->getMessage(),
+                'code' => $customerCode,
+                'name' => $finalName,
+            ]);
+            return redirect()->back()->withInput()->with('error', 'Gagal menyimpan outlet: ' . $e->getMessage());
+        }
+
+        return redirect()->route('master.customers')->with('success', "Outlet / Toko [{$customerCode}] {$finalName} berhasil ditambahkan ke database.");
     }
 
     /**
