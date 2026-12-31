@@ -2325,7 +2325,6 @@ class MasterController extends Controller
             'customer_ktp' => $request->customer_ktp,
             'npwp' => $request->npwp ? trim($request->npwp) : null,
             'alamat_npwp' => $request->alamat_npwp ? trim($request->alamat_npwp) : null,
-            'hari_pjp' => $request->hari_pjp,
             'address' => $request->address,
             'latitude' => $request->latitude,
             'longitude' => $request->longitude,
@@ -3466,6 +3465,48 @@ class MasterController extends Controller
         ));
     }
 
+    /**
+     * Sinkronisasi kolom legacy customers.hari_pjp dari tabel sumber kebenaran customer_pjps
+     * agar data di tabel customers dan customer_pjps selalu 100% konsisten.
+     */
+    private function syncCustomerHariPjp(array $customerIds): void
+    {
+        if (!Schema::hasTable('customer_pjps') || !Schema::hasColumn('customers', 'hari_pjp')) {
+            return;
+        }
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', $customerIds), fn ($v) => $v > 0)));
+        if (empty($ids)) {
+            return;
+        }
+
+        $dayOrder = ['SENIN' => 1, 'SELASA' => 2, 'RABU' => 3, 'KAMIS' => 4, 'JUMAT' => 5, 'SABTU' => 6, 'MINGGU' => 7];
+
+        $rows = DB::table('customer_pjps')
+            ->whereIn('customer_id', $ids)
+            ->select('customer_id', 'day')
+            ->get()
+            ->groupBy('customer_id');
+
+        foreach ($ids as $cid) {
+            $days = isset($rows[$cid])
+                ? $rows[$cid]->pluck('day')->map(fn ($d) => strtoupper(trim((string) $d)))->filter()->unique()->values()->all()
+                : [];
+
+            usort($days, fn ($a, $b) => ($dayOrder[$a] ?? 99) <=> ($dayOrder[$b] ?? 99));
+
+            if (empty($days)) {
+                $summary = null;
+            } else {
+                $joined = implode(',', $days);
+                // Kolom customers.hari_pjp bertipe VARCHAR(20); jika gabungan hari > 20 char, gunakan hari pertama agar aman
+                $summary = mb_strlen($joined) <= 20 ? $joined : $days[0];
+            }
+
+            DB::table('customers')->where('id', $cid)->update(['hari_pjp' => $summary]);
+        }
+    }
+
     public function storePjp(Request $request)
     {
         $request->validate([
@@ -3500,6 +3541,8 @@ class MasterController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ]));
+
+        $this->syncCustomerHariPjp([(int) $request->customer_id]);
 
         return redirect()->back()->with('success', 'Jadwal kunjungan baru berhasil ditambahkan.');
     }
@@ -3555,6 +3598,7 @@ class MasterController extends Controller
         }
 
         DB::table('customer_pjps')->where('id', $id)->update(AuditStamp::onUpdate('customer_pjps', $updateData));
+        $this->syncCustomerHariPjp([(int) $current->customer_id, (int) $checkCustId]);
 
         return redirect()->back()->with('success', 'Jadwal kunjungan PJP berhasil diperbarui.');
     }
@@ -3564,7 +3608,7 @@ class MasterController extends Controller
         $row = DB::table('customer_pjps')
             ->join('customers', 'customer_pjps.customer_id', '=', 'customers.id')
             ->where('customer_pjps.id', (int) $id)
-            ->select('customer_pjps.id', 'customers.tap_id')
+            ->select('customer_pjps.id', 'customer_pjps.customer_id', 'customers.tap_id')
             ->first();
 
         if ($row && $row->tap_id && !TerritoryScope::canAccessTap((int) $row->tap_id)) {
@@ -3572,6 +3616,10 @@ class MasterController extends Controller
         }
 
         DB::table('customer_pjps')->where('id', $id)->delete();
+        if ($row && !empty($row->customer_id)) {
+            $this->syncCustomerHariPjp([(int) $row->customer_id]);
+        }
+
         return redirect()->back()->with('success', 'Jadwal kunjungan berhasil dihapus.');
     }
 
@@ -3910,14 +3958,21 @@ class MasterController extends Controller
 
         DB::beginTransaction();
         try {
+            $oldCustomerIds = DB::table('customer_pjps')
+                ->whereIn('sales_id', $affectedSalesIds)
+                ->pluck('customer_id')
+                ->all();
+
             // HANYA hapus jadwal lama milik sales yang ada di file Excel ini
             DB::table('customer_pjps')
                 ->whereIn('sales_id', $affectedSalesIds)
                 ->delete();
 
             $insertBatch = [];
+            $newCustomerIds = [];
             $now = now();
             foreach ($validRows as $row) {
+                $newCustomerIds[] = (int) $row['customer_id'];
                 $insertBatch[] = AuditStamp::onCreate('customer_pjps', [
                     'sales_id' => $row['sales_id'],
                     'customer_id' => $row['customer_id'],
@@ -3932,6 +3987,8 @@ class MasterController extends Controller
             foreach (array_chunk($insertBatch, 200) as $chunk) {
                 DB::table('customer_pjps')->insert($chunk);
             }
+
+            $this->syncCustomerHariPjp(array_merge($oldCustomerIds, $newCustomerIds));
 
             DB::commit();
             session()->forget($request->preview_token);
