@@ -2403,11 +2403,18 @@ class ReportController extends Controller
 
             foreach ($records as $r) {
                 $rsDigi = trim(($r->rs_display ? "RS:{$r->rs_display}" : '') . ($r->digipos_display ? " Digi:{$r->digipos_display}" : '')) ?: '-';
+                $fpSub = strtoupper(trim((string) ($r->finpay_subtype ?? '')));
+                if ($fpSub === '' && $r->deposit_type === 'FINPAY') {
+                    $docU = strtoupper((string) ($r->doc_number ?? ''));
+                    if (str_starts_with($docU, 'DFPREG/')) $fpSub = 'REG';
+                    elseif (str_starts_with($docU, 'DFPST/')) $fpSub = 'ST';
+                }
+                $depTypeLabel = ($r->deposit_type === 'FINPAY' && $fpSub !== '') ? "FINPAY {$fpSub}" : $r->deposit_type;
                 if (empty($r->payments)) {
                     $rows[] = [
                         $r->ar_number ?? '-',
                         $r->doc_number,
-                        $r->deposit_type,
+                        $depTypeLabel,
                         $r->customer_name,
                         $r->customer_code,
                         $rsDigi,
@@ -2430,7 +2437,7 @@ class ReportController extends Controller
                         $rows[] = [
                             $r->ar_number ?? '-',
                             $r->doc_number,
-                            $r->deposit_type,
+                            $depTypeLabel,
                             $r->customer_name,
                             $r->customer_code,
                             $rsDigi,
@@ -2485,10 +2492,17 @@ class ReportController extends Controller
 
         foreach ($records as $r) {
             $rsDigi = trim(($r->rs_display ? "RS:{$r->rs_display}" : '') . ($r->digipos_display ? " Digi:{$r->digipos_display}" : '')) ?: '-';
+            $fpSub = strtoupper(trim((string) ($r->finpay_subtype ?? '')));
+            if ($fpSub === '' && $r->deposit_type === 'FINPAY') {
+                $docU = strtoupper((string) ($r->doc_number ?? ''));
+                if (str_starts_with($docU, 'DFPREG/')) $fpSub = 'REG';
+                elseif (str_starts_with($docU, 'DFPST/')) $fpSub = 'ST';
+            }
+            $depTypeLabel = ($r->deposit_type === 'FINPAY' && $fpSub !== '') ? "FINPAY {$fpSub}" : $r->deposit_type;
             $rows[] = [
                 $r->ar_number ?? '-',
                 $r->doc_number,
-                $r->deposit_type,
+                $depTypeLabel,
                 $r->customer_name . " ({$r->customer_code})",
                 $rsDigi,
                 $r->sales_name ?? '-',

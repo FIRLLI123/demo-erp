@@ -162,9 +162,20 @@ class MobileReceivableController extends Controller
 
             $arCat = strtoupper(trim((string) ($r->ar_category ?? 'FISIK')));
             $depType = strtoupper(trim((string) ($r->deposit_type ?? '')));
+            $refDocUpper = strtoupper(trim((string) ($r->ref_doc_number ?? '')));
+            $fpSub = strtoupper(trim((string) ($r->finpay_subtype ?? '')));
+            if ($fpSub === '' && $depType === 'FINPAY') {
+                if (str_starts_with($refDocUpper, 'DFPREG/')) {
+                    $fpSub = 'REG';
+                } elseif (str_starts_with($refDocUpper, 'DFPST/')) {
+                    $fpSub = 'ST';
+                }
+            }
             if ($arCat === 'DEPOSIT') {
                 $catKey = $depType === 'FINPAY' ? 'DEPOSIT_FINPAY' : 'DEPOSIT_LA';
-                $catLabel = $depType === 'FINPAY' ? 'Deposit Finpay' : 'Deposit LA';
+                $catLabel = $depType === 'FINPAY'
+                    ? ($fpSub !== '' ? "Deposit Finpay {$fpSub}" : 'Deposit Finpay')
+                    : 'Deposit LA';
             } else {
                 $catKey = 'FISIK';
                 $catLabel = 'Fisik';

@@ -112,7 +112,7 @@
                                     class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-sky-500 cursor-pointer shadow-2xs">
                                 <option value="ALL" {{ ($depositType ?? 'ALL') === 'ALL' ? 'selected' : '' }}>-- Semua (LA &amp; FINPAY) --</option>
                                 <option value="LA" {{ ($depositType ?? '') === 'LA' ? 'selected' : '' }}>Deposit LA (DLA)</option>
-                                <option value="FINPAY" {{ ($depositType ?? '') === 'FINPAY' ? 'selected' : '' }}>Deposit FINPAY (DFP)</option>
+                                <option value="FINPAY" {{ ($depositType ?? '') === 'FINPAY' ? 'selected' : '' }}>Deposit FINPAY (REG &amp; ST)</option>
                             </select>
                         </div>
                     @elseif(in_array($reportType, ['SALES', 'SALES_SUMMARY']))
@@ -2143,8 +2143,17 @@
                                         <td class="py-3 px-4 font-mono font-bold text-amber-800 whitespace-nowrap">{{ $r->ar_number ?? '-' }}</td>
                                         <td class="py-3 px-4 font-mono font-bold text-slate-800 whitespace-nowrap">{{ $r->doc_number }}</td>
                                         <td class="py-3 px-4 text-center">
-                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold {{ $r->deposit_type === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200' }}">
-                                                {{ $r->deposit_type }}
+                                            @php
+                                                $repFpSub = strtoupper(trim((string) ($r->finpay_subtype ?? '')));
+                                                if ($repFpSub === '' && $r->deposit_type === 'FINPAY') {
+                                                    $docU = strtoupper((string) ($r->doc_number ?? ''));
+                                                    if (str_starts_with($docU, 'DFPREG/')) $repFpSub = 'REG';
+                                                    elseif (str_starts_with($docU, 'DFPST/')) $repFpSub = 'ST';
+                                                }
+                                                $repDepLabel = ($r->deposit_type === 'FINPAY' && $repFpSub !== '') ? "FINPAY {$repFpSub}" : $r->deposit_type;
+                                            @endphp
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold {{ $repFpSub === 'ST' ? 'bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200' : ($r->deposit_type === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200') }}">
+                                                {{ $repDepLabel }}
                                             </span>
                                         </td>
                                         <td class="py-3 px-4">

@@ -687,10 +687,19 @@ class MobileOrderController extends Controller
             foreach ($todayDepRows as $dep) {
                 $amt = (int) round((float) ($dep->amount ?? 0));
                 $todayDepositTotal += $amt;
+                $depTypeStr = strtoupper(trim((string) ($dep->deposit_type ?? 'LA')));
+                $fpSub = !empty($dep->finpay_subtype) ? strtoupper(trim((string) $dep->finpay_subtype)) : null;
+                if (!$fpSub && $depTypeStr === 'FINPAY') {
+                    $docU = strtoupper((string) ($dep->doc_number ?? ''));
+                    if (str_starts_with($docU, 'DFPREG/')) $fpSub = 'REG';
+                    elseif (str_starts_with($docU, 'DFPST/')) $fpSub = 'ST';
+                }
                 $todayDeposits[] = [
                     'id' => (int) $dep->id,
                     'doc_number' => (string) ($dep->doc_number ?? '-'),
-                    'deposit_type' => strtoupper(trim((string) ($dep->deposit_type ?? 'LA'))),
+                    'deposit_type' => $depTypeStr,
+                    'finpay_subtype' => $fpSub,
+                    'deposit_type_label' => ($depTypeStr === 'FINPAY' && $fpSub) ? "FINPAY {$fpSub}" : $depTypeStr,
                     'amount' => $amt,
                     'nomor_rs' => (string) ($dep->nomor_rs ?? ''),
                     'digipos_id' => (string) ($dep->digipos_id ?? ''),
@@ -706,10 +715,19 @@ class MobileOrderController extends Controller
                 ->limit(5)
                 ->get()
                 ->map(function ($dep) {
+                    $depTypeStr = strtoupper(trim((string) ($dep->deposit_type ?? 'LA')));
+                    $fpSub = !empty($dep->finpay_subtype) ? strtoupper(trim((string) $dep->finpay_subtype)) : null;
+                    if (!$fpSub && $depTypeStr === 'FINPAY') {
+                        $docU = strtoupper((string) ($dep->doc_number ?? ''));
+                        if (str_starts_with($docU, 'DFPREG/')) $fpSub = 'REG';
+                        elseif (str_starts_with($docU, 'DFPST/')) $fpSub = 'ST';
+                    }
                     return [
                         'id' => (int) $dep->id,
                         'doc_number' => (string) ($dep->doc_number ?? '-'),
-                        'deposit_type' => strtoupper(trim((string) ($dep->deposit_type ?? 'LA'))),
+                        'deposit_type' => $depTypeStr,
+                        'finpay_subtype' => $fpSub,
+                        'deposit_type_label' => ($depTypeStr === 'FINPAY' && $fpSub) ? "FINPAY {$fpSub}" : $depTypeStr,
                         'deposit_date' => !empty($dep->deposit_date) ? Carbon::parse($dep->deposit_date)->format('d M Y') : '-',
                         'deposit_date_raw' => !empty($dep->deposit_date) ? Carbon::parse($dep->deposit_date)->toDateString() : '',
                         'amount' => (int) round((float) ($dep->amount ?? 0)),
@@ -2591,11 +2609,20 @@ class MobileOrderController extends Controller
                 $depDate = !empty($d->deposit_date) ? Carbon::parse($d->deposit_date) : $today;
                 $depCreated = !empty($d->created_at) ? Carbon::parse($d->created_at)->timezone('Asia/Jakarta') : $depDate;
                 $addr = $this->composeShortAddress($d);
+                $depTypeStr = strtoupper(trim((string) ($d->deposit_type ?? 'LA')));
+                $docU = strtoupper((string) ($d->doc_number ?? ''));
+                $fpSub = !empty($d->finpay_subtype) ? strtoupper(trim((string) $d->finpay_subtype)) : null;
+                if (!$fpSub && $depTypeStr === 'FINPAY') {
+                    if (str_starts_with($docU, 'DFPREG/')) $fpSub = 'REG';
+                    elseif (str_starts_with($docU, 'DFPST/')) $fpSub = 'ST';
+                }
                 $outletDepositsPayload[] = [
                     'id' => (int) $d->id,
                     'customer_id' => (int) $d->customer_id,
                     'doc_number' => (string) ($d->doc_number ?? '-'),
-                    'deposit_type' => strtoupper(trim((string) ($d->deposit_type ?? 'LA'))),
+                    'deposit_type' => $depTypeStr,
+                    'finpay_subtype' => $fpSub,
+                    'deposit_type_label' => ($depTypeStr === 'FINPAY' && $fpSub) ? "FINPAY {$fpSub}" : $depTypeStr,
                     'deposit_date' => $depDate->toDateString(),
                     'deposit_date_label' => $depDate->format('d M Y'),
                     'deposit_time' => $depCreated->format('H:i'),

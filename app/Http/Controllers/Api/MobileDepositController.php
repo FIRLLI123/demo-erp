@@ -77,15 +77,24 @@ class MobileDepositController extends Controller
                 'deposit_types' => [
                     [
                         'key' => 'LA',
+                        'finpay_subtype' => null,
                         'label' => 'Deposit LinkAja (LA)',
                         'prefix' => 'DLA',
                         'subtitle' => 'Top-up saldo LinkAja outlet / RS / Digipos',
                     ],
                     [
                         'key' => 'FINPAY',
-                        'label' => 'Deposit FINPAY',
-                        'prefix' => 'DFP',
-                        'subtitle' => 'Top-up saldo FINPAY outlet / RS / Digipos',
+                        'finpay_subtype' => 'REG',
+                        'label' => 'Deposit Finpay REG',
+                        'prefix' => 'DFPREG',
+                        'subtitle' => 'Top-up saldo Finpay Reguler outlet / RS / Digipos',
+                    ],
+                    [
+                        'key' => 'FINPAY',
+                        'finpay_subtype' => 'ST',
+                        'label' => 'Deposit Finpay ST',
+                        'prefix' => 'DFPST',
+                        'subtitle' => 'Top-up saldo Finpay ST outlet / RS / Digipos',
                     ],
                 ],
                 'print_config' => MobileSettingService::getPrintConfig(),
@@ -110,13 +119,18 @@ class MobileDepositController extends Controller
         $user = $ctx['user'];
         $sales = $ctx['sales'];
 
-        $isCombinedInput = $request->has('la_amount') || $request->has('finpay_amount');
+        $isCombinedInput = $request->has('la_amount')
+            || $request->has('finpay_amount')
+            || $request->has('finpay_reg_amount')
+            || $request->has('finpay_st_amount');
 
         if ($isCombinedInput) {
             $validator = Validator::make($request->all(), [
                 'customer_id' => 'required|integer|min:1',
                 'la_amount' => 'nullable|numeric|min:0|max:999999999999',
                 'finpay_amount' => 'nullable|numeric|min:0|max:999999999999',
+                'finpay_reg_amount' => 'nullable|numeric|min:0|max:999999999999',
+                'finpay_st_amount' => 'nullable|numeric|min:0|max:999999999999',
                 'notes' => 'nullable|string|max:255',
                 'external_ref' => 'nullable|string|max:100',
                 'checkin_id' => 'nullable|integer',
@@ -124,14 +138,15 @@ class MobileDepositController extends Controller
         } else {
             $validator = Validator::make($request->all(), [
                 'customer_id' => 'required|integer|min:1',
-                'deposit_type' => 'required|string|in:LA,FINPAY',
+                'deposit_type' => 'required|string|in:LA,FINPAY,FINPAY_REG,FINPAY_ST',
+                'finpay_subtype' => 'nullable|string|in:REG,ST',
                 'amount' => 'required|numeric|min:1000|max:999999999999',
                 'notes' => 'nullable|string|max:255',
                 'external_ref' => 'nullable|string|max:100',
                 'checkin_id' => 'nullable|integer',
             ], [
-                'deposit_type.required' => 'Tipe Deposit (LA atau FINPAY) wajib dipilih terlebih dahulu.',
-                'deposit_type.in' => 'Tipe Deposit harus LA atau FINPAY.',
+                'deposit_type.required' => 'Tipe Deposit (LA, Finpay REG, atau Finpay ST) wajib dipilih terlebih dahulu.',
+                'deposit_type.in' => 'Tipe Deposit harus LA, FINPAY, FINPAY_REG, atau FINPAY_ST.',
                 'amount.required' => 'Nominal deposit wajib diisi.',
                 'amount.min' => 'Nominal deposit minimal Rp 1.000.',
             ]);
@@ -151,34 +166,66 @@ class MobileDepositController extends Controller
         $jobs = [];
         if ($isCombinedInput) {
             $laAmt = round((float) ($request->input('la_amount') ?? 0), 2);
-            $fpAmt = round((float) ($request->input('finpay_amount') ?? 0), 2);
+            $fpRegAmt = round((float) ($request->input('finpay_reg_amount') ?? 0), 2);
+            $fpStAmt = round((float) ($request->input('finpay_st_amount') ?? 0), 2);
+            // Backward-compatible untuk APK lama yang masih mengirim finpay_amount tunggal
+            $fpLegacyAmt = round((float) ($request->input('finpay_amount') ?? 0), 2);
+
             if ($laAmt > 0 && $laAmt < 1000) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Nominal Deposit LA minimal Rp 1.000 (atau kosongkan jika tidak order LA).',
                 ], 422);
             }
-            if ($fpAmt > 0 && $fpAmt < 1000) {
+            if ($fpRegAmt > 0 && $fpRegAmt < 1000) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Nominal Deposit Finpay REG minimal Rp 1.000 (atau kosongkan jika tidak order).',
+                ], 422);
+            }
+            if ($fpStAmt > 0 && $fpStAmt < 1000) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Nominal Deposit Finpay ST minimal Rp 1.000 (atau kosongkan jika tidak order).',
+                ], 422);
+            }
+            if ($fpLegacyAmt > 0 && $fpLegacyAmt < 1000) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Nominal Deposit FINPAY minimal Rp 1.000 (atau kosongkan jika tidak order FINPAY).',
                 ], 422);
             }
             if ($laAmt >= 1000) {
-                $jobs[] = ['type' => 'LA', 'amount' => $laAmt];
+                $jobs[] = ['type' => 'LA', 'subtype' => null, 'amount' => $laAmt];
             }
-            if ($fpAmt >= 1000) {
-                $jobs[] = ['type' => 'FINPAY', 'amount' => $fpAmt];
+            if ($fpRegAmt >= 1000) {
+                $jobs[] = ['type' => 'FINPAY', 'subtype' => 'REG', 'amount' => $fpRegAmt];
+            }
+            if ($fpStAmt >= 1000) {
+                $jobs[] = ['type' => 'FINPAY', 'subtype' => 'ST', 'amount' => $fpStAmt];
+            }
+            if ($fpLegacyAmt >= 1000 && $fpRegAmt <= 0 && $fpStAmt <= 0) {
+                $jobs[] = ['type' => 'FINPAY', 'subtype' => null, 'amount' => $fpLegacyAmt];
             }
             if (empty($jobs)) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Isi minimal satu nominal Deposit (LA atau FINPAY), minimal Rp 1.000.',
+                    'message' => 'Isi minimal satu nominal Deposit (LA, Finpay REG, atau Finpay ST), minimal Rp 1.000.',
                 ], 422);
             }
         } else {
+            $rawType = strtoupper(trim((string) $request->input('deposit_type')));
+            $rawSub = strtoupper(trim((string) $request->input('finpay_subtype', '')));
+            if ($rawType === 'FINPAY_REG') {
+                $rawType = 'FINPAY';
+                $rawSub = 'REG';
+            } elseif ($rawType === 'FINPAY_ST') {
+                $rawType = 'FINPAY';
+                $rawSub = 'ST';
+            }
             $jobs[] = [
-                'type' => strtoupper(trim((string) $request->input('deposit_type'))),
+                'type' => $rawType,
+                'subtype' => $rawType === 'FINPAY' && in_array($rawSub, ['REG', 'ST'], true) ? $rawSub : null,
                 'amount' => round((float) $request->input('amount'), 2),
             ];
         }
@@ -237,22 +284,31 @@ class MobileDepositController extends Controller
             $combinedDepositLines = [];
             $totalCombinedAmount = 0;
 
+            $hasDepSubtypeCol = Schema::hasColumn('deposits', 'finpay_subtype');
+            $hasArSubtypeCol = Schema::hasColumn('accounts_receivable', 'finpay_subtype');
+
             foreach ($jobs as $job) {
                 $depositType = $job['type'];
+                $finpaySubtype = $job['subtype'] ?? null;
                 $amount = $job['amount'];
-                $docPrefix = $depositType === 'FINPAY' ? 'DFP' : 'DLA';
-                $composedNotes = $rawNotes !== '' ? $rawNotes : "Order Deposit {$depositType} via Velo Force Mobile";
+                $docPrefix = $depositType === 'FINPAY'
+                    ? ($finpaySubtype === 'REG' ? 'DFPREG' : ($finpaySubtype === 'ST' ? 'DFPST' : 'DFP'))
+                    : 'DLA';
+                $displayType = $depositType === 'FINPAY' && $finpaySubtype
+                    ? "FINPAY {$finpaySubtype}"
+                    : $depositType;
+                $composedNotes = $rawNotes !== '' ? $rawNotes : "Order Deposit {$displayType} via Velo Force Mobile";
 
-                // 1. Terbitkan Dokumen Deposit terpisah (DLA atau DFP)
+                // 1. Terbitkan Dokumen Deposit terpisah (DLA, DFPREG, DFPST, atau DFP untuk APK lama)
                 $depositNumber = DocumentNumberService::generate(
                     $docPrefix,
                     'deposits',
                     $docContext,
                     $todayStr,
-                    ['deposit_type' => $depositType]
+                    ['doc_type' => $docPrefix]
                 );
 
-                $depositId = DB::table('deposits')->insertGetId(\App\Services\AuditStamp::onCreateTx('deposits', [
+                $depInsert = [
                     'doc_type' => $docPrefix,
                     'doc_number' => $depositNumber,
                     'deposit_type' => $depositType,
@@ -270,13 +326,17 @@ class MobileDepositController extends Controller
                     'created_by' => $user->id ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
-                ], $user));
+                ];
+                if ($hasDepSubtypeCol) {
+                    $depInsert['finpay_subtype'] = $finpaySubtype;
+                }
+                $depositId = DB::table('deposits')->insertGetId(\App\Services\AuditStamp::onCreateTx('deposits', $depInsert, $user));
 
                 // 2. Terbitkan Faktur Piutang AR Deposit terpisah (DEPLA/... untuk LA, DEPFP/... untuk FINPAY)
                 $arPrefix = $depositType === 'FINPAY' ? 'DEPFP' : 'DEPLA';
                 $arNumber = DocumentNumberService::generate($arPrefix, 'accounts_receivable', $docContext, $todayStr);
 
-                $arId = DB::table('accounts_receivable')->insertGetId(\App\Services\AuditStamp::onCreateTx('accounts_receivable', [
+                $arInsert = [
                     'doc_type' => $arPrefix,
                     'ar_category' => 'DEPOSIT',
                     'deposit_type' => $depositType,
@@ -296,7 +356,11 @@ class MobileDepositController extends Controller
                     'status' => 'UNPAID',
                     'created_at' => $now,
                     'updated_at' => $now,
-                ], $user));
+                ];
+                if ($hasArSubtypeCol) {
+                    $arInsert['finpay_subtype'] = $finpaySubtype;
+                }
+                $arId = DB::table('accounts_receivable')->insertGetId(\App\Services\AuditStamp::onCreateTx('accounts_receivable', $arInsert, $user));
 
                 // 3. Catat ke Log Aktivitas Sales
                 MobileOrderController::logSalesActivity([
@@ -305,9 +369,9 @@ class MobileDepositController extends Controller
                     'tap_id' => $tapId ?: null,
                     'customer_id' => (int) $customer->id,
                     'activity_type' => 'DEPOSIT_ORDER',
-                    'title' => "Deposit {$depositType} • {$customer->name}",
+                    'title' => "Deposit {$displayType} • {$customer->name}",
                     'subtitle' => "{$depositNumber} • Rp " . number_format($amount, 0, ',', '.'),
-                    'badge_text' => "DEP {$depositType}",
+                    'badge_text' => "DEP {$displayType}",
                     'badge_tone' => $depositType === 'FINPAY' ? 'violet' : 'sky',
                     'reference_type' => 'DEPOSIT',
                     'reference_id' => (int) $depositId,
@@ -315,6 +379,7 @@ class MobileDepositController extends Controller
                         'deposit_number' => $depositNumber,
                         'ar_number' => $arNumber,
                         'deposit_type' => $depositType,
+                        'finpay_subtype' => $finpaySubtype,
                         'amount' => (int) round($amount),
                     ],
                     'occurred_at' => $now,
@@ -329,6 +394,8 @@ class MobileDepositController extends Controller
                     'deposit_number' => $depositNumber,
                     'ar_number' => $arNumber,
                     'deposit_type' => $depositType,
+                    'finpay_subtype' => $finpaySubtype,
+                    'deposit_type_label' => $displayType,
                     'deposit_date' => Carbon::parse($todayStr)->format('d M Y'),
                     'deposit_time' => $now->format('H:i') . ' WIB',
                     'due_date' => Carbon::parse($dueDateStr)->format('d M Y'),
@@ -353,6 +420,8 @@ class MobileDepositController extends Controller
                     'id' => (int) $depositId,
                     'doc_number' => $depositNumber,
                     'deposit_type' => $depositType,
+                    'finpay_subtype' => $finpaySubtype,
+                    'deposit_type_label' => $displayType,
                     'amount' => $intAmount,
                     'nomor_rs' => (string) ($customer->nomor_rs ?? ''),
                     'digipos_id' => (string) ($customer->digipos_id ?? ''),
@@ -400,8 +469,8 @@ class MobileDepositController extends Controller
 
             $summaryDocs = implode(' & ', array_column($createdResults, 'deposit_number'));
             $msg = count($createdResults) > 1
-                ? "2 Transaksi Deposit (LA & FINPAY) berhasil diterbitkan: {$summaryDocs}."
-                : "Transaksi Deposit {$first['deposit_type']} berhasil! {$first['deposit_number']} & {$first['ar_number']} telah diterbitkan.";
+                ? count($createdResults) . " Transaksi Deposit berhasil diterbitkan: {$summaryDocs}."
+                : "Transaksi Deposit {$first['deposit_type_label']} berhasil! {$first['deposit_number']} & {$first['ar_number']} telah diterbitkan.";
 
             return response()->json([
                 'success' => true,
@@ -561,12 +630,17 @@ class MobileDepositController extends Controller
             $digiId = $row->digipos_id ?: $row->cust_digipos_id;
             $addr = $this->composeShortAddress($row);
 
+            $fpSub = !empty($row->finpay_subtype) ? strtoupper(trim((string) $row->finpay_subtype)) : null;
+            $displayType = ($row->deposit_type === 'FINPAY' && $fpSub) ? "FINPAY {$fpSub}" : (string) $row->deposit_type;
+
             $receipt = [
                 'deposit_id' => (int) $row->id,
                 'ar_id' => (int) ($row->ar_id ?? 0),
                 'deposit_number' => (string) $row->doc_number,
                 'ar_number' => (string) ($row->ar_number ?? '-'),
                 'deposit_type' => (string) $row->deposit_type,
+                'finpay_subtype' => $fpSub,
+                'deposit_type_label' => $displayType,
                 'deposit_date' => $depDate->format('d M Y'),
                 'deposit_time' => $createdAt->format('H:i') . ' WIB',
                 'due_date' => $dueDateLabel,
@@ -592,6 +666,8 @@ class MobileDepositController extends Controller
                 'doc_number' => (string) $row->doc_number,
                 'ar_number' => (string) ($row->ar_number ?? '-'),
                 'deposit_type' => (string) $row->deposit_type,
+                'finpay_subtype' => $fpSub,
+                'deposit_type_label' => $displayType,
                 'deposit_date' => $depDate->toDateString(),
                 'deposit_date_label' => $depDate->format('d M Y'),
                 'deposit_time' => $createdAt->format('H:i'),

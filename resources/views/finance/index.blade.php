@@ -540,8 +540,8 @@
                                             <span class="font-mono text-slate-700" x-text="ar.so_number || '-'"></span>
                                             <template x-if="ar.ar_category === 'DEPOSIT'">
                                                 <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-extrabold"
-                                                      :class="ar.deposit_type === 'FINPAY' ? 'bg-violet-100 text-violet-800 border border-violet-200' : 'bg-sky-100 text-sky-800 border border-sky-200'"
-                                                      x-text="'DEPOSIT ' + (ar.deposit_type || '')"></span>
+                                                      :class="ar.deposit_type === 'FINPAY' ? (((ar.finpay_subtype || '').toUpperCase() === 'ST' || String(ar.ref_doc_number || '').toUpperCase().startsWith('DFPST/')) ? 'bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200' : 'bg-violet-100 text-violet-800 border border-violet-200') : 'bg-sky-100 text-sky-800 border border-sky-200'"
+                                                      x-text="ar.deposit_type === 'FINPAY' ? ('DEPOSIT FINPAY' + ((ar.finpay_subtype || '').toUpperCase() === 'ST' || String(ar.ref_doc_number || '').toUpperCase().startsWith('DFPST/') ? ' ST' : ((ar.finpay_subtype || '').toUpperCase() === 'REG' || String(ar.ref_doc_number || '').toUpperCase().startsWith('DFPREG/') ? ' REG' : ''))) : ('DEPOSIT ' + (ar.deposit_type || ''))"></span>
                                             </template>
                                             <template x-if="ar.ar_category !== 'DEPOSIT' && ar.so_channel === 'MOBILE_SALES'">
                                                 <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
@@ -781,8 +781,16 @@
                                     <td class="py-3.5 px-4">
                                         <div class="font-mono {{ $arRefColor }} font-bold">{{ $ar->so_number ?? '-' }}</div>
                                         @if($isFinpayAr)
-                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-extrabold bg-violet-600 text-white shadow-2xs tracking-wide">
-                                                DEPOSIT FINPAY
+                                            @php
+                                                $arFpSub = strtoupper(trim((string) ($ar->finpay_subtype ?? '')));
+                                                if ($arFpSub === '') {
+                                                    $refU = strtoupper((string) ($ar->ref_doc_number ?? ''));
+                                                    if (str_starts_with($refU, 'DFPREG/')) $arFpSub = 'REG';
+                                                    elseif (str_starts_with($refU, 'DFPST/')) $arFpSub = 'ST';
+                                                }
+                                            @endphp
+                                            <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-extrabold {{ $arFpSub === 'ST' ? 'bg-fuchsia-600' : 'bg-violet-600' }} text-white shadow-2xs tracking-wide">
+                                                DEPOSIT FINPAY{{ $arFpSub !== '' ? ' ' . $arFpSub : '' }}
                                             </span>
                                         @elseif($isLaAr)
                                             <span class="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-md text-[9.5px] font-extrabold bg-sky-600 text-white shadow-2xs tracking-wide">

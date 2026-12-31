@@ -85,7 +85,7 @@
                         <select name="deposit_type" class="w-full text-xs font-bold bg-white border border-slate-400 rounded-xl px-3 py-2.5 focus:outline-none focus:border-sky-500">
                             <option value="ALL" {{ $depositType === 'ALL' ? 'selected' : '' }}>-- Semua (LA &amp; FINPAY) --</option>
                             <option value="LA" {{ $depositType === 'LA' ? 'selected' : '' }}>Deposit LA (DLA)</option>
-                            <option value="FINPAY" {{ $depositType === 'FINPAY' ? 'selected' : '' }}>Deposit FINPAY (DFP)</option>
+                            <option value="FINPAY" {{ $depositType === 'FINPAY' ? 'selected' : '' }}>Deposit FINPAY (REG &amp; ST)</option>
                         </select>
                     </div>
 
@@ -192,9 +192,25 @@
                                     <span class="block text-[10px] text-slate-400 font-normal">{{ $dep->channel }}</span>
                                 </td>
                                 <td class="py-3 px-4 text-center">
+                                    @php
+                                        $fpSub = strtoupper(trim((string) ($dep->finpay_subtype ?? '')));
+                                        if ($fpSub === '' && $dep->deposit_type === 'FINPAY') {
+                                            $docU = strtoupper((string) ($dep->doc_number ?? ''));
+                                            if (str_starts_with($docU, 'DFPREG/')) $fpSub = 'REG';
+                                            elseif (str_starts_with($docU, 'DFPST/')) $fpSub = 'ST';
+                                        }
+                                    @endphp
                                     @if($dep->deposit_type === 'LA')
                                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-200">
                                             LA
+                                        </span>
+                                    @elseif($fpSub === 'ST')
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200">
+                                            FINPAY ST
+                                        </span>
+                                    @elseif($fpSub === 'REG')
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-100 text-violet-800 border border-violet-200">
+                                            FINPAY REG
                                         </span>
                                     @else
                                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-100 text-violet-800 border border-violet-200">
