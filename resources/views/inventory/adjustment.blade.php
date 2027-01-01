@@ -95,8 +95,143 @@
             </div>
         </div>
 
-        <!-- Filter & Table Card -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-visible">
+        <!-- Tab Switcher Riwayat SA -->
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button"
+                    @click="historyTab = 'DOCS'"
+                    :class="historyTab === 'DOCS' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'"
+                    class="px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer">
+                <i data-lucide="file-text" class="w-4 h-4"></i>
+                <span>1. Dokumen SA (Header &amp; Detail)</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono"
+                      :class="historyTab === 'DOCS' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+                      x-text="saDocuments.length"></span>
+            </button>
+            <button type="button"
+                    @click="historyTab = 'LOG'"
+                    :class="historyTab === 'LOG' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'"
+                    class="px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer">
+                <i data-lucide="history" class="w-4 h-4"></i>
+                <span>2. Log Mutasi SA (Semua / Data Lama)</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono"
+                      :class="historyTab === 'LOG' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+                      x-text="adjustments.length"></span>
+            </button>
+        </div>
+
+        <!-- TAB 1: DOKUMEN SA (HEADER & DETAIL + CETAK BA + VOID) -->
+        <div x-show="historyTab === 'DOCS'" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="p-4 border-b border-slate-300 bg-slate-200/75 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex rounded-xl p-0.5 bg-slate-300/70 text-xs font-bold">
+                        <button type="button" @click="docStatusFilter = 'ALL'"
+                                :class="docStatusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-700 hover:text-slate-900'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer">Semua</button>
+                        <button type="button" @click="docStatusFilter = 'POSTED'"
+                                :class="docStatusFilter === 'POSTED' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer">POSTED</button>
+                        <button type="button" @click="docStatusFilter = 'VOID'"
+                                :class="docStatusFilter === 'VOID' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'"
+                                class="px-3 py-1.5 rounded-lg transition-all cursor-pointer">VOID</button>
+                    </div>
+                    <span class="text-[11px] font-semibold text-slate-600">
+                        Menampilkan <strong x-text="filteredSaDocs.length"></strong> dokumen SA
+                    </span>
+                </div>
+                <div class="w-full md:w-72">
+                    <input type="text" x-model="docSearch" placeholder="Cari no. ADJ, gudang, deskripsi, pembuat..."
+                           class="w-full text-xs font-semibold bg-white border border-slate-400 rounded-xl px-3 py-1.5 text-slate-800 focus:outline-none focus:border-slate-900">
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-100">
+                            <th class="py-3 px-4">No. Dokumen</th>
+                            <th class="py-3 px-4">Tanggal</th>
+                            <th class="py-3 px-4">Gudang</th>
+                            <th class="py-3 px-4 text-center">Item &amp; Total Qty</th>
+                            <th class="py-3 px-4">Deskripsi / Berita Acara</th>
+                            <th class="py-3 px-4">Dibuat Oleh</th>
+                            <th class="py-3 px-4 text-center">Status</th>
+                            <th class="py-3 px-4 text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 font-medium">
+                        <template x-for="doc in filteredSaDocs" :key="'sadoc-' + doc.id">
+                            <tr class="hover:bg-slate-50/70 transition-colors" :class="doc.status === 'VOID' ? 'bg-rose-50/30 opacity-80' : ''">
+                                <td class="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap" x-text="doc.doc_number"></td>
+                                <td class="py-3 px-4 text-slate-600 whitespace-nowrap" x-text="doc.adjustment_date"></td>
+                                <td class="py-3 px-4">
+                                    <div class="font-bold text-slate-800" x-text="doc.warehouse_name"></div>
+                                    <div class="text-[10px] text-slate-400" x-text="(doc.tap_name || '-') + ' • ' + (doc.warehouse_type || '')"></div>
+                                </td>
+                                <td class="py-3 px-4 text-center whitespace-nowrap">
+                                    <div class="font-bold text-slate-800" x-text="(doc.total_items || 0) + ' item'"></div>
+                                    <div class="text-[10px] font-mono">
+                                        <span x-show="Number(doc.total_qty_in) > 0" class="text-emerald-700 font-extrabold" x-text="'+' + Number(doc.total_qty_in).toLocaleString('id-ID')"></span>
+                                        <span x-show="Number(doc.total_qty_in) > 0 && Number(doc.total_qty_out) > 0" class="text-slate-400"> / </span>
+                                        <span x-show="Number(doc.total_qty_out) > 0" class="text-rose-700 font-extrabold" x-text="'-' + Number(doc.total_qty_out).toLocaleString('id-ID')"></span>
+                                    </div>
+                                </td>
+                                <td class="py-3 px-4 max-w-xs">
+                                    <div class="text-slate-700 line-clamp-2" x-text="doc.description || '-'"></div>
+                                    <template x-if="doc.status === 'VOID' && doc.void_reason">
+                                        <div class="text-[10px] text-rose-700 font-semibold mt-0.5" x-text="'Alasan Void: ' + doc.void_reason"></div>
+                                    </template>
+                                </td>
+                                <td class="py-3 px-4 text-[11px] text-slate-600">
+                                    <div class="font-bold text-slate-800" x-text="doc.created_by || '-'"></div>
+                                    <template x-if="doc.status === 'VOID'">
+                                        <div class="text-[10px] text-rose-600" x-text="'Void: ' + (doc.voided_by || '-')"></div>
+                                    </template>
+                                </td>
+                                <td class="py-3 px-4 text-center">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border"
+                                          :class="doc.status === 'VOID' ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-emerald-100 text-emerald-800 border-emerald-200'"
+                                          x-text="doc.status"></span>
+                                </td>
+                                <td class="py-3 px-4 text-center whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button type="button" @click="openSaDocDetail(doc)"
+                                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-700 font-bold text-[11px] transition cursor-pointer">
+                                            Detail
+                                        </button>
+                                        <a :href="'{{ url('/inventory/adjustment/print') }}/' + doc.id" target="_blank"
+                                           class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 font-bold text-[11px] transition">
+                                            Cetak BA
+                                        </a>
+                                        @can('stock_opname.create')
+                                        <template x-if="doc.status === 'POSTED'">
+                                            <button type="button" @click="openSaVoidModal(doc)"
+                                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-bold text-[11px] transition cursor-pointer">
+                                                Void
+                                            </button>
+                                        </template>
+                                        @endcan
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-if="filteredSaDocs.length === 0">
+                            <tr>
+                                <td colspan="8" class="py-10 text-center text-slate-400">
+                                    <p class="font-bold text-slate-600">Belum ada dokumen SA (Header &amp; Detail) yang sesuai filter.</p>
+                                    <p class="text-[11px] mt-1">
+                                        Dokumen SA baru akan otomatis muncul di sini lengkap dengan tombol <strong>Cetak Berita Acara</strong> &amp; <strong>Void</strong>.
+                                        Untuk melihat histori SA lama, klik tab <button type="button" @click="historyTab = 'LOG'" class="text-indigo-600 font-bold underline cursor-pointer">2. Log Mutasi SA</button>.
+                                    </p>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 2: Filter & Table Card (Tampilan Log Mutasi SA Lama — Utuh) -->
+        <div x-show="historyTab === 'LOG'" x-cloak class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-visible">
             <!-- Filter Bar -->
             <div class="p-4 rounded-t-2xl border-b border-slate-300 bg-slate-200/75 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
@@ -925,12 +1060,145 @@
             </div>
         </div>
 
+        <!-- MODAL DETAIL DOKUMEN SA -->
+        <template x-if="detailDoc">
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="detailDoc = null">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col" @click.stop>
+                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-start justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-extrabold text-slate-900 text-sm" x-text="'Detail Dokumen SA — ' + detailDoc.doc_number"></h3>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border"
+                                      :class="detailDoc.status === 'VOID' ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-emerald-100 text-emerald-800 border-emerald-200'"
+                                      x-text="detailDoc.status"></span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-0.5" x-text="detailDoc.warehouse_name + ' • ' + detailDoc.adjustment_date + ' • Dibuat oleh: ' + (detailDoc.created_by || '-')"></p>
+                        </div>
+                        <button type="button" @click="detailDoc = null" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none cursor-pointer">&times;</button>
+                    </div>
+                    <div class="p-5 overflow-y-auto space-y-4 text-xs">
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase mb-0.5">Deskripsi / Catatan Berita Acara</div>
+                            <div class="font-semibold text-slate-800 whitespace-pre-line" x-text="detailDoc.description || '-'"></div>
+                        </div>
+                        <template x-if="detailDoc.status === 'VOID'">
+                            <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800">
+                                <strong>DOKUMEN DI-VOID</strong> oleh <strong x-text="detailDoc.voided_by || '-'"></strong>.
+                                Alasan: <span x-text="detailDoc.void_reason || '-'"></span>
+                            </div>
+                        </template>
+                        <div class="border border-slate-200 rounded-xl overflow-hidden">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-2 px-3 w-10 text-center">No</th>
+                                        <th class="py-2 px-3">SKU &amp; Produk</th>
+                                        <th class="py-2 px-3 text-center">Tipe</th>
+                                        <th class="py-2 px-3 text-right">Stok Awal</th>
+                                        <th class="py-2 px-3 text-right">Qty Adj</th>
+                                        <th class="py-2 px-3 text-right">Saldo Akhir</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-for="(it, idx) in (saItemsByDoc[detailDoc.id] || [])" :key="'sait-' + it.id">
+                                        <tr>
+                                            <td class="py-2 px-3 text-center font-mono text-slate-400" x-text="idx + 1"></td>
+                                            <td class="py-2 px-3">
+                                                <div class="font-bold text-slate-900" x-text="it.product_name"></div>
+                                                <div class="text-[10px] font-mono text-slate-500" x-text="it.sku"></div>
+                                            </td>
+                                            <td class="py-2 px-3 text-center">
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold"
+                                                      :class="it.mutation_type === 'IN' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'"
+                                                      x-text="it.mutation_type === 'IN' ? 'MASUK (+)' : 'KELUAR (-)'"></span>
+                                            </td>
+                                            <td class="py-2 px-3 text-right font-mono text-slate-600" x-text="Number(it.balance_before || 0).toLocaleString('id-ID')"></td>
+                                            <td class="py-2 px-3 text-right font-mono font-extrabold"
+                                                :class="it.mutation_type === 'IN' ? 'text-emerald-700' : 'text-rose-700'"
+                                                x-text="(it.mutation_type === 'IN' ? '+' : '-') + Number(it.quantity || 0).toLocaleString('id-ID')"></td>
+                                            <td class="py-2 px-3 text-right font-mono font-bold text-slate-900" x-text="Number(it.balance_after || 0).toLocaleString('id-ID')"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                            <a :href="'{{ url('/inventory/adjustment/print') }}/' + detailDoc.id" target="_blank"
+                               class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs">
+                                Cetak Berita Acara (PDF)
+                            </a>
+                            <button type="button" @click="detailDoc = null" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">Tutup</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- MODAL VOID DOKUMEN SA -->
+        <template x-if="voidDocTarget">
+            <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="voidDocTarget = null">
+                <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full shadow-2xl overflow-hidden" @click.stop>
+                    <div class="px-5 py-4 border-b border-slate-100 bg-rose-50 flex items-center justify-between">
+                        <div>
+                            <h3 class="font-extrabold text-rose-800 text-sm">Konfirmasi VOID Stock Adjustment</h3>
+                            <p class="text-[11px] text-rose-700 font-mono font-bold mt-0.5" x-text="voidDocTarget.doc_number + ' • ' + voidDocTarget.warehouse_name"></p>
+                        </div>
+                        <button type="button" @click="voidDocTarget = null" class="text-rose-400 hover:text-rose-700 text-xl font-bold leading-none cursor-pointer">&times;</button>
+                    </div>
+                    <form :action="'{{ url('/inventory/adjustment/void') }}/' + voidDocTarget.id" method="POST" class="p-5 space-y-4 text-xs">
+                        @csrf
+                        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+                            Pembatalan (VOID) akan mengembalikan saldo seluruh item pada dokumen ini ke posisi semula dan mencatat mutasi pembalik <strong>VOID_ADJ</strong>. Jika stok hasil penambahan sudah terlanjur terjual/berkurang, sistem akan menolak VOID secara otomatis agar stok tidak minus.
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Alasan VOID <span class="text-rose-500">*</span></label>
+                            <textarea name="void_reason" rows="3" required placeholder="Contoh: Salah input qty / salah pilih gudang"
+                                      class="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 focus:bg-white focus:outline-none focus:border-rose-500"></textarea>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                            <button type="button" @click="voidDocTarget = null" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer">Batal</button>
+                            <button type="submit" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs cursor-pointer">Ya, Void Dokumen SA</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
+
     </div>
 
     <!-- Alpine App Logic -->
     <script>
         function stockAdjustmentApp() {
             return {
+                historyTab: 'DOCS', // 'DOCS' | 'LOG'
+                saDocuments: @json($saDocuments ?? []),
+                saItemsByDoc: @json($saItemsByDoc ?? []),
+                docStatusFilter: 'ALL',
+                docSearch: '',
+                detailDoc: null,
+                voidDocTarget: null,
+
+                get filteredSaDocs() {
+                    const q = String(this.docSearch || '').trim().toLowerCase();
+                    return (this.saDocuments || []).filter(d => {
+                        if (this.docStatusFilter !== 'ALL' && d.status !== this.docStatusFilter) return false;
+                        if (!q) return true;
+                        return String(d.doc_number || '').toLowerCase().includes(q)
+                            || String(d.warehouse_name || '').toLowerCase().includes(q)
+                            || String(d.tap_name || '').toLowerCase().includes(q)
+                            || String(d.description || '').toLowerCase().includes(q)
+                            || String(d.created_by || '').toLowerCase().includes(q);
+                    });
+                },
+
+                openSaDocDetail(doc) {
+                    this.detailDoc = doc;
+                },
+
+                openSaVoidModal(doc) {
+                    this.voidDocTarget = doc;
+                },
+
                 isModalOpen: false,
                 modalTab: 'SINGLE', // 'SINGLE' | 'MULTI_WH'
                 isSubmitting: false,

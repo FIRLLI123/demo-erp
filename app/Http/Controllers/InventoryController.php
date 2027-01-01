@@ -854,6 +854,8 @@ class InventoryController extends Controller
         try {
             $createdDocs = [];
             $totalItemsSaved = 0;
+            $hasSaTables = \Illuminate\Support\Facades\Schema::hasTable('stock_adjustments')
+                && \Illuminate\Support\Facades\Schema::hasTable('stock_adjustment_items');
 
             foreach ($whIds as $whId) {
                 $wh = $whMap[$whId];
@@ -867,6 +869,11 @@ class InventoryController extends Controller
                     $date,
                     ['doc_type' => 'ADJ']
                 );
+
+                $whItemsBuffer = [];
+                $whQtyIn = 0;
+                $whQtyOut = 0;
+                $nowWh = now();
 
                 foreach ($itemsForWh as $pid => $it) {
                     $prod = $prodMap[$pid] ?? null;
@@ -891,26 +898,28 @@ class InventoryController extends Controller
                         if ($balRow) {
                             DB::table('stock_balances')
                                 ->where('id', $balRow->id)
-                                ->update(['quantity' => $newBalance, 'updated_at' => now()]);
+                                ->update(['quantity' => $newBalance, 'updated_at' => $nowWh]);
                         } else {
                             DB::table('stock_balances')->insert([
                                 'warehouse_id' => $whId,
                                 'product_id' => $pid,
                                 'quantity' => $newBalance,
                                 'reserved_quantity' => 0,
-                                'created_at' => now(),
-                                'updated_at' => now(),
+                                'created_at' => $nowWh,
+                                'updated_at' => $nowWh,
                             ]);
                         }
                         $mutType = 'IN';
                         $mutNote = "[Penyesuaian Fisik +] {$notes}";
+                        $whQtyIn += $qty;
                     } else {
                         $newBalance = $currStock - $qty;
                         DB::table('stock_balances')
                             ->where('id', $balRow->id)
-                            ->update(['quantity' => $newBalance, 'updated_at' => now()]);
+                            ->update(['quantity' => $newBalance, 'updated_at' => $nowWh]);
                         $mutType = 'OUT';
                         $mutNote = "[Penyesuaian Fisik -] {$notes}";
+                        $whQtyOut += $qty;
                     }
 
                     DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
@@ -923,11 +932,48 @@ class InventoryController extends Controller
                         'quantity' => $qty,
                         'balance_after' => $newBalance,
                         'notes' => $mutNote,
-                        'created_at' => now(),
-                        'updated_at' => now(),
+                        'created_at' => $nowWh,
+                        'updated_at' => $nowWh,
                     ]));
 
+                    $whItemsBuffer[] = [
+                        'warehouse_id' => $whId,
+                        'product_id' => $pid,
+                        'mutation_type' => $mutType,
+                        'quantity' => $qty,
+                        'balance_before' => $currStock,
+                        'balance_after' => $newBalance,
+                        'notes' => $mutNote,
+                        'created_at' => $nowWh,
+                        'updated_at' => $nowWh,
+                    ];
+
                     $totalItemsSaved++;
+                }
+
+                // Simpan 1 dokumen Header + Detail SA per gudang
+                if ($hasSaTables && !empty($whItemsBuffer)) {
+                    $adjTypeHeader = ($whQtyIn > 0 && $whQtyOut > 0) ? 'MIXED' : ($whQtyOut > 0 ? 'MINUS' : 'PLUS');
+                    $saHeaderId = DB::table('stock_adjustments')->insertGetId(\App\Services\AuditStamp::onCreateTx('stock_adjustments', [
+                        'doc_type' => 'ADJ',
+                        'doc_number' => $docNumber,
+                        'adjustment_date' => $date,
+                        'warehouse_id' => $whId,
+                        'adjustment_type' => $adjTypeHeader,
+                        'description' => $notes,
+                        'total_items' => count($whItemsBuffer),
+                        'total_qty_in' => $whQtyIn,
+                        'total_qty_out' => $whQtyOut,
+                        'status' => 'POSTED',
+                        'created_at' => $nowWh,
+                        'updated_at' => $nowWh,
+                    ]));
+
+                    foreach ($whItemsBuffer as &$bufRow) {
+                        $bufRow['stock_adjustment_id'] = $saHeaderId;
+                    }
+                    unset($bufRow);
+                    DB::table('stock_adjustment_items')->insert($whItemsBuffer);
                 }
 
                 $createdDocs[] = $docNumber;
@@ -1018,8 +1064,55 @@ class InventoryController extends Controller
         $totalMinus = $adjustments->where('mutation_type', 'OUT')->sum('quantity');
         $totalWarehouseAffected = $adjustments->pluck('warehouse_id')->unique()->count();
 
+        // Dokumen SA (Header & Detail) dari tabel stock_adjustments
+        $saDocuments = collect();
+        $saItemsByDoc = [];
+        $hasSaTables = \Illuminate\Support\Facades\Schema::hasTable('stock_adjustments')
+            && \Illuminate\Support\Facades\Schema::hasTable('stock_adjustment_items');
+
+        if ($hasSaTables) {
+            $docQuery = DB::table('stock_adjustments')
+                ->join('warehouses', 'stock_adjustments.warehouse_id', '=', 'warehouses.id')
+                ->leftJoin('taps', 'warehouses.tap_id', '=', 'taps.id')
+                ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
+                ->select(
+                    'stock_adjustments.*',
+                    'warehouses.name as warehouse_name',
+                    'warehouses.code as warehouse_code',
+                    'warehouses.type as warehouse_type',
+                    'taps.name as tap_name',
+                    'clusters.name as cluster_name'
+                )
+                ->orderByDesc('stock_adjustments.id');
+
+            TerritoryScope::applyWarehouseScope($docQuery, 'stock_adjustments.warehouse_id');
+            $saDocuments = $docQuery->limit(500)->get();
+
+            $docIds = $saDocuments->pluck('id')->all();
+            if (!empty($docIds)) {
+                $itemRows = DB::table('stock_adjustment_items')
+                    ->join('products', 'stock_adjustment_items.product_id', '=', 'products.id')
+                    ->whereIn('stock_adjustment_items.stock_adjustment_id', $docIds)
+                    ->select(
+                        'stock_adjustment_items.*',
+                        'products.sku',
+                        'products.name as product_name',
+                        'products.uom'
+                    )
+                    ->orderBy('stock_adjustment_items.id')
+                    ->get();
+
+                foreach ($itemRows as $ir) {
+                    $saItemsByDoc[$ir->stock_adjustment_id][] = $ir;
+                }
+            }
+        }
+
         return view('inventory.adjustment', compact(
             'adjustments',
+            'saDocuments',
+            'saItemsByDoc',
+            'hasSaTables',
             'warehouses',
             'taps',
             'products',
@@ -1117,6 +1210,7 @@ class InventoryController extends Controller
             $totalMinusQty = 0;
             $hasMinus = false;
             $now = now();
+            $saItemsBuffer = [];
 
             foreach ($normalizedItems as $item) {
                 $productId = $item['product_id'];
@@ -1165,6 +1259,8 @@ class InventoryController extends Controller
                     $hasMinus = true;
                 }
 
+                $mutNote = "[Penyesuaian Fisik " . ($type === 'PLUS' ? '+' : '-') . "] {$notes}";
+
                 DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
                     'date' => $adjDate,
                     'warehouse_id' => $warehouseId,
@@ -1174,12 +1270,53 @@ class InventoryController extends Controller
                     'mutation_type' => $mutationType,
                     'quantity' => $qty,
                     'balance_after' => $balanceAfter,
-                    'notes' => "[Penyesuaian Fisik " . ($type === 'PLUS' ? '+' : '-') . "] {$notes}",
+                    'notes' => $mutNote,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]));
 
+                $saItemsBuffer[] = [
+                    'warehouse_id' => $warehouseId,
+                    'product_id' => $productId,
+                    'mutation_type' => $mutationType,
+                    'quantity' => $qty,
+                    'balance_before' => $currentStock,
+                    'balance_after' => $balanceAfter,
+                    'notes' => $mutNote,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+
                 $totalItems++;
+            }
+
+            // Simpan Header & Detail Dokumen SA
+            if (
+                \Illuminate\Support\Facades\Schema::hasTable('stock_adjustments')
+                && \Illuminate\Support\Facades\Schema::hasTable('stock_adjustment_items')
+                && !empty($saItemsBuffer)
+            ) {
+                $adjTypeHeader = ($totalPlusQty > 0 && $totalMinusQty > 0) ? 'MIXED' : ($totalMinusQty > 0 ? 'MINUS' : 'PLUS');
+                $saHeaderId = DB::table('stock_adjustments')->insertGetId(\App\Services\AuditStamp::onCreateTx('stock_adjustments', [
+                    'doc_type' => 'ADJ',
+                    'doc_number' => $docNum,
+                    'adjustment_date' => $adjDate,
+                    'warehouse_id' => $warehouseId,
+                    'adjustment_type' => $adjTypeHeader,
+                    'description' => $notes,
+                    'total_items' => $totalItems,
+                    'total_qty_in' => $totalPlusQty,
+                    'total_qty_out' => $totalMinusQty,
+                    'status' => 'POSTED',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]));
+
+                foreach ($saItemsBuffer as &$bufRow) {
+                    $bufRow['stock_adjustment_id'] = $saHeaderId;
+                }
+                unset($bufRow);
+                DB::table('stock_adjustment_items')->insert($saItemsBuffer);
             }
 
             // Catat ke Audit Log jika tabel ada
@@ -1507,5 +1644,199 @@ class InventoryController extends Controller
             'status',
             'search'
         ));
+    }
+
+    /**
+     * Void Dokumen Stock Adjustment (Header & Detail) dengan pembalikan saldo aman (anti-minus)
+     */
+    public function voidAdjustment(Request $request, int $id)
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('stock_adjustments')) {
+            return redirect()->back()->with('error', 'Tabel stock_adjustments belum tersedia. Jalankan php artisan migrate terlebih dahulu.');
+        }
+
+        $request->validate([
+            'void_reason' => 'required|string|max:500',
+        ], [
+            'void_reason.required' => 'Alasan pembatalan (VOID) wajib diisi.',
+        ]);
+
+        $header = DB::table('stock_adjustments')->where('id', $id)->first();
+        if (!$header) {
+            return redirect()->back()->with('error', 'Dokumen Stock Adjustment tidak ditemukan.');
+        }
+
+        if (!TerritoryScope::canAccessWarehouse((int) $header->warehouse_id)) {
+            return redirect()->back()->with('error', 'Akses ditolak: Dokumen SA berada di luar wilayah gudang Anda.');
+        }
+
+        if (strtoupper((string) $header->status) === 'VOID') {
+            return redirect()->back()->with('error', "Dokumen {$header->doc_number} sudah berstatus VOID sebelumnya.");
+        }
+
+        $items = DB::table('stock_adjustment_items')
+            ->join('products', 'stock_adjustment_items.product_id', '=', 'products.id')
+            ->where('stock_adjustment_items.stock_adjustment_id', $id)
+            ->select('stock_adjustment_items.*', 'products.name as product_name', 'products.sku')
+            ->orderBy('stock_adjustment_items.product_id')
+            ->get();
+
+        if ($items->isEmpty()) {
+            return redirect()->back()->with('error', "Dokumen {$header->doc_number} tidak memiliki detail item untuk dibatalkan.");
+        }
+
+        $voidReason = trim((string) $request->input('void_reason'));
+        $authUser = auth()->user();
+        $actorName = $authUser ? (string) $authUser->name : 'Admin';
+        $whName = (string) (DB::table('warehouses')->where('id', (int) $header->warehouse_id)->value('name') ?: "Gudang #{$header->warehouse_id}");
+        $todayStr = date('Y-m-d');
+        $now = now();
+
+        DB::beginTransaction();
+        try {
+            // Re-lock header agar tidak double-void secara bersamaan
+            $lockedHeader = DB::table('stock_adjustments')->where('id', $id)->lockForUpdate()->first();
+            if (!$lockedHeader || strtoupper((string) $lockedHeader->status) === 'VOID') {
+                throw new \Exception("Dokumen {$header->doc_number} sudah berstatus VOID.");
+            }
+
+            foreach ($items as $it) {
+                $whId = (int) $it->warehouse_id;
+                $pid = (int) $it->product_id;
+                $qty = (int) $it->quantity;
+                $origMut = strtoupper((string) $it->mutation_type); // IN atau OUT
+
+                $balRow = DB::table('stock_balances')
+                    ->where('warehouse_id', $whId)
+                    ->where('product_id', $pid)
+                    ->lockForUpdate()
+                    ->first();
+
+                $currStock = $balRow ? (int) $balRow->quantity : 0;
+
+                if ($origMut === 'IN') {
+                    // SA aslinya menambah stok -> Void harus mengurangi stok kembali (cek anti-minus!)
+                    if ($currStock < $qty) {
+                        throw new \Exception(
+                            "Gagal VOID {$header->doc_number}: Stok '{$it->product_name}' ({$it->sku}) di {$whName} saat ini hanya {$currStock} pcs, sedangkan yang mau dibatalkan {$qty} pcs (sebagian stok sudah terpakai/keluar)."
+                        );
+                    }
+                    $newBal = $currStock - $qty;
+                    DB::table('stock_balances')->where('id', $balRow->id)->update([
+                        'quantity' => $newBal,
+                        'updated_at' => $now,
+                    ]);
+                    $revMutType = 'OUT';
+                } else {
+                    // SA aslinya mengurangi stok -> Void mengembalikan stok (+)
+                    $newBal = $currStock + $qty;
+                    if ($balRow) {
+                        DB::table('stock_balances')->where('id', $balRow->id)->update([
+                            'quantity' => $newBal,
+                            'updated_at' => $now,
+                        ]);
+                    } else {
+                        DB::table('stock_balances')->insert([
+                            'warehouse_id' => $whId,
+                            'product_id' => $pid,
+                            'quantity' => $newBal,
+                            'reserved_quantity' => 0,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                    }
+                    $revMutType = 'IN';
+                }
+
+                DB::table('stock_mutations')->insert(\App\Services\AuditStamp::onCreateTx('stock_mutations', [
+                    'date' => $todayStr,
+                    'warehouse_id' => $whId,
+                    'product_id' => $pid,
+                    'doc_type' => 'VOID_ADJ',
+                    'doc_number' => $header->doc_number,
+                    'mutation_type' => $revMutType,
+                    'quantity' => $qty,
+                    'balance_after' => $newBal,
+                    'notes' => "[VOID SA {$header->doc_number}] {$voidReason}",
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]));
+            }
+
+            DB::table('stock_adjustments')->where('id', $id)->update(\App\Services\AuditStamp::onUpdateTx('stock_adjustments', [
+                'status' => 'VOID',
+                'void_reason' => $voidReason,
+                'voided_by' => $actorName,
+                'voided_at' => $now,
+                'updated_at' => $now,
+            ]));
+
+            DB::commit();
+
+            \App\Services\ActivityLogger::log(
+                'INVENTORY',
+                'VOID_STOCK_ADJUSTMENT',
+                "Melakukan VOID Stock Adjustment {$header->doc_number} di {$whName} (" . count($items) . " item). Alasan: {$voidReason}",
+                (string) $header->doc_number,
+                'WARNING',
+                ['status' => 'POSTED'],
+                ['status' => 'VOID', 'void_reason' => $voidReason, 'voided_by' => $actorName]
+            );
+
+            return redirect()->route('inventory.adjustment')->with(
+                'success',
+                "Dokumen SA {$header->doc_number} berhasil di-VOID dan stok {$whName} telah dikembalikan ke posisi semula."
+            );
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+    }
+
+    /**
+     * Cetak Berita Acara Stock Adjustment (Print View / Save as PDF)
+     */
+    public function printAdjustmentBeritaAcara(int $id)
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('stock_adjustments')) {
+            abort(404, 'Tabel stock_adjustments belum tersedia.');
+        }
+
+        $doc = DB::table('stock_adjustments')
+            ->join('warehouses', 'stock_adjustments.warehouse_id', '=', 'warehouses.id')
+            ->leftJoin('taps', 'warehouses.tap_id', '=', 'taps.id')
+            ->leftJoin('clusters', 'taps.cluster_id', '=', 'clusters.id')
+            ->where('stock_adjustments.id', $id)
+            ->select(
+                'stock_adjustments.*',
+                'warehouses.name as warehouse_name',
+                'warehouses.code as warehouse_code',
+                'warehouses.type as warehouse_type',
+                'taps.name as tap_name',
+                'clusters.name as cluster_name'
+            )
+            ->first();
+
+        if (!$doc) {
+            abort(404, 'Dokumen Stock Adjustment tidak ditemukan.');
+        }
+
+        if (!TerritoryScope::canAccessWarehouse((int) $doc->warehouse_id)) {
+            abort(403, 'Akses ditolak: Dokumen SA berada di luar wilayah Anda.');
+        }
+
+        $items = DB::table('stock_adjustment_items')
+            ->join('products', 'stock_adjustment_items.product_id', '=', 'products.id')
+            ->where('stock_adjustment_items.stock_adjustment_id', $id)
+            ->select(
+                'stock_adjustment_items.*',
+                'products.sku',
+                'products.name as product_name',
+                'products.uom'
+            )
+            ->orderBy('stock_adjustment_items.id')
+            ->get();
+
+        return view('inventory.print-adjustment', compact('doc', 'items'));
     }
 }

@@ -1,0 +1,91 @@
+name: Deploy DemoERP to Staging (VPS)
+
+on:
+  push:
+    branches:
+      - development
+
+concurrency:
+  group: demo-erp-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Configure Staging VPS host
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload frontend build
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          scp -r public/build "$VPS_USER@$VPS_HOST:/tmp/demo-erp-staging-build-$GITHUB_SHA"
+
+      - name: Deploy application to Staging
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh "$VPS_USER@$VPS_HOST" \
+            "GITHUB_SHA='$GITHUB_SHA' BUILD_DIR='/tmp/demo-erp-staging-build-$GITHUB_SHA' bash -s" <<'EOF'
+          set -e
+
+          cd /var/www/demo_erp
+
+          echo "Updating source code (development)..."
+          git fetch origin development
+          git checkout -B development "$GITHUB_SHA"
+
+          echo "Installing production dependencies..."
+          composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+
+          echo "Running database migrations..."
+          php artisan migrate --force
+
+          echo "Updating frontend assets..."
+          rm -rf public/build
+          mkdir -p public/build
+          cp -a "$BUILD_DIR"/. public/build/
+          rm -rf "$BUILD_DIR"
+
+          echo "Clearing and rebuilding Laravel caches..."
+          php artisan optimize:clear
+          php artisan config:cache
+          php artisan view:cache
+
+          echo "Staging deployment completed successfully."
+          EOF

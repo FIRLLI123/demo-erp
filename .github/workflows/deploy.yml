@@ -1,5 +1,4 @@
-
-name: Deploy DemoERP to VPS
+name: Deploy DemoERP to Production (JADE)
 
 on:
   push:
@@ -33,45 +32,76 @@ jobs:
       - name: Setup SSH
         uses: webfactory/ssh-agent@v0.9.0
         with:
-          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+          ssh-private-key: ${{ secrets.PROD_SSH_KEY }}
 
-      - name: Configure VPS host
+      - name: Configure Production host
         env:
-          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_PORT: ${{ secrets.PROD_PORT }}
+          PROD_KNOWN_HOSTS: ${{ secrets.PROD_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$VPS_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          PORT="${PROD_PORT:-22}"
+          if [ -n "$PROD_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$PROD_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$PORT" -H "$PROD_HOST" >> ~/.ssh/known_hosts
+          fi
           chmod 600 ~/.ssh/known_hosts
 
       - name: Upload frontend build
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_PORT: ${{ secrets.PROD_PORT }}
+          PROD_USER: ${{ secrets.PROD_USER }}
         run: |
-          scp -r public/build "$VPS_USER@$VPS_HOST:/tmp/demo-erp-build-$GITHUB_SHA"
+          PORT="${PROD_PORT:-22}"
+          scp -P "$PORT" -r public/build "$PROD_USER@$PROD_HOST:/tmp/demo-erp-prod-build-$GITHUB_SHA"
 
-      - name: Deploy application
+      - name: Deploy application to Production
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_PORT: ${{ secrets.PROD_PORT }}
+          PROD_USER: ${{ secrets.PROD_USER }}
         run: |
-          ssh "$VPS_USER@$VPS_HOST" \
-            "GITHUB_SHA='$GITHUB_SHA' BUILD_DIR='/tmp/demo-erp-build-$GITHUB_SHA' bash -s" <<'EOF'
+          PORT="${PROD_PORT:-22}"
+          ssh -p "$PORT" "$PROD_USER@$PROD_HOST" \
+            "GITHUB_SHA='$GITHUB_SHA' BUILD_DIR='/tmp/demo-erp-prod-build-$GITHUB_SHA' bash -s" <<'EOF'
           set -e
 
-          cd /var/www/demo_erp
+          APP_DIR="$HOME/public_html"
+          PHP_BIN="/opt/cpanel/ea-php85/root/usr/bin/php"
+          if [ ! -x "$PHP_BIN" ]; then
+            PHP_BIN="$(command -v php)"
+          fi
 
-          echo "Updating source code..."
+          cd "$APP_DIR"
+
+          # Backup .htaccess custom cPanel (PHP 8.5 & redirect ke /public) agar tidak pernah hilang
+          if [ -f .htaccess ]; then
+            cp .htaccess /tmp/wahanapu-root-htaccess.bak
+          fi
+
+          echo "Updating source code (master)..."
           git fetch origin master
-          git checkout master
-          git reset --hard "$GITHUB_SHA"
+          git checkout -B master "$GITHUB_SHA"
+
+          if [ -f /tmp/wahanapu-root-htaccess.bak ] && [ ! -f .htaccess ]; then
+            mv /tmp/wahanapu-root-htaccess.bak .htaccess
+          else
+            rm -f /tmp/wahanapu-root-htaccess.bak
+          fi
 
           echo "Installing production dependencies..."
-          composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+          if [ -f "$HOME/composer.phar" ]; then
+            "$PHP_BIN" "$HOME/composer.phar" install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+          else
+            composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+          fi
 
           echo "Running database migrations..."
-          php artisan migrate --force
+          "$PHP_BIN" artisan migrate --force
 
           echo "Updating frontend assets..."
           rm -rf public/build
@@ -80,9 +110,9 @@ jobs:
           rm -rf "$BUILD_DIR"
 
           echo "Clearing and rebuilding Laravel caches..."
-          php artisan optimize:clear
-          php artisan config:cache
-          php artisan view:cache
+          "$PHP_BIN" artisan optimize:clear
+          "$PHP_BIN" artisan config:cache
+          "$PHP_BIN" artisan view:cache
 
-          echo "Deployment completed successfully."
+          echo "Production deployment completed successfully."
           EOF
