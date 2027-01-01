@@ -168,18 +168,37 @@
                     <span>Belum ada saldo stok aktif pada cakupan wilayah ini</span>
                 </div>
             @endif
+            @php
+                $totalAllStock = (int) $mainStock + (int) $invStock + (int) $salesStock;
+                $fmtCompact = function ($val) {
+                    $v = (float) $val;
+                    if ($v >= 1000000000) return number_format($v / 1000000000, 2, ',', '.') . ' M';
+                    if ($v >= 1000000) return number_format($v / 1000000, 2, ',', '.') . ' Jt';
+                    if ($v >= 10000) return number_format($v / 1000, 1, ',', '.') . ' Rb';
+                    return number_format((int) $v, 0, ',', '.');
+                };
+                $fmtPct = function ($val) use ($totalAllStock) {
+                    if ($totalAllStock <= 0 || $val <= 0) return '0%';
+                    $p = ($val / $totalAllStock) * 100;
+                    if ($p < 0.01) return '<0,01%';
+                    return number_format($p, 2, ',', '.') . '%';
+                };
+            @endphp
             <div class="grid grid-cols-3 gap-2 pt-4 border-t border-slate-100 text-center text-xs">
-                <div class="bg-slate-50 p-2 rounded-xl">
+                <div class="bg-slate-50 p-2 rounded-xl" title="Main TAP: {{ number_format($mainStock, 0, ',', '.') }} pcs">
                     <p class="text-[10px] text-slate-400 font-bold uppercase">Main TAP</p>
-                    <p class="font-extrabold text-slate-800 text-sm mt-0.5">{{ number_format($mainStock, 0, ',', '.') }}</p>
+                    <p class="font-extrabold text-slate-800 text-sm mt-0.5 truncate">{{ $fmtCompact($mainStock) }}</p>
+                    <p class="text-[10px] font-mono font-bold text-slate-500 mt-0.5">{{ $fmtPct($mainStock) }}</p>
                 </div>
-                <div class="bg-slate-50 p-2 rounded-xl">
+                <div class="bg-slate-50 p-2 rounded-xl" title="Inv TAP: {{ number_format($invStock, 0, ',', '.') }} pcs">
                     <p class="text-[10px] text-slate-400 font-bold uppercase">Inv TAP</p>
-                    <p class="font-extrabold text-slate-800 text-sm mt-0.5">{{ number_format($invStock, 0, ',', '.') }}</p>
+                    <p class="font-extrabold text-blue-600 text-sm mt-0.5 truncate">{{ $fmtCompact($invStock) }}</p>
+                    <p class="text-[10px] font-mono font-bold text-blue-500 mt-0.5">{{ $fmtPct($invStock) }}</p>
                 </div>
-                <div class="bg-slate-50 p-2 rounded-xl">
+                <div class="bg-slate-50 p-2 rounded-xl" title="Kanvas Sales: {{ number_format($salesStock, 0, ',', '.') }} pcs">
                     <p class="text-[10px] text-slate-400 font-bold uppercase">Kanvas</p>
-                    <p class="font-extrabold text-rose-600 text-sm mt-0.5">{{ number_format($salesStock, 0, ',', '.') }}</p>
+                    <p class="font-extrabold text-rose-600 text-sm mt-0.5 truncate">{{ $fmtCompact($salesStock) }}</p>
+                    <p class="text-[10px] font-mono font-bold text-rose-500 mt-0.5">{{ $fmtPct($salesStock) }}</p>
                 </div>
             </div>
         </div>
@@ -543,8 +562,34 @@
             // 2. Stock Distribution Donut (Dinamis Main vs Inventory vs Kanvas)
             var elStock = document.querySelector("#stockDistributionChart");
             if (elStock) {
+                var rawStockValues = [{{ (int) $mainStock }}, {{ (int) $invStock }}, {{ (int) $salesStock }}];
+                var rawStockTotal = rawStockValues.reduce(function(a, b) { return a + b; }, 0);
+
+                function formatCompactStock(val) {
+                    var n = Number(val) || 0;
+                    if (n >= 1000000000) return (n / 1000000000).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' M';
+                    if (n >= 1000000) return (n / 1000000).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' Jt';
+                    if (n >= 10000) return (n / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' Rb';
+                    return n.toLocaleString('id-ID');
+                }
+
+                function formatRealPct(val) {
+                    if (rawStockTotal <= 0 || val <= 0) return '0%';
+                    var pct = (val / rawStockTotal) * 100;
+                    if (pct < 0.01) return '<0,01%';
+                    return pct.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+                }
+
+                // Beri porsi visual minimum 5% untuk kategori yang > 0 agar slice Main TAP / Kanvas
+                // tetap terlihat jelas meski ada 1 kategori yang nilainya jauh lebih besar (miliaran)
+                var visualSeries = rawStockValues.map(function(v) {
+                    if (v <= 0 || rawStockTotal <= 0) return 0;
+                    var pct = (v / rawStockTotal) * 100;
+                    return Math.max(pct, 5);
+                });
+
                 var optionsStock = {
-                    series: [{{ (int) $mainStock }}, {{ (int) $invStock }}, {{ (int) $salesStock }}],
+                    series: visualSeries,
                     labels: ['Main TAP', 'Inventory TAP', 'Kanvas Sales'],
                     chart: {
                         type: 'donut',
@@ -557,20 +602,50 @@
                         fontSize: '11px',
                         fontWeight: 600
                     },
+                    tooltip: {
+                        y: {
+                            formatter: function(val, opts) {
+                                var idx = opts && typeof opts.seriesIndex === 'number' ? opts.seriesIndex : 0;
+                                var realVal = rawStockValues[idx] || 0;
+                                return realVal.toLocaleString('id-ID') + ' pcs (' + formatRealPct(realVal) + ')';
+                            }
+                        }
+                    },
                     plotOptions: {
                         pie: {
                             donut: {
-                                size: '68%',
+                                size: '70%',
                                 labels: {
                                     show: true,
+                                    name: {
+                                        show: true,
+                                        fontSize: '11px',
+                                        fontWeight: 700,
+                                        color: '#64748B'
+                                    },
+                                    value: {
+                                        show: true,
+                                        fontSize: '15px',
+                                        fontWeight: 800,
+                                        color: '#0F172A',
+                                        formatter: function(val, opts) {
+                                            var idx = opts && opts.w && opts.w.globals && opts.w.globals.series
+                                                ? opts.w.globals.series.indexOf(Number(val))
+                                                : -1;
+                                            if (idx >= 0 && rawStockValues[idx] !== undefined) {
+                                                return formatCompactStock(rawStockValues[idx]);
+                                            }
+                                            return formatCompactStock(rawStockTotal);
+                                        }
+                                    },
                                     total: {
                                         show: true,
                                         label: 'Total Stok',
-                                        fontSize: '12px',
+                                        fontSize: '11px',
                                         fontWeight: 700,
                                         color: '#64748B',
-                                        formatter: function(w) {
-                                            return w.globals.seriesTotals.reduce(function(a, b) { return a + b; }, 0).toLocaleString('id-ID') + ' pcs';
+                                        formatter: function() {
+                                            return formatCompactStock(rawStockTotal);
                                         }
                                     }
                                 }
