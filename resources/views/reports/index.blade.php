@@ -11,7 +11,6 @@
                     <span>Pusat Laporan Operasional & Keuangan</span>
                     <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">PT WAHANA PUTRA YUDHA</span>
                 </h2>
-                <p class="text-xs text-slate-500">Penarikan data rekapitulasi pengadaan, mutasi stok, konversi repack, penjualan, dan keuangan dalam format Excel & PDF</p>
             </div>
         </div>
 
@@ -866,7 +865,7 @@
                     <div x-data="reportSalesSummaryTable()">
                         <!-- Toolbar Expand / Collapse -->
                         <div class="px-5 py-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2 text-xs">
-                            <span class="font-bold text-slate-600">Klik baris item untuk melihat rincian transaksi SO</span>
+                            <span class="px-2 py-0.5 rounded font-mono font-bold bg-teal-100 text-teal-800 text-[10px]">SUMMARY PENJUALAN</span>
                             <div class="flex items-center gap-1.5">
                                 <button type="button" @click="expandAll()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-[11px] cursor-pointer">
                                     Buka Semua
@@ -981,9 +980,6 @@
                             <div class="flex items-center gap-2">
                                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-amber-100 text-amber-800 text-[10px]">
                                     SO &rarr; GD &rarr; AR
-                                </span>
-                                <span class="text-slate-600 font-medium">
-                                    Klik tombol <strong class="text-slate-900 font-bold">[+]</strong> atau baris tabel untuk melihat rincian barang yang dipesan.
                                 </span>
                             </div>
 
@@ -1225,9 +1221,6 @@
                                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-emerald-100 text-emerald-800 text-[10px]">
                                     PO &rarr; GR
                                 </span>
-                                <span class="text-slate-600 font-medium">
-                                    Klik tombol <strong class="text-slate-900 font-bold">[+]</strong> atau baris tabel untuk melihat rincian produk yang dipesan &amp; diterima.
-                                </span>
                             </div>
 
                             @if(count($records) > 0)
@@ -1468,9 +1461,6 @@
                                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-cyan-100 text-cyan-800 text-[10px]">
                                     SM &bull; MUTASI ANTAR GUDANG
                                 </span>
-                                <span class="text-slate-600 font-medium">
-                                    Klik tombol <strong class="text-slate-900 font-bold">[+]</strong> atau baris tabel untuk melihat rincian produk yang dipindahkan.
-                                </span>
                             </div>
 
                             @if(count($records) > 0)
@@ -1693,9 +1683,6 @@
                                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-amber-100 text-amber-800 text-[10px]">
                                     RO &rarr; RI
                                 </span>
-                                <span class="text-slate-600 font-medium">
-                                    Klik tombol <strong class="text-slate-900 font-bold">[+]</strong> atau baris tabel untuk melihat rincian bahan keluar (RO) &amp; produk jadi masuk (RI).
-                                </span>
                             </div>
 
                             @if(count($records) > 0)
@@ -1886,9 +1873,6 @@
                             <div class="flex items-center gap-2">
                                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-amber-100 text-amber-800 text-[10px]">
                                     AR &bull; PIUTANG OUTLET
-                                </span>
-                                <span class="text-slate-600 font-medium">
-                                    Klik tombol <strong class="text-slate-900 font-bold">[+]</strong> atau baris tabel untuk melihat rincian produk pesanan &amp; riwayat pembayaran TTK.
                                 </span>
                             </div>
 
@@ -2090,9 +2074,6 @@
                                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-sky-100 text-sky-800 text-[10px]">
                                     DEPOSIT &bull; LA &amp; FINPAY
                                 </span>
-                                <span class="text-slate-600 font-medium">
-                                    Klik tombol <strong class="text-slate-900 font-bold">[+]</strong> atau baris tabel untuk melihat riwayat pelunasan TTK atas tagihan Deposit ini.
-                                </span>
                             </div>
 
                             @if(count($records) > 0)
@@ -2267,9 +2248,6 @@
                             <div class="flex items-center gap-2">
                                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-indigo-100 text-indigo-800 text-[10px]">
                                     BBM &bull; KAS &amp; BANK MASUK
-                                </span>
-                                <span class="text-slate-600 font-medium">
-                                    Klik tombol <strong class="text-slate-900 font-bold">[+]</strong> atau baris tabel untuk melihat rincian alokasi faktur AR yang disetor.
                                 </span>
                             </div>
 
