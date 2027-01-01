@@ -5,7 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>Login Masuk &bull; Velo Dash</title>
+    @php
+        $hostNow = strtolower((string) request()->getHost());
+        $isStagingWeb = $hostNow === '103.163.139.69'
+            || (app()->environment('staging') && !str_contains($hostNow, 'wahanaputrayudha'));
+    @endphp
+    <title>{{ $isStagingWeb ? '[STAGING] ' : '' }}Login Masuk &bull; Velo Dash</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo_wahana.png') }}">
 
     <!-- Split Door Reveal pasca Logout ATAU Opsi 3 Center Intro saat awal buka Login -->
@@ -974,6 +979,22 @@
             <div class="vd-card-co"><span class="g">PT. WAHANA</span> PUTRA YUDHA</div>
             <h1 class="vd-card-title">Selamat Datang di <span>VeloDash</span></h1>
             <p class="vd-card-sub">Silakan masuk untuk mengakses sistem<br>Sales &amp; Distribution.</p>
+
+            @if($isStagingWeb)
+                <div style="margin: 0 0 16px 0; padding: 12px 14px; border-radius: 14px; background: #FFFBEB; border: 2px solid #F59E0B; color: #78350F; text-align: left; font-size: 12px; line-height: 1.45;">
+                    <div style="font-weight: 800; font-size: 12.5px; color: #B45309; display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
+                        <span>&#9888;&#65039;</span>
+                        <span>SERVER STAGING / UJI COBA (BUKAN PRODUCTION)</span>
+                    </div>
+                    <div style="margin-bottom: 8px;">
+                        Ini adalah server simulasi/testing (<strong>{{ request()->getHost() }}</strong>). Untuk input transaksi operasional resmi, silakan gunakan web <strong>Production</strong>:
+                    </div>
+                    <a href="https://velo.wahanaputrayudha.my.id/login"
+                       style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; background: #B45309; color: #FFFFFF; font-weight: 800; font-size: 11.5px; text-decoration: none;">
+                        <span>Buka Velo Dash Production &rarr;</span>
+                    </a>
+                </div>
+            @endif
 
             @if(session('success'))
                 <div class="vd-notice" role="status">

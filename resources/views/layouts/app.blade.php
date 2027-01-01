@@ -796,6 +796,24 @@
 
         <!-- Main Content Area -->
         <div data-vd-canvas class="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50">
+            @php
+                $hostNow = strtolower((string) request()->getHost());
+                $isStagingWeb = $hostNow === '103.163.139.69'
+                    || (app()->environment('staging') && !str_contains($hostNow, 'wahanaputrayudha'));
+            @endphp
+            @if($isStagingWeb)
+                <div class="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 shadow-xs z-50">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded bg-slate-950 text-amber-300 text-[10px] font-mono tracking-wider">STAGING</span>
+                        <span>MODE STAGING / UJI COBA ({{ request()->getHost() }}) &mdash; Data di server ini BUKAN data Production resmi.</span>
+                    </div>
+                    <a href="https://velo.wahanaputrayudha.my.id"
+                       class="px-3 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-white text-[11px] font-bold transition">
+                        Pindah ke Production &rarr;
+                    </a>
+                </div>
+            @endif
+
             <!-- Topbar Header -->
             <header class="h-20 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm">
                 <div class="flex items-center gap-4">
