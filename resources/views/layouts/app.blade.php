@@ -140,33 +140,59 @@
 
         /* Penanda visual seragam untuk seluruh baris dokumen berstatus VOID (PO, GR, SO, GD, AR, SM, TTK, BBM, Deposit, SA, Repack) */
         tr.vd-row-void {
-            background-color: #fff1f2 !important;
-            box-shadow: inset 4px 0 0 0 #e11d48;
+            background-color: #ffe4e6 !important;
+            background-image: repeating-linear-gradient(
+                -45deg,
+                rgba(244, 63, 94, 0.06),
+                rgba(244, 63, 94, 0.06) 10px,
+                rgba(244, 63, 94, 0.13) 10px,
+                rgba(244, 63, 94, 0.13) 12px
+            ) !important;
+            box-shadow: inset 6px 0 0 0 #dc2626;
+            border-top: 1px solid #fda4af !important;
+            border-bottom: 1px solid #fda4af !important;
         }
         tr.vd-row-void:hover {
-            background-color: #ffe4e6 !important;
+            background-color: #fecdd3 !important;
         }
         tr.vd-row-void > td {
-            color: #9f1239 !important;
-            opacity: 0.88;
+            color: #881337 !important;
+            opacity: 1 !important;
         }
         tr.vd-row-void > td:not(.vd-no-strike) {
             text-decoration: line-through;
-            text-decoration-color: rgba(225, 29, 72, 0.55);
+            text-decoration-color: rgba(220, 38, 38, 0.65);
             text-decoration-thickness: 1.5px;
         }
         tr.vd-row-void > td button,
         tr.vd-row-void > td a,
-        tr.vd-row-void > td .vd-void-badge {
+        tr.vd-row-void > td .vd-void-badge,
+        tr.vd-row-void > td .vd-void-pill {
             text-decoration: none !important;
             opacity: 1 !important;
         }
         tr.vd-row-void .vd-void-badge {
-            background-color: #e11d48 !important;
+            background-color: #dc2626 !important;
             color: #ffffff !important;
-            border-color: #be123c !important;
+            border-color: #991b1b !important;
             font-weight: 800 !important;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.05em;
+            box-shadow: 0 1px 3px rgba(220, 38, 38, 0.35);
+        }
+        .vd-void-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            margin-right: 6px;
+            border-radius: 5px;
+            background-color: #dc2626;
+            color: #ffffff;
+            font-size: 9.5px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            line-height: 1.3;
+            vertical-align: middle;
+            text-decoration: none !important;
         }
     </style>
     @stack('styles')
@@ -1730,8 +1756,23 @@
                                 tds[j].classList.add('vd-no-strike');
                             }
                         }
+                        // Sisipkan pill kecil [VOID] di kolom nomor dokumen (kolom teks pertama) agar langsung terlihat dari kiri
+                        if (!tr.querySelector('.vd-void-pill')) {
+                            let targetTd = tds[0];
+                            if (targetTd && (targetTd.querySelector('input[type="checkbox"], button') || (targetTd.textContent || '').trim().length <= 3) && tds[1]) {
+                                targetTd = tds[1];
+                            }
+                            if (targetTd && targetTd !== badgeTd) {
+                                const pill = document.createElement('span');
+                                pill.className = 'vd-void-pill';
+                                pill.textContent = 'VOID';
+                                targetTd.insertBefore(pill, targetTd.firstChild);
+                            }
+                        }
                     } else {
                         tr.classList.remove('vd-row-void');
+                        const oldPill = tr.querySelector('.vd-void-pill');
+                        if (oldPill) oldPill.remove();
                     }
                 });
             }
