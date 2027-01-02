@@ -1929,11 +1929,28 @@ class ReportController extends Controller
 
     private function getArData($start, $end, $tapId = 'ALL', $format = 'summary', ?int $perPage = null)
     {
+        $hasSoDesc = \Illuminate\Support\Facades\Schema::hasTable('so_descriptions')
+            && \Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'so_description_id');
+        $hasArNotes = \Illuminate\Support\Facades\Schema::hasColumn('accounts_receivable', 'notes');
+
         $query = DB::table('accounts_receivable')
             ->join('customers', 'accounts_receivable.customer_id', '=', 'customers.id')
             ->leftJoin('sales_orders', 'accounts_receivable.sales_order_id', '=', 'sales_orders.id')
-            ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id')
-            ->whereBetween('accounts_receivable.invoice_date', [$start, $end])
+            ->leftJoin('sales', 'sales_orders.sales_id', '=', 'sales.id');
+
+        if ($hasSoDesc) {
+            $query->leftJoin('so_descriptions', 'sales_orders.so_description_id', '=', 'so_descriptions.id');
+        }
+
+        $arNotesExpr = $hasArNotes
+            ? ($hasSoDesc
+                ? "COALESCE(NULLIF(accounts_receivable.notes, ''), NULLIF(so_descriptions.name, ''), NULLIF(sales_orders.notes, '')) as ar_notes"
+                : "COALESCE(NULLIF(accounts_receivable.notes, ''), NULLIF(sales_orders.notes, '')) as ar_notes")
+            : ($hasSoDesc
+                ? "COALESCE(NULLIF(so_descriptions.name, ''), NULLIF(sales_orders.notes, '')) as ar_notes"
+                : "NULLIF(sales_orders.notes, '') as ar_notes");
+
+        $query->whereBetween('accounts_receivable.invoice_date', [$start, $end])
             ->where(function ($q) {
                 $q->whereNull('accounts_receivable.ar_category')
                   ->orWhere('accounts_receivable.ar_category', 'FISIK');
@@ -1946,7 +1963,8 @@ class ReportController extends Controller
                 'customers.code as customer_code',
                 'customers.phone as customer_phone',
                 'sales.name as sales_name',
-                'sales_orders.doc_number as so_number'
+                'sales_orders.doc_number as so_number',
+                DB::raw($arNotesExpr)
             )
             ->orderBy('accounts_receivable.id', 'desc');
 
@@ -2104,6 +2122,7 @@ class ReportController extends Controller
                 'Terbayar (Rp)',
                 'Sisa Piutang (Rp)',
                 'Status AR',
+                'Catatan AR',
                 'SKU Item',
                 'Nama Produk',
                 'Tipe Produk',
@@ -2118,6 +2137,7 @@ class ReportController extends Controller
                     $statusTag = ($p->payment_status === 'VOID') ? ' [VOID]' : '';
                     return "{$p->ttk_number}{$statusTag} (Rp " . number_format($p->amount, 0, ',', '.') . " - {$p->payment_method} - {$p->payment_date})";
                 })->implode('; ');
+                $arNotesStr = trim((string) ($r->ar_notes ?? '')) ?: '-';
 
                 if (empty($r->items)) {
                     $rows[] = [
@@ -2132,6 +2152,7 @@ class ReportController extends Controller
                         number_format($r->paid_amount, 0, ',', '.'),
                         number_format($r->balance_amount, 0, ',', '.'),
                         $r->status,
+                        $arNotesStr,
                         '-', '-', '-', 0, 0, 0,
                         $paymentSummaryStr ?: 'Belum Ada Pembayaran'
                     ];
@@ -2149,6 +2170,7 @@ class ReportController extends Controller
                             number_format($r->paid_amount, 0, ',', '.'),
                             number_format($r->balance_amount, 0, ',', '.'),
                             $r->status,
+                            $arNotesStr,
                             $it->sku,
                             $it->product_name,
                             $it->product_type,
@@ -2173,7 +2195,7 @@ class ReportController extends Controller
                     'total_invoice' => $totalPiutang,
                     'total_paid' => $totalTerbayar,
                 ],
-                'excel_summary' => ['TOTAL SISA PIUTANG OUTSTANDING', '', '', '', '', '', '', number_format($totalPiutang, 0, ',', '.'), number_format($totalTerbayar, 0, ',', '.'), number_format($totalSisa, 0, ',', '.'), '', '', '', '', '', '', '', ''],
+                'excel_summary' => ['TOTAL SISA PIUTANG OUTSTANDING', '', '', '', '', '', '', number_format($totalPiutang, 0, ',', '.'), number_format($totalTerbayar, 0, ',', '.'), number_format($totalSisa, 0, ',', '.'), '', '', '', '', '', '', '', '', ''],
             ];
         } else {
             foreach ($records as $r) {
@@ -2188,12 +2210,13 @@ class ReportController extends Controller
                     number_format($r->paid_amount, 0, ',', '.'),
                     number_format($r->balance_amount, 0, ',', '.'),
                     $r->status,
+                    trim((string) ($r->ar_notes ?? '')) ?: '-',
                 ];
             }
 
             return [
                 'title' => 'Laporan Rekapitulasi Piutang Toko / Outlet (Account Receivable - AR)',
-                'headers' => ['No. Faktur AR', 'Ref SO', 'Toko / Pelanggan', 'Sales Penanggung Jawab', 'Tgl Faktur', 'Jatuh Tempo', 'Total Tagihan (Rp)', 'Terbayar (Rp)', 'Sisa Piutang (Rp)', 'Status AR'],
+                'headers' => ['No. Faktur AR', 'Ref SO', 'Toko / Pelanggan', 'Sales Penanggung Jawab', 'Tgl Faktur', 'Jatuh Tempo', 'Total Tagihan (Rp)', 'Terbayar (Rp)', 'Sisa Piutang (Rp)', 'Status AR', 'Catatan AR'],
                 'records' => $records,
                 'rows' => $rows,
                 'format' => 'summary',
@@ -2203,7 +2226,7 @@ class ReportController extends Controller
                     'total_invoice' => $totalPiutang,
                     'total_paid' => $totalTerbayar,
                 ],
-                'excel_summary' => ['TOTAL SISA PIUTANG OUTSTANDING', '', '', '', '', '', number_format($totalPiutang, 0, ',', '.'), number_format($totalTerbayar, 0, ',', '.'), number_format($totalSisa, 0, ',', '.'), ''],
+                'excel_summary' => ['TOTAL SISA PIUTANG OUTSTANDING', '', '', '', '', '', number_format($totalPiutang, 0, ',', '.'), number_format($totalTerbayar, 0, ',', '.'), number_format($totalSisa, 0, ',', '.'), '', ''],
             ];
         }
     }
@@ -2564,6 +2587,7 @@ class ReportController extends Controller
                 'payments.payment_method',
                 'payments.cashier_name',
                 'payments.notes as payment_notes',
+                DB::raw("COALESCE(NULLIF(bank_receipts.notes, ''), NULLIF(payments.notes, '')) as bbm_notes"),
                 'customers.name as customer_name',
                 'customers.code as customer_code'
             )
@@ -2676,6 +2700,7 @@ class ReportController extends Controller
                 'Metode Bayar',
                 'Kasir Penerima',
                 'Nominal BBM (Rp)',
+                'Catatan BBM',
                 'No. Faktur AR Dilunasi',
                 'Ref SO',
                 'Tgl Faktur AR',
@@ -2686,6 +2711,7 @@ class ReportController extends Controller
             ];
 
             foreach ($records as $r) {
+                $bbmNotesStr = trim((string) ($r->bbm_notes ?? '')) ?: '-';
                 if (empty($r->allocations)) {
                     $rows[] = [
                         $r->doc_number,
@@ -2699,6 +2725,7 @@ class ReportController extends Controller
                         $r->payment_method,
                         $r->cashier_name,
                         number_format($r->amount, 0, ',', '.'),
+                        $bbmNotesStr,
                         '-', '-', '-', 0, 0, 0, '-'
                     ];
                 } else {
@@ -2715,6 +2742,7 @@ class ReportController extends Controller
                             $r->payment_method,
                             $r->cashier_name,
                             number_format($r->amount, 0, ',', '.'),
+                            $bbmNotesStr,
                             $al->ar_number,
                             $al->so_number ?? '-',
                             $al->ar_date,
@@ -2737,7 +2765,7 @@ class ReportController extends Controller
                     'total_records' => count($records),
                     'total_amount' => $totalMasuk,
                 ],
-                'excel_summary' => ['TOTAL KAS/BANK MASUK', '', '', '', '', '', '', '', '', '', number_format($totalMasuk, 0, ',', '.'), '', '', '', '', '', '', ''],
+                'excel_summary' => ['TOTAL KAS/BANK MASUK', '', '', '', '', '', '', '', '', '', number_format($totalMasuk, 0, ',', '.'), '', '', '', '', '', '', '', ''],
             ];
         } else {
             foreach ($records as $r) {
@@ -2752,12 +2780,13 @@ class ReportController extends Controller
                     $r->payment_method,
                     $r->cashier_name,
                     number_format($r->amount, 0, ',', '.'),
+                    trim((string) ($r->bbm_notes ?? '')) ?: '-',
                 ];
             }
 
             return [
                 'title' => 'Laporan Rekapitulasi Penerimaan Kas & Bank (TTK Multi-AR & BBM)',
-                'headers' => ['No. Dokumen BBM', 'Tipe BBM', 'Ref TTK', 'Tanggal Masuk', 'Toko Pelanggan', 'Kas / Bank Penerima', 'No. Rekening', 'Metode Bayar', 'Kasir Penerima', 'Total Nominal (Rp)'],
+                'headers' => ['No. Dokumen BBM', 'Tipe BBM', 'Ref TTK', 'Tanggal Masuk', 'Toko Pelanggan', 'Kas / Bank Penerima', 'No. Rekening', 'Metode Bayar', 'Kasir Penerima', 'Total Nominal (Rp)', 'Catatan BBM'],
                 'records' => $records,
                 'rows' => $rows,
                 'format' => 'summary',
@@ -2765,7 +2794,7 @@ class ReportController extends Controller
                     'total_records' => count($records),
                     'total_amount' => $totalMasuk,
                 ],
-                'excel_summary' => ['TOTAL KAS/BANK MASUK', '', '', '', '', '', '', '', '', number_format($totalMasuk, 0, ',', '.')],
+                'excel_summary' => ['TOTAL KAS/BANK MASUK', '', '', '', '', '', '', '', '', number_format($totalMasuk, 0, ',', '.'), ''],
             ];
         }
     }

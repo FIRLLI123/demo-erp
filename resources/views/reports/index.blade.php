@@ -1904,6 +1904,7 @@
                                     <th class="py-3 px-4 text-right">Total Tagihan</th>
                                     <th class="py-3 px-4 text-right">Terbayar</th>
                                     <th class="py-3 px-4 text-right">Sisa Piutang</th>
+                                    <th class="py-3 px-4">Catatan AR</th>
                                     <th class="py-3 px-4 text-center">Status</th>
                                 </tr>
                             </thead>
@@ -1929,6 +1930,9 @@
                                         <td class="py-3 px-4 text-right font-mono font-bold text-slate-800">Rp {{ number_format($r->total_amount, 0, ',', '.') }}</td>
                                         <td class="py-3 px-4 text-right font-mono text-emerald-600">Rp {{ number_format($r->paid_amount, 0, ',', '.') }}</td>
                                         <td class="py-3 px-4 text-right font-mono font-extrabold text-rose-600">Rp {{ number_format($r->balance_amount, 0, ',', '.') }}</td>
+                                        <td class="py-3 px-4 text-slate-600 max-w-[200px]">
+                                            <span class="block truncate" title="{{ $r->ar_notes ?? '-' }}">{{ $r->ar_notes ?: '-' }}</span>
+                                        </td>
                                         <td class="py-3 px-4 text-center">
                                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $r->status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : ($r->status === 'PARTIAL' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') }}">
                                                 {{ $r->status }}
@@ -1938,7 +1942,7 @@
 
                                     <!-- Sub-Baris Expandable (Rincian Item Produk & Riwayat TTK) -->
                                     <tr x-show="expanded[{{ $r->id }}]" x-cloak class="bg-slate-50/80 border-b border-amber-200">
-                                        <td colspan="10" class="p-4 pl-12">
+                                        <td colspan="11" class="p-4 pl-12">
                                             <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm p-4 space-y-4">
                                                 
                                                 <!-- Bagian 1: Rincian Produk Pesanan Faktur -->
@@ -2279,6 +2283,7 @@
                                     <th class="py-3 px-4">Kas / Bank Penerima</th>
                                     <th class="py-3 px-4">Metode Bayar</th>
                                     <th class="py-3 px-4">Kasir</th>
+                                    <th class="py-3 px-4">Catatan BBM</th>
                                     <th class="py-3 px-4 text-right">Nominal Masuk</th>
                                 </tr>
                             </thead>
@@ -2308,6 +2313,9 @@
                                         <td class="py-3 px-4 text-slate-800 font-semibold">{{ $r->bank_name }}</td>
                                         <td class="py-3 px-4 text-slate-700">{{ $r->payment_method }}</td>
                                         <td class="py-3 px-4 text-slate-600">{{ $r->cashier_name }}</td>
+                                        <td class="py-3 px-4 text-slate-600 max-w-[200px]">
+                                            <span class="block truncate" title="{{ $r->bbm_notes ?? '-' }}">{{ $r->bbm_notes ?: '-' }}</span>
+                                        </td>
                                         <td class="py-3 px-4 text-right font-mono font-extrabold text-indigo-950">
                                             Rp {{ number_format($r->amount, 0, ',', '.') }}
                                         </td>
@@ -2315,7 +2323,7 @@
 
                                     <!-- Sub-Baris Expandable (Rincian Faktur AR yang Dilunasi oleh TTK ini) -->
                                     <tr x-show="expanded[{{ $r->id }}]" x-cloak class="bg-slate-50/80 border-b border-indigo-200">
-                                        <td colspan="10" class="p-4 pl-12">
+                                        <td colspan="11" class="p-4 pl-12">
                                             <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm p-4">
                                                 <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-100 flex-wrap gap-2">
                                                     <div class="flex items-center gap-2">
