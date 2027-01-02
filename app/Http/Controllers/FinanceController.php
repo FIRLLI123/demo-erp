@@ -238,6 +238,11 @@ class FinanceController extends Controller
             ->withQueryString();
 
         // 3. Daftar Bukti Bank Masuk (BBM) terfilter TerritoryScope + Server-Side Filter & Pagination
+        $hasBbmNotesCol = \Illuminate\Support\Facades\Schema::hasColumn('bank_receipts', 'notes');
+        $bbmNotesSelect = $hasBbmNotesCol
+            ? "COALESCE(NULLIF(bank_receipts.notes, ''), NULLIF(payments.notes, '')) as bbm_notes"
+            : "NULLIF(payments.notes, '') as bbm_notes";
+
         $bankReceiptsQuery = DB::table('bank_receipts')
             ->leftJoin('payments', 'bank_receipts.payment_id', '=', 'payments.id')
             ->leftJoin('sales', 'payments.sales_id', '=', 'sales.id')
@@ -250,6 +255,7 @@ class FinanceController extends Controller
                 'payments.payment_method',
                 'payments.cashier_name',
                 'payments.notes as payment_notes',
+                DB::raw($bbmNotesSelect),
                 'customers.name as customer_name'
             );
         $this->applyPaymentScope($bankReceiptsQuery);
@@ -757,11 +763,13 @@ class FinanceController extends Controller
 
             $createdBbmList = [];
             $totalDepositAmount = 0;
+            $hasBbmNotesCol = \Illuminate\Support\Facades\Schema::hasColumn('bank_receipts', 'notes');
+            $bbmNotes = trim((string) $request->input('notes', ''));
 
             foreach ($payments as $payment) {
                 $bbmNum = \App\Services\DocumentNumberService::generate('BBM', 'bank_receipts', ['tap_id' => $payment->tap_id], $receiptDate);
 
-                DB::table('bank_receipts')->insert(\App\Services\AuditStamp::onCreateTx('bank_receipts', [
+                $bbmInsert = [
                     'doc_type' => 'BBM',
                     'doc_number' => $bbmNum,
                     'receipt_type' => 'TUNAI',
@@ -775,7 +783,12 @@ class FinanceController extends Controller
                     'status' => 'VERIFIED',
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]));
+                ];
+                if ($hasBbmNotesCol) {
+                    $bbmInsert['notes'] = $bbmNotes !== '' ? $bbmNotes : null;
+                }
+
+                DB::table('bank_receipts')->insert(\App\Services\AuditStamp::onCreateTx('bank_receipts', $bbmInsert));
 
                 $createdBbmList[] = $bbmNum;
                 $totalDepositAmount += (float)$payment->amount;

@@ -1360,7 +1360,10 @@
                                     </td>
                                     <td class="py-3.5 px-4">
                                         <span class="font-bold text-slate-800 block" x-text="bbm.bank_name"></span>
-                                        <span class="font-mono text-slate-500 text-[11px]" x-text="bbm.account_number || '-'"></span>
+                                        <span class="font-mono text-slate-500 text-[11px] block" x-text="bbm.account_number || '-'"></span>
+                                        <template x-if="bbm.bbm_notes">
+                                            <span class="block text-[10.5px] text-slate-500 italic mt-0.5 max-w-[200px] truncate" :title="bbm.bbm_notes" x-text="bbm.bbm_notes"></span>
+                                        </template>
                                     </td>
                                     <td class="py-3.5 px-4 text-slate-600" x-text="bbm.receipt_date"></td>
                                     <td class="py-3.5 px-4 text-center">
