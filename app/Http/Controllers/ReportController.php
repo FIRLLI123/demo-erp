@@ -2577,6 +2577,11 @@ class ReportController extends Controller
 
     private function getCashBankData($start, $end, $tapId = 'ALL', $format = 'summary', ?int $perPage = null)
     {
+        $hasBbmNotes = \Illuminate\Support\Facades\Schema::hasColumn('bank_receipts', 'notes');
+        $bbmNotesExpr = $hasBbmNotes
+            ? "COALESCE(NULLIF(bank_receipts.notes, ''), NULLIF(payments.notes, '')) as bbm_notes"
+            : "NULLIF(payments.notes, '') as bbm_notes";
+
         $query = DB::table('bank_receipts')
             ->join('payments', 'bank_receipts.payment_id', '=', 'payments.id')
             ->join('customers', 'payments.customer_id', '=', 'customers.id')
@@ -2587,7 +2592,7 @@ class ReportController extends Controller
                 'payments.payment_method',
                 'payments.cashier_name',
                 'payments.notes as payment_notes',
-                DB::raw("COALESCE(NULLIF(bank_receipts.notes, ''), NULLIF(payments.notes, '')) as bbm_notes"),
+                DB::raw($bbmNotesExpr),
                 'customers.name as customer_name',
                 'customers.code as customer_code'
             )
