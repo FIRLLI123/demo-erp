@@ -137,6 +137,37 @@
         .animate-spin-smooth {
             animation: spinSlow 0.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
         }
+
+        /* Penanda visual seragam untuk seluruh baris dokumen berstatus VOID (PO, GR, SO, GD, AR, SM, TTK, BBM, Deposit, SA, Repack) */
+        tr.vd-row-void {
+            background-color: #fff1f2 !important;
+            box-shadow: inset 4px 0 0 0 #e11d48;
+        }
+        tr.vd-row-void:hover {
+            background-color: #ffe4e6 !important;
+        }
+        tr.vd-row-void > td {
+            color: #9f1239 !important;
+            opacity: 0.88;
+        }
+        tr.vd-row-void > td:not(.vd-no-strike) {
+            text-decoration: line-through;
+            text-decoration-color: rgba(225, 29, 72, 0.55);
+            text-decoration-thickness: 1.5px;
+        }
+        tr.vd-row-void > td button,
+        tr.vd-row-void > td a,
+        tr.vd-row-void > td .vd-void-badge {
+            text-decoration: none !important;
+            opacity: 1 !important;
+        }
+        tr.vd-row-void .vd-void-badge {
+            background-color: #e11d48 !important;
+            color: #ffffff !important;
+            border-color: #be123c !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.04em;
+        }
     </style>
     @stack('styles')
     <template id="vd-page-styles">@stack('styles')</template>
@@ -1658,5 +1689,68 @@
         }
     </script>
     @stack('scripts')
+    <script>
+        // Auto-highlight seluruh baris tabel dokumen yang berstatus VOID di semua menu (PO, GR, SO, GD, AR, SM, TTK, BBM, Deposit, SA, Repack)
+        (function () {
+            const VOID_LABELS = new Set(['VOID', 'DIBATALKAN', 'DIBATALKAN (VOID)', 'CANCELLED', 'VOIDED']);
+
+            function markVoidRows(root) {
+                const rows = (root || document).querySelectorAll('tbody tr');
+                rows.forEach((tr) => {
+                    // Lewati baris sub-detail expandable (biasanya 1 td dengan colspan besar)
+                    const tds = tr.children;
+                    if (!tds || tds.length <= 1) {
+                        tr.classList.remove('vd-row-void');
+                        return;
+                    }
+
+                    let matchedBadge = null;
+                    const spans = tr.querySelectorAll('span');
+                    for (let i = 0; i < spans.length; i++) {
+                        const sp = spans[i];
+                        // Abaikan span di dalam tombol/form aksi (seperti tombol "Void")
+                        if (sp.closest('button, a, form')) continue;
+                        // Abaikan span yang masih punya child element
+                        if (sp.children.length > 0) continue;
+                        const txt = (sp.textContent || '').trim().toUpperCase();
+                        if (VOID_LABELS.has(txt)) {
+                            matchedBadge = sp;
+                            break;
+                        }
+                    }
+
+                    if (matchedBadge) {
+                        tr.classList.add('vd-row-void');
+                        matchedBadge.classList.add('vd-void-badge');
+                        const badgeTd = matchedBadge.closest('td');
+                        if (badgeTd) badgeTd.classList.add('vd-no-strike');
+                        // Kolom aksi (yang berisi button/form) jangan dicoret
+                        for (let j = 0; j < tds.length; j++) {
+                            if (tds[j].querySelector('button, form, a')) {
+                                tds[j].classList.add('vd-no-strike');
+                            }
+                        }
+                    } else {
+                        tr.classList.remove('vd-row-void');
+                    }
+                });
+            }
+
+            let timer = null;
+            function scheduleMark() {
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(() => markVoidRows(document), 60);
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', () => markVoidRows(document));
+            } else {
+                markVoidRows(document);
+            }
+
+            const observer = new MutationObserver(scheduleMark);
+            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        })();
+    </script>
 </body>
 </html>
