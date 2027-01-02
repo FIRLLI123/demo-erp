@@ -266,7 +266,7 @@
                                 </td>
                                 <td class="py-3 px-4 text-center" @click.stop>
                                     @if($canVoid)
-                                        @canany(['so.void', 'finance.void_payment'])
+                                        @can('deposit.void')
                                             <form method="POST" action="{{ route('sales.deposits.void', $dep->id) }}"
                                                   data-confirm="Konfirmasi Void Transaksi Deposit"
                                                   data-confirm-text="Apakah Anda yakin ingin membatalkan (VOID) transaksi Deposit {{ $dep->doc_number }} ({{ $dep->deposit_type }}) senilai Rp {{ number_format($dep->amount, 0, ',', '.') }}? Faktur AR terkait ({{ $dep->ar_number ?? '-' }}) yang belum dibayar akan ikut dibatalkan."
@@ -286,7 +286,7 @@
                                             </form>
                                         @else
                                             <span class="text-slate-400 text-[11px]">-</span>
-                                        @endcanany
+                                        @endcan
                                     @else
                                         <span class="text-slate-400 text-[11px]">-</span>
                                     @endif
